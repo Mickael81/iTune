@@ -129,3 +129,18 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: false
+
+      - name: Upload Release APK to Telegram (Release Topic)
+        if: success()
+        continue-on-error: true
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID || '-1004388752678' }}
+          THREAD_ID: ${{ secrets.RELEASE_THREAD_ID || '8' }}
+          APK_FILE: iTune-release.apk
+          RELEASE_TYPE: "Official Release"
+          RELEASE_URL: "https://github.com/d0x-dev/iTune/actions/runs/${{ github.run_id }}"
+        run: |
+          VERSION_NAME=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts || echo "1.0.0")
+          pip install requests
+          VERSION="$VERSION_NAME" python3 .github/scripts/upload_to_telegram.py

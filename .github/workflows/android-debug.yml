@@ -84,6 +84,21 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload Debug APK to Telegram (Debug Topic)
+        if: success()
+        continue-on-error: true
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID || '-1004388752678' }}
+          THREAD_ID: ${{ secrets.DEBUG_THREAD_ID || '44' }}
+          APK_FILE: app/build/outputs/apk/debug/app-debug.apk
+          RELEASE_TYPE: "Debug Build"
+          RELEASE_URL: "https://github.com/d0x-dev/iTune/actions/runs/${{ github.run_id }}"
+        run: |
+          VERSION_NAME=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts || echo "debug")
+          pip install requests
+          VERSION="$VERSION_NAME" python3 .github/scripts/upload_to_telegram.py
+
       - name: Upload build diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
