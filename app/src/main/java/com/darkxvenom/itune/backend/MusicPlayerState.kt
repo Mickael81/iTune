@@ -595,10 +595,16 @@ object MusicPlayerState : Player.Listener {
             val cached = MusicCacheManager.getCachedTrack(track.id)?.artists
             if (!cached.isNullOrBlank() && !cached.equals("iShare", ignoreCase = true)) {
                 cached
-            } else if (track.artists.equals("iShare", ignoreCase = true)) {
-                ""
             } else {
-                track.artists
+                val lib = LibraryStore.likedSongs.value.firstOrNull { it.id == track.id }?.artists
+                    ?: LibraryStore.recentSongs.value.firstOrNull { it.id == track.id }?.artists
+                if (!lib.isNullOrBlank() && !lib.equals("iShare", ignoreCase = true)) {
+                    lib
+                } else if (track.artists.equals("iShare", ignoreCase = true)) {
+                    ""
+                } else {
+                    track.artists
+                }
             }
         } else {
             track.artists

@@ -589,6 +589,7 @@ fun AppleSettingsScreen(
             onOpenWidgetSettings = { showWidgetSettings = true },
             onOpenSpotifyIntegration = { showSpotifyIntegration = true },
             onOpenCornerLength = { showCornerLengthDialog = true },
+            onOpenDownloadedSongsPath = { showDownloadedSongsPathDialog = true },
         )
     }
 
@@ -3185,6 +3186,7 @@ private fun buildSettingsSections(
     onOpenWidgetSettings: () -> Unit,
     onOpenSpotifyIntegration: () -> Unit,
     onOpenCornerLength: () -> Unit,
+    onOpenDownloadedSongsPath: () -> Unit,
 ): List<SettingsSection> {
     val effectsDisabled = audioEngine.bypassAllEffects || (audioEngine.bitPerfectEnabled && bitPerfectActive)
     return listOf(
@@ -3914,7 +3916,7 @@ private fun buildSettingsSections(
                 iconRes = R.drawable.ic_settings_downloads,
                 keywords = listOf("download", "path", "folder", "directory", "storage", "location", "songs", "offline"),
                 trailingValue = if (state.downloadedSongsPath.isBlank()) "Default" else "Custom",
-                onAction = { showDownloadedSongsPathDialog = true },
+                onAction = onOpenDownloadedSongsPath,
             ),
             SettingsEntry.Toggle(
                 id = "cache_songs_playing",

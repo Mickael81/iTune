@@ -177,6 +177,7 @@ import com.darkxvenom.itune.backend.MusicTrack
 import com.darkxvenom.itune.backend.WordTiming
 import com.darkxvenom.itune.backend.highQualityThumbnail
 import com.darkxvenom.itune.data.library.SettingsStore
+import com.darkxvenom.itune.data.library.LibraryStore
 import com.darkxvenom.itune.ishare.IShareSyncManager
 import com.darkxvenom.itune.backend.MusicCacheManager
 import com.darkxvenom.itune.data.account.MultiAccountManager
@@ -1236,10 +1237,16 @@ fun ITuneMusicPlayer(
                 val cached = MusicCacheManager.getCachedTrack(track.id)?.artists
                 if (!cached.isNullOrBlank() && !cached.equals("iShare", ignoreCase = true)) {
                     cached
-                } else if (raw.equals("iShare", ignoreCase = true)) {
-                    ""
                 } else {
-                    raw
+                    val lib = LibraryStore.likedSongs.value.firstOrNull { it.id == track.id }?.artists
+                        ?: LibraryStore.recentSongs.value.firstOrNull { it.id == track.id }?.artists
+                    if (!lib.isNullOrBlank() && !lib.equals("iShare", ignoreCase = true)) {
+                        lib
+                    } else if (raw.equals("iShare", ignoreCase = true)) {
+                        ""
+                    } else {
+                        raw
+                    }
                 }
             } else {
                 raw
