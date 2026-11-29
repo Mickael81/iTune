@@ -11,6 +11,9 @@
 
 package com.darkxvenom.itune.ui.library
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -90,6 +93,7 @@ import com.darkxvenom.itune.data.auth.GoogleAuthStore
 import com.darkxvenom.itune.data.auth.YouTubeLibrarySyncManager
 import com.darkxvenom.itune.data.library.LibraryDestination
 import com.darkxvenom.itune.data.library.LibraryStore
+import com.darkxvenom.itune.data.library.PlaylistStorageHelper
 import com.darkxvenom.itune.data.library.SavedCollectionEntry
 import com.darkxvenom.itune.data.library.SavedSongMetadata
 import com.darkxvenom.itune.data.library.UserPlaylist
@@ -218,9 +222,46 @@ fun LibraryPlaylistsScreen(
     LaunchedEffect(Unit) {
         SpotifyLibrarySyncManager.launchSync(context)
     }
-    var showPlaylistImport by remember { mutableStateOf(false) }
-    if (showPlaylistImport) {
-        PlaylistImportDialog(onDismiss = { showPlaylistImport = false })
+    var showImportChoiceDialog by remember { mutableStateOf(false) }
+    var showSpotifyImportDialog by remember { mutableStateOf(false) }
+
+    val importFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val result = PlaylistStorageHelper.importFromFileUri(context, uri)
+            result.onSuccess { pl ->
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.toast_playlist_imported, pl.name, pl.songs.size),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }.onFailure { err ->
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.toast_playlist_import_failed, err.message ?: "Invalid file"),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
+
+    if (showImportChoiceDialog) {
+        PlaylistImportChoiceDialog(
+            onImportFromStorage = {
+                showImportChoiceDialog = false
+                importFileLauncher.launch(arrayOf("text/plain", "text/*", "*/*"))
+            },
+            onImportFromSpotify = {
+                showImportChoiceDialog = false
+                showSpotifyImportDialog = true
+            },
+            onDismiss = { showImportChoiceDialog = false },
+        )
+    }
+
+    if (showSpotifyImportDialog) {
+        PlaylistImportDialog(onDismiss = { showSpotifyImportDialog = false })
     }
     val userPlaylists by LibraryStore.userPlaylists.collectAsStateWithLifecycle()
     val playlists by LibraryStore.savedPlaylists.collectAsStateWithLifecycle()
@@ -308,7 +349,7 @@ fun LibraryPlaylistsScreen(
                                     .clip(CircleShape)
                                     .lightweightLiquidGlass(shape = CircleShape, fallbackColor = Color(0xCC141418))
                                     .border(0.8.dp, Color.White.copy(alpha = 0.20f), CircleShape)
-                                    .clickable { showPlaylistImport = true }
+                                    .clickable { showImportChoiceDialog = true }
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

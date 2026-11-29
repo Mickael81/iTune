@@ -15,6 +15,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -53,6 +55,7 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,6 +68,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -110,6 +114,7 @@ import com.darkxvenom.itune.data.auth.YouTubeLibrarySyncManager
 import com.darkxvenom.itune.data.library.LibraryDestination
 import com.darkxvenom.itune.data.library.LibraryStore
 import com.darkxvenom.itune.data.library.SavedCollectionEntry
+import com.darkxvenom.itune.data.library.PlaylistStorageHelper
 import com.darkxvenom.itune.data.library.SavedSongMetadata
 import com.darkxvenom.itune.data.library.UserPlaylist
 import com.darkxvenom.itune.data.model.BrowseTarget
@@ -222,6 +227,13 @@ class LibraryHostController internal constructor(
     internal var userPlaylistActions by mutableStateOf<UserPlaylist?>(null)
     internal var userPlaylistMenuOrigin by mutableStateOf<HeldItem?>(null)
     internal var userPlaylistMenuAnchor by mutableStateOf<Rect?>(null)
+    internal var pendingExportPlaylist by mutableStateOf<UserPlaylist?>(null)
+    internal var exportTrigger by mutableIntStateOf(0)
+
+    fun requestExportPlaylist(playlist: UserPlaylist) {
+        pendingExportPlaylist = playlist
+        exportTrigger++
+    }
 
     internal var topMenuRequest by mutableStateOf<LibraryTopMenuRequest?>(null)
     internal var topMenuAnchor by mutableStateOf<Rect?>(null)
@@ -1160,6 +1172,36 @@ fun LibraryScreenOverlayPopups(
     if (!controller.isOpen && !controller.hasAnyPopupOpen()) return
     val glassActive = isGlassSupported()
     val favoriteIds = MusicPlayerState.favoriteIds
+    val context = controller.context
+
+    val exportFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri: Uri? ->
+        val pl = controller.pendingExportPlaylist
+        controller.pendingExportPlaylist = null
+        if (uri != null && pl != null) {
+            val result = PlaylistStorageHelper.exportToTreeFolder(context, pl, uri)
+            result.onSuccess { folderPath ->
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.toast_playlist_exported, "${pl.name}.txt", folderPath),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }.onFailure { err ->
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.toast_playlist_export_failed, err.message ?: "Unknown error"),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
+
+    LaunchedEffect(controller.exportTrigger) {
+        if (controller.exportTrigger > 0 && controller.pendingExportPlaylist != null) {
+            exportFolderLauncher.launch(null)
+        }
+    }
 
     val pageMenuUp =
         (controller.songActions != null && controller.songMenuOrigin == null) ||
@@ -1438,6 +1480,10 @@ fun LibraryScreenOverlayPopups(
                                 controller.showToast(controller.context.getString(R.string.share_link_copied))
                             }
                         },
+                        onExport = {
+                            controller.clearMenus()
+                            controller.requestExportPlaylist(pl)
+                        },
                         onRename = onOpenRename,
                         onDelete = {
                             controller.clearMenus()
@@ -1595,6 +1641,15 @@ fun LibraryScreenOverlayPopups(
                                 )
                             }
                             IosMenuRow(
+                                label = stringResource(R.string.export_playlist),
+                                description = stringResource(R.string.export_playlist_subtitle),
+                                icon = Icons.Rounded.FileUpload,
+                                onClick = {
+                                    controller.clearMenus()
+                                    controller.requestExportPlaylist(pl)
+                                },
+                            )
+                            IosMenuRow(
                                 label = stringResource(R.string.rename_playlist),
                                 icon = Icons.Rounded.Edit,
                                 onClick = onOpenRename,
@@ -1736,6 +1791,7 @@ private fun LibraryUserPlaylistActionsMenu(
     onOpen: () -> Unit,
     onShareLink: (() -> Unit)? = null,
     onCopyLink: (() -> Unit)? = null,
+    onExport: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -1795,6 +1851,12 @@ private fun LibraryUserPlaylistActionsMenu(
                     onClick = onCopyLink,
                 )
             }
+            ActionRow(
+                icon = Icons.Rounded.FileUpload,
+                label = stringResource(R.string.export_playlist),
+                description = stringResource(R.string.export_playlist_subtitle),
+                onClick = onExport,
+            )
             ActionRow(
                 icon = Icons.Rounded.Edit,
                 label = stringResource(R.string.rename_playlist),

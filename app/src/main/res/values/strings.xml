@@ -238,6 +238,18 @@
     <string name="ui_local_playlist" formatted="false">Local Playlist</string>
     <string name="ui_refresh_playlists" formatted="false">Refresh playlists</string>
     <string name="ui_delete_playlist" formatted="false">Delete Playlist</string>
+    <string name="export_playlist">Export Playlist</string>
+    <string name="export_playlist_subtitle">Export playlist as .txt backup with all data</string>
+    <string name="toast_playlist_exported">Exported \"%1$s\" to %2$s</string>
+    <string name="toast_playlist_export_failed">Failed to export playlist: %1$s</string>
+    <string name="import_playlist_title">Import Playlist</string>
+    <string name="import_playlist_choice_subtitle">Choose where you want to import your playlist from</string>
+    <string name="import_from_storage">Import from Storage</string>
+    <string name="import_from_storage_subtitle">Select a .txt playlist backup from storage</string>
+    <string name="import_from_spotify">Import from Spotify</string>
+    <string name="import_from_spotify_subtitle">Import public playlist using Spotify link</string>
+    <string name="toast_playlist_imported">Imported \"%1$s\" with %2$d songs</string>
+    <string name="toast_playlist_import_failed">Could not import playlist: %1$s</string>
     <string name="ui_no_new_available_right_now">No new %1$s available right now</string>
     <string name="ui_tracks">%1$s tracks • %2$s</string>
     <string name="ui_songs">%1$s songs • %2$s • %3$s</string>
