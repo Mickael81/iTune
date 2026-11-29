@@ -13,6 +13,8 @@ package com.darkxvenom.itune.ui.settings
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import com.darkxvenom.itune.data.repository.DownloadedAudioRepository
 
 import androidx.compose.ui.res.stringResource
 import android.Manifest
@@ -370,6 +372,7 @@ fun AppleSettingsScreen(
     var showAutoSleepTimerDialog by remember { mutableStateOf(false) }
     var showProxySettingsDialog by remember { mutableStateOf(false) }
     var showCornerLengthDialog by remember { mutableStateOf(false) }
+    var showDownloadedSongsPathDialog by remember { mutableStateOf(false) }
     var showAodSettings by rememberSaveable { mutableStateOf(false) }
     var showWidgetSettings by rememberSaveable { mutableStateOf(false) }
     var showSpotifyIntegration by rememberSaveable { mutableStateOf(false) }
@@ -488,6 +491,20 @@ fun AppleSettingsScreen(
                 restoreError = null
                 scannedBackup = null
             }
+        }
+    }
+
+    val chooseDownloadFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, flags)
+            }
+            val displayPath = DownloadedAudioRepository.getDisplayPath(context, uri)
+            SettingsStore.setDownloadedSongsPath(context, displayPath, uri.toString())
+            Toast.makeText(context, context.getString(R.string.toast_download_folder_updated), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1140,6 +1157,18 @@ fun AppleSettingsScreen(
                 showCornerLengthDialog = false
             },
             onDismiss = { showCornerLengthDialog = false },
+        )
+    }
+
+    if (showDownloadedSongsPathDialog) {
+        DownloadedSongsPathDialog(
+            currentPath = state.downloadedSongsPath,
+            onChooseFolder = { chooseDownloadFolderLauncher.launch(null) },
+            onResetDefault = {
+                SettingsStore.setDownloadedSongsPath(context, "", "")
+                Toast.makeText(context, context.getString(R.string.toast_download_folder_reset), Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { showDownloadedSongsPathDialog = false },
         )
     }
 
@@ -1814,6 +1843,7 @@ private fun SettingsEntryRow(
 fun AppleGlassSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     val trackColor by animateColorAsState(
         targetValue = if (checked) SettingsAppleGreen else Color.White.copy(alpha = 0.22f),
@@ -1832,7 +1862,11 @@ fun AppleGlassSwitch(
             .clip(CircleShape)
             .background(trackColor)
             .border(0.6.dp, Color.White.copy(alpha = if (checked) 0.14f else 0.18f), CircleShape)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+            .clickable(
+                enabled = enabled,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) {
                 onCheckedChange(!checked)
             }
             .padding(2.dp),
@@ -2552,6 +2586,182 @@ private fun CoverCornerRadiusDialog(
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.70f),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Normal,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DownloadedSongsPathDialog(
+    currentPath: String,
+    onChooseFolder: () -> Unit,
+    onResetDefault: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    SettingsModalFrame(onDismiss = onDismiss) {
+        Spacer(Modifier.height(20.dp))
+        Box(
+            modifier = Modifier
+                .size(54.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF0A84FF).copy(alpha = 0.16f))
+                .border(1.dp, Color(0xFF0A84FF).copy(alpha = 0.32f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_settings_downloads),
+                contentDescription = null,
+                tint = Color(0xFF64AFFF),
+                modifier = Modifier.size(26.dp),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.settings_downloaded_songs_path),
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 18.5.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = stringResource(R.string.settings_downloaded_songs_path_subtitle),
+            color = AppleTextSecondary,
+            fontSize = 12.5.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 24.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+
+        // Current Location Card
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = 0.05f))
+                .border(0.6.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_current_folder).uppercase(),
+                color = AppleTextSecondary,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_lib_playlists),
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.70f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = if (currentPath.isBlank()) stringResource(R.string.settings_default_folder) else currentPath,
+                        color = Color.White,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (currentPath.isBlank()) Color.White.copy(alpha = 0.10f) else Color(0xFF0A84FF).copy(alpha = 0.22f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = if (currentPath.isBlank()) "Default" else "Custom",
+                        color = if (currentPath.isBlank()) Color.White.copy(alpha = 0.70f) else Color(0xFF64AFFF),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // Change Folder Button
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .height(44.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(Color(0xFF0A84FF).copy(alpha = 0.18f))
+                .border(0.7.dp, Color(0xFF0A84FF).copy(alpha = 0.35f), RoundedCornerShape(13.dp))
+                .clickable { onChooseFolder() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lib_playlists),
+                    contentDescription = null,
+                    tint = Color(0xFF64AFFF),
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = stringResource(R.string.settings_change_folder),
+                    color = Color(0xFF64AFFF),
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+
+        if (currentPath.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.045f))
+                    .border(0.6.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                    .clickable { onResetDefault() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_reset_to_default),
+                    color = AppleMusicRed,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clickable { onDismiss() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.done),
+                color = AppleMusicRed,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
             )
         }
     }
@@ -3692,6 +3902,19 @@ private fun buildSettingsSections(
                 keywords = listOf("wifi", "offline", "save", "bandwidth"),
                 checked = state.downloadOverWifiOnly,
                 onToggle = { onToggleBool(SettingsStore.KEY_DOWNLOAD_WIFI_ONLY, it) },
+            ),
+            SettingsEntry.Action(
+                id = "downloaded_songs_path",
+                title = context.getString(R.string.settings_downloaded_songs_path),
+                subtitle = if (state.downloadedSongsPath.isBlank()) {
+                    context.getString(R.string.settings_default_folder)
+                } else {
+                    state.downloadedSongsPath
+                },
+                iconRes = R.drawable.ic_settings_downloads,
+                keywords = listOf("download", "path", "folder", "directory", "storage", "location", "songs", "offline"),
+                trailingValue = if (state.downloadedSongsPath.isBlank()) "Default" else "Custom",
+                onAction = { showDownloadedSongsPathDialog = true },
             ),
             SettingsEntry.Toggle(
                 id = "cache_songs_playing",

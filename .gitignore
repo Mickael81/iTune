@@ -2,6 +2,7 @@
 .gradle
 /local.properties
 /app/release/
+/Television/release/
 .idea/
 .kotlin/
 .DS_Store

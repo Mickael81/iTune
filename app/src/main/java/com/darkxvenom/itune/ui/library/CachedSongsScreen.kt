@@ -13,6 +13,8 @@ package com.darkxvenom.itune.ui.library
 
 
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.R
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
@@ -143,6 +145,7 @@ fun CachedSongsScreen(
     val totalBytes = MusicCacheManager.totalStorageBytes.longValue
     val maxLimitMB = MusicCacheManager.maxCacheLimitMB.longValue
     val query = controller.searchQuery
+    val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
 
     var showClearDialog by remember { mutableStateOf(false) }
     var selectedSection by remember { mutableStateOf(CachedSongsSection.CACHE) }
@@ -150,7 +153,7 @@ fun CachedSongsScreen(
     var isLoadingDownloads by remember { mutableStateOf(false) }
     var downloadRefresh by remember { mutableStateOf(0) }
 
-    LaunchedEffect(selectedSection, downloadRefresh) {
+    LaunchedEffect(selectedSection, downloadRefresh, settingsState.downloadedSongsPathUri) {
         if (selectedSection == CachedSongsSection.DOWNLOADS) {
             isLoadingDownloads = true
             try {
@@ -308,7 +311,8 @@ fun CachedSongsScreen(
                         subtitle = if (selectedSection == CachedSongsSection.CACHE) {
                             "Songs you stream in iTune are automatically cached here with high-resolution artwork for 100% offline playback."
                         } else {
-                            "Audio downloaded in iTune appears here from Downloads/iTune and can be played offline."
+                            val pathName = if (settingsState.downloadedSongsPath.isBlank()) "Downloads/iTune" else settingsState.downloadedSongsPath
+                            "Audio downloaded in iTune appears here from $pathName and can be played offline."
                         },
                         accent = LibraryIndigoAccent,
                         actionLabel = if (selectedSection == CachedSongsSection.CACHE) "Explore Music" else null,

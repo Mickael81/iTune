@@ -17,19 +17,70 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.annotation.RequiresApi
+import androidx.documentfile.provider.DocumentFile
+import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.model.Song
 import java.io.File
 
-/** Reads audio saved by iTune in the public Downloads/iTune folder. */
+/** Reads audio saved by iTune in the public Downloads/iTune folder or custom selected directory. */
 internal object DownloadedAudioRepository {
     private val audioExtensions = setOf("aac", "amr", "flac", "m4a", "mp3", "ogg", "opus", "wav", "webm")
 
-    fun load(context: Context): List<Song> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        loadFromMediaStore(context)
-    } else {
-        loadFromLegacyFolder(context)
+    fun getDisplayPath(context: Context, treeUri: Uri): String {
+        return runCatching {
+            val docId = DocumentsContract.getTreeDocumentId(treeUri)
+            if (docId.startsWith("primary:")) {
+                docId.removePrefix("primary:")
+            } else if (docId.contains(":")) {
+                val parts = docId.split(":", limit = 2)
+                "${parts[0]}/${parts[1]}"
+            } else {
+                DocumentFile.fromTreeUri(context, treeUri)?.name ?: docId
+            }
+        }.getOrElse {
+            DocumentFile.fromTreeUri(context, treeUri)?.name ?: "Custom Folder"
+        }
+    }
+
+    fun load(context: Context): List<Song> {
+        val customSongs = loadFromCustomDirectory(context)
+        val defaultSongs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            loadFromMediaStore(context)
+        } else {
+            loadFromLegacyFolder(context)
+        }
+        return (customSongs + defaultSongs)
+            .distinctBy { it.localUri ?: it.title }
+            .sortedByDescending { it.localDateAddedSeconds ?: 0L }
+    }
+
+    private fun loadFromCustomDirectory(context: Context): List<Song> {
+        val customUriStr = SettingsStore.state.value.downloadedSongsPathUri
+        if (customUriStr.isBlank()) return emptyList()
+        return runCatching {
+            val treeUri = Uri.parse(customUriStr)
+            val dir = DocumentFile.fromTreeUri(context, treeUri) ?: return emptyList()
+            if (!dir.isDirectory) return emptyList()
+            dir.listFiles()
+                .asSequence()
+                .filter { it.isFile && isAudioFile(it.name.orEmpty(), it.type.orEmpty()) }
+                .sortedByDescending { it.lastModified() }
+                .map { doc ->
+                    createSong(
+                        context = context,
+                        id = "download_${doc.uri.hashCode()}",
+                        uri = doc.uri,
+                        displayName = doc.name.orEmpty(),
+                        title = "",
+                        fileSizeBytes = doc.length(),
+                        dateAddedSeconds = doc.lastModified() / 1000L,
+                    )
+                }
+                .toList()
+        }.getOrDefault(emptyList())
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -122,13 +173,30 @@ internal object DownloadedAudioRepository {
     ): Song {
         val baseName = displayName.substringBeforeLast('.', displayName)
         val filenameTitle = baseName.substringBefore(" - ", baseName).trim()
-        val artist = baseName.substringAfter(" - ", "").trim()
-        val parsedTitle = title.trim().ifBlank { filenameTitle }
+        val filenameArtist = baseName.substringAfter(" - ", "").trim()
+
+        var parsedTitle = title.trim().ifBlank { filenameTitle }
+        var parsedArtist = filenameArtist
+
+        runCatching {
+            val retriever = MediaMetadataRetriever().apply {
+                setDataSource(context, uri)
+            }
+            val tagArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.trim()
+            if (!tagArtist.isNullOrBlank() && (parsedArtist.isBlank() || parsedArtist == "iShare")) {
+                parsedArtist = tagArtist
+            }
+            val tagTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.trim()
+            if (!tagTitle.isNullOrBlank()) {
+                parsedTitle = tagTitle
+            }
+            retriever.release()
+        }
 
         return Song(
             videoId = id,
             title = parsedTitle.ifBlank { "Downloaded song" },
-            artist = artist,
+            artist = parsedArtist,
             thumbnailUrl = extractEmbeddedArtwork(context, uri),
             localUri = uri.toString(),
             downloadFormat = displayName.substringAfterLast('.', "").uppercase().ifBlank { null },
@@ -152,7 +220,7 @@ internal object DownloadedAudioRepository {
             artBytes?.takeIf { it.isNotEmpty() }?.let { bytes ->
                 val cacheFile = File(
                     context.cacheDir,
-                    "itune_dl_art_${audioUri.lastPathSegment ?: System.currentTimeMillis()}.jpg",
+                    "itune_dl_art_${audioUri.lastPathSegment?.hashCode() ?: System.currentTimeMillis()}.jpg",
                 )
                 cacheFile.writeBytes(bytes)
                 "file://${cacheFile.absolutePath}"

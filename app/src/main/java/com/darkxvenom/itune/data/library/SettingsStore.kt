@@ -122,6 +122,8 @@ data class SettingsUiState(
     val aodTimeoutSeconds: Int = 10,
     val aodImmersive: Boolean = true,
     val aodKeepScreenOn: Boolean = true,
+    val downloadedSongsPath: String = "",
+    val downloadedSongsPathUri: String = "",
 )
 
 /**
@@ -195,6 +197,8 @@ object SettingsStore {
     const val KEY_CELLULAR_STREAMING = "cellular_streaming"
     const val KEY_DOWNLOAD_WIFI_ONLY = "download_over_wifi_only"
     const val KEY_AUTO_DOWNLOADS = "automatic_downloads"
+    const val KEY_DOWNLOADED_SONGS_PATH = "downloaded_songs_path"
+    const val KEY_DOWNLOADED_SONGS_PATH_URI = "downloaded_songs_path_uri"
     const val KEY_OPTIMIZE_STORAGE = "optimize_storage"
     const val KEY_CACHE_LABEL = "cached_size_label"
     const val KEY_SYNC_LIBRARY = "sync_library"
@@ -458,6 +462,8 @@ object SettingsStore {
             }
             KEY_SLEEP_TIMER -> cur.copy(sleepTimer = normalized)
             KEY_CACHE_LABEL -> cur.copy(cachedSizeLabel = normalized)
+            KEY_DOWNLOADED_SONGS_PATH -> cur.copy(downloadedSongsPath = normalized)
+            KEY_DOWNLOADED_SONGS_PATH_URI -> cur.copy(downloadedSongsPathUri = normalized)
             else -> cur
         }
         if (localeChanged) {
@@ -465,6 +471,18 @@ object SettingsStore {
             BrowseMoodsRepository.refresh()
             NewReleasesRepository.refresh()
         }
+    }
+
+    fun setDownloadedSongsPath(context: Context, path: String, uri: String) {
+        ensureInit(context)
+        prefs?.edit()
+            ?.putString(KEY_DOWNLOADED_SONGS_PATH, path)
+            ?.putString(KEY_DOWNLOADED_SONGS_PATH_URI, uri)
+            ?.apply()
+        _state.value = _state.value.copy(
+            downloadedSongsPath = path,
+            downloadedSongsPathUri = uri,
+        )
     }
 
     fun clearAudioCache(context: Context) {
@@ -772,6 +790,8 @@ object SettingsStore {
             cellularStreaming = p.getString(KEY_CELLULAR_STREAMING, "High Quality") ?: "High Quality",
             downloadOverWifiOnly = p.getBoolean(KEY_DOWNLOAD_WIFI_ONLY, true),
             automaticDownloads = p.getBoolean(KEY_AUTO_DOWNLOADS, false),
+            downloadedSongsPath = p.getString(KEY_DOWNLOADED_SONGS_PATH, "") ?: "",
+            downloadedSongsPathUri = p.getString(KEY_DOWNLOADED_SONGS_PATH_URI, "") ?: "",
             optimizeStorage = p.getString(KEY_OPTIMIZE_STORAGE, "16 GB") ?: "16 GB",
             cachedSizeLabel = p.getString(KEY_CACHE_LABEL, "284 MB") ?: "284 MB",
             syncLibrary = p.getBoolean(KEY_SYNC_LIBRARY, true),

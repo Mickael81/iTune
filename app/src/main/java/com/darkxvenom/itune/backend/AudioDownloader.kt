@@ -34,6 +34,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.documentfile.provider.DocumentFile
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.size.Size
@@ -41,6 +42,7 @@ import com.darkxvenom.itune.MainActivity
 import com.darkxvenom.itune.R
 import com.darkxvenom.itune.backend.lyrics.LyricsHelper
 import com.darkxvenom.itune.backend.tagger.MediaTagger
+import com.darkxvenom.itune.data.library.SettingsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -773,6 +775,30 @@ object AudioDownloader {
         mimeType: String,
         track: MusicTrack
     ): Uri? {
+        val customLocationUri = SettingsStore.state.value.downloadedSongsPathUri
+        if (!customLocationUri.isNullOrBlank()) {
+            val customUri = runCatching {
+                val treeUri = Uri.parse(customLocationUri)
+                val targetDir = DocumentFile.fromTreeUri(context, treeUri)
+                if (targetDir != null && targetDir.isDirectory && targetDir.canWrite()) {
+                    targetDir.findFile(fileName)?.delete()
+                    val newDoc = targetDir.createFile(mimeType, fileName)
+                    if (newDoc != null) {
+                        val out = context.contentResolver.openOutputStream(newDoc.uri)
+                            ?: throw IOException("Failed opening output stream for $fileName")
+                        out.use { outputStream ->
+                            sourceFile.inputStream().use { inputStream -> inputStream.copyTo(outputStream) }
+                        }
+                        newDoc.uri
+                    } else null
+                } else null
+            }.onFailure { e ->
+                Log.w(TAG, "Custom download folder write failed; falling back to default", e)
+            }.getOrNull()
+
+            if (customUri != null) return customUri
+        }
+
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, fileName)
