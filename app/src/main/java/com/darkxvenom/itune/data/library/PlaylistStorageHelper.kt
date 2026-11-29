@@ -176,7 +176,7 @@ object PlaylistStorageHelper {
                                 durationSec = sObj.optLong("durationSec", 0L),
                                 isVideo = sObj.optBoolean("isVideo", false),
                                 addedAtMs = sObj.optLong("addedAtMs", System.currentTimeMillis()),
-                                isExplicit = if (sObj.has("isExplicit") && !sObj.isNull("isExplicit")) sObj.optBoolean("isExplicit") else null,
+                                isExplicit = sObj.optBoolean("isExplicit", false),
                                 setVideoId = sObj.optNullableString("setVideoId"),
                                 spotifyTrackUri = sObj.optNullableString("spotifyTrackUri"),
                                 savedLocally = sObj.optBoolean("savedLocally", true),

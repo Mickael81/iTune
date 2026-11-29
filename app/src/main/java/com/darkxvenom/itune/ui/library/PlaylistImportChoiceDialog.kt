@@ -61,7 +61,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.darkxvenom.itune.R
-import com.darkxvenom.itune.ui.theme.SFProDisplay
+import com.darkxvenom.itune.ui.artist.theme.SFProDisplay
 
 /**
  * Apple-styled modal popup presenting the user with options to import a playlist
@@ -178,7 +178,7 @@ internal fun PlaylistImportChoiceDialog(
 
                 // Option 2: Import from Spotify
                 ImportChoiceOptionRow(
-                    iconRes = R.drawable.ic_settings_spotify,
+                    iconRes = R.drawable.ic_spotify,
                     iconTint = Color(0xFF1ED760),
                     iconBg = Color(0xFF1DB954).copy(alpha = 0.18f),
                     iconBorder = Color(0xFF1DB954).copy(alpha = 0.35f),
