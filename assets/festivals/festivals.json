@@ -2,5 +2,5 @@
   "festival": true,
   "text": "Good Night",
   "color": "#D4AF37",
-  "version": ["1.5-android"]
+  "version": ["1.5-android" , "v1.5-android"]
 }
