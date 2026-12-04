@@ -340,6 +340,7 @@ internal fun AudioEngineSubpageContent(
             state = state,
             bitPerfectActive = outputState.bitPerfectActive,
             usbPresent = outputState.usbDevicePresent,
+            bitPerfectFormatLabel = outputState.bitPerfectFormatLabel,
         )
         EnginePopupPage.PIPELINE, EnginePopupPage.MAIN -> SignalPipelinePage(
             track = track,
@@ -1561,8 +1562,13 @@ private fun BitPerfectOptionsPage(
     state: AudioEngineUiState,
     bitPerfectActive: Boolean,
     usbPresent: Boolean,
+    bitPerfectFormatLabel: String? = null,
 ) {
     val view = LocalView.current
+    val settingsState by com.darkxvenom.itune.data.library.SettingsStore.state.collectAsStateWithLifecycle()
+    val nativeDiag by com.darkxvenom.itune.audio.NativeBitPerfectBridge.diagnostics.collectAsStateWithLifecycle()
+    val is32Bit = settingsState.pcmOutputFormat == "32-bit float PCM"
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1574,9 +1580,9 @@ private fun BitPerfectOptionsPage(
             title = "USB Bit-Perfect Direct DAC",
             subtitle = when {
                 Build.VERSION.SDK_INT < 34 -> "Requires Android 14+ (API 34+)"
-                bitPerfectActive -> "Bit-exact PCM directly to USB hardware"
+                bitPerfectActive -> bitPerfectFormatLabel ?: "Bit-exact PCM directly to USB hardware"
                 usbPresent -> "USB DAC connected — ready to lock mixer bypass"
-                else -> "Connect a USB-C DAC or headset to engage"
+                else -> "C++ ${if (is32Bit) "32-bit Float" else "16-bit"} PCM active • Connect USB DAC for hardware bypass"
             },
             checked = state.bitPerfectEnabled,
             onCheckedChange = {
@@ -1584,6 +1590,43 @@ private fun BitPerfectOptionsPage(
                 AudioEngineManager.setBitPerfectEnabled(it)
             },
         )
+
+        // 16-bit vs 32-bit Native C++ Bit-Perfect Selector
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(EngineCardBlack)
+                .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf("16-bit PCM" to "16-Bit Bit-Perfect", "32-bit float PCM" to "32-Bit Float").forEach { (fmtValue, label) ->
+                val selected = settingsState.pcmOutputFormat == fmtValue ||
+                    (fmtValue == "16-bit PCM" && settingsState.pcmOutputFormat != "32-bit float PCM")
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (selected) Color(0xFFFA2D48) else Color.Transparent)
+                        .clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            com.darkxvenom.itune.backend.MusicPlayerState.setPcmOutputFormat(fmtValue)
+                        }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        fontFamily = SFProDisplay,
+                    )
+                }
+            }
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1593,8 +1636,11 @@ private fun BitPerfectOptionsPage(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            EngineKeyValueRow("Native Engine", if (nativeDiag.nativeLoaded) nativeDiag.engineName else "Fallback")
+            EngineKeyValueRow("C++ Mode", nativeDiag.processingMode)
+            EngineKeyValueRow("Precision", "${nativeDiag.inputBitDepth}-bit → ${nativeDiag.targetBitDepth}-bit @ ${nativeDiag.sampleRateHz} Hz")
             EngineKeyValueRow("Mixer Mode", if (bitPerfectActive) "MIXER_BEHAVIOR_BIT_PERFECT" else "Standard AudioTrack Mixer")
-            EngineKeyValueRow("USB Hardware", if (usbPresent) "Detected" else "Not connected")
+            EngineKeyValueRow("USB Hardware", if (usbPresent) (bitPerfectFormatLabel ?: "Detected") else "Not connected")
             EngineKeyValueRow("DSP Isolation", if (bitPerfectActive) "EQ/FX Locked for Bit-Exact Audio" else "DSP Available")
         }
     }

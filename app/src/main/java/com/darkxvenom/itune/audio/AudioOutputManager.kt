@@ -71,6 +71,7 @@ data class AudioOutputUiState(
     val dualSecondaryVolume: Float = 1.0f,
     val bitPerfectEnabled: Boolean = false,
     val bitPerfectActive: Boolean = false,
+    val bitPerfectFormatLabel: String? = null,
     val usbDevicePresent: Boolean = false,
     val hasBluetoothPermission: Boolean = true,
     val activeCastDevice: CastDevice? = null,
@@ -324,6 +325,7 @@ object AudioOutputManager {
             dualSecondaryVolume = simultaneousProcessor?.volume ?: 1.0f,
             bitPerfectEnabled = bitPerfectSaved,
             bitPerfectActive = usbBitPerfect?.isConfigured() == true,
+            bitPerfectFormatLabel = usbBitPerfect?.negotiatedFormatSummary(),
             usbDevicePresent = usbDeviceInfo != null,
             hasBluetoothPermission = hasBtPerm,
             activeCastDevice = activeCast,
@@ -377,6 +379,11 @@ object AudioOutputManager {
     fun setDualAudioSecondaryVolume(volume: Float) {
         simultaneousProcessor?.setVolume(volume)
         _state.value = _state.value.copy(dualSecondaryVolume = volume.coerceIn(0f, 1f))
+    }
+
+    fun updateBitPerfectStreamFormat(sampleRate: Int, channels: Int, bitDepth: Int) {
+        usbBitPerfect?.setDesiredBitDepthAndRate(bitDepth, sampleRate, channels)
+        refreshDevices()
     }
 
     fun setBitPerfectEnabled(enabled: Boolean) {

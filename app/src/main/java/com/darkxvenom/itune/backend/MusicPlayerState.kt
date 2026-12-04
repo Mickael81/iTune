@@ -86,6 +86,7 @@ object MusicPlayerState : Player.Listener {
     private var exoPlayer: ExoPlayer? = null
     private var appContext: Context? = null
     private var simultaneousProcessor: SimultaneousAudioProcessor? = null
+    private var nativeBitPerfectProcessor: com.darkxvenom.itune.audio.NativeBitPerfectAudioProcessor? = null
     private var progressJob: Job? = null
     private var loadJob: Job? = null
     private var lyricsJob: Job? = null
@@ -363,6 +364,12 @@ object MusicPlayerState : Player.Listener {
         val httpDataSourceFactory = OkHttpDataSource.Factory(Net.client).setUserAgent(Net.USER_AGENT)
         val dataSourceFactory = SmbDataSource.RoutingFactory(DefaultDataSource.Factory(context, httpDataSourceFactory))
         val floatOutput = SettingsStore.state.value.pcmOutputFormat == "32-bit float PCM"
+        val bitPerfectProc = (nativeBitPerfectProcessor ?: com.darkxvenom.itune.audio.NativeBitPerfectAudioProcessor { sampleRate, channels, bitDepth, _ ->
+            AudioOutputManager.updateBitPerfectStreamFormat(sampleRate, channels, bitDepth)
+        }).also {
+            it.targetBitDepth = if (floatOutput) 32 else 16
+            nativeBitPerfectProcessor = it
+        }
         val renderersFactory = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
                 context: Context,
@@ -378,6 +385,7 @@ object MusicPlayerState : Player.Listener {
                         AudioEngineManager.spatialProcessor,
                         AudioEngineManager.eightDProcessor,
                         AudioEngineManager.lowPassProcessor,
+                        bitPerfectProc,
                         dualProc,
                     ),
                 )
