@@ -11,11 +11,6 @@
 
 package com.darkxvenom.itune.ui.wrap
 
-import android.content.Context
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -59,12 +54,9 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,7 +73,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1538,11 +1529,7 @@ private data class CompassCardMotion(
 
 @Composable
 private fun rememberCompassCardMotion(): CompassCardMotion {
-    val context = LocalContext.current
-    var targetTiltX by remember { mutableFloatStateOf(0f) }
-    var targetTiltY by remember { mutableFloatStateOf(0f) }
-    var targetCompassX by remember { mutableFloatStateOf(0.5f) }
-    var targetCompassY by remember { mutableFloatStateOf(-0.5f) }
+    val sensor = rememberWrapSensorReading()
 
     val inf = rememberInfiniteTransition(label = "compassIdleShine")
     val ambientPhase by inf.animateFloat(
@@ -1552,86 +1539,14 @@ private fun rememberCompassCardMotion(): CompassCardMotion {
         label = "compassIdlePhase",
     )
 
-    DisposableEffect(context) {
-        val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        if (sm == null) {
-            onDispose { }
-        } else {
-            val rotSensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-            val accelSensor = if (rotSensor == null) sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) else null
-            val magSensor = if (rotSensor == null) sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD) else null
-
-            val rotMatrix = FloatArray(9)
-            val orientation = FloatArray(3)
-            val accelValues = FloatArray(3)
-            val magValues = FloatArray(3)
-            var hasAccel = false
-            var hasMag = false
-
-            fun applyOrientation(azimuth: Float, pitch: Float, roll: Float) {
-                val relPitchDeg = ((pitch + 0.65f) * (180f / PI.toFloat())).coerceIn(-22f, 22f)
-                val relRollDeg = (roll * (180f / PI.toFloat())).coerceIn(-26f, 26f)
-                val cx = cos(azimuth.toDouble()).toFloat()
-                val sy = sin(azimuth.toDouble()).toFloat()
-
-                val nextTiltX = (-relPitchDeg * 0.42f).coerceIn(-10f, 10f)
-                val nextTiltY = (relRollDeg * 0.44f + sy * 3.2f).coerceIn(-12f, 12f)
-
-                val alpha = 0.18f
-                targetTiltX += (nextTiltX - targetTiltX) * alpha
-                targetTiltY += (nextTiltY - targetTiltY) * alpha
-                targetCompassX += (cx - targetCompassX) * alpha
-                targetCompassY += (sy - targetCompassY) * alpha
-            }
-
-            val listener = object : SensorEventListener {
-                override fun onSensorChanged(event: SensorEvent) {
-                    when (event.sensor.type) {
-                        Sensor.TYPE_ROTATION_VECTOR -> {
-                            SensorManager.getRotationMatrixFromVector(rotMatrix, event.values)
-                            SensorManager.getOrientation(rotMatrix, orientation)
-                            applyOrientation(orientation[0], orientation[1], orientation[2])
-                        }
-                        Sensor.TYPE_ACCELEROMETER -> {
-                            System.arraycopy(event.values, 0, accelValues, 0, 3)
-                            hasAccel = true
-                            if (hasMag && SensorManager.getRotationMatrix(rotMatrix, null, accelValues, magValues)) {
-                                SensorManager.getOrientation(rotMatrix, orientation)
-                                applyOrientation(orientation[0], orientation[1], orientation[2])
-                            }
-                        }
-                        Sensor.TYPE_MAGNETIC_FIELD -> {
-                            System.arraycopy(event.values, 0, magValues, 0, 3)
-                            hasMag = true
-                            if (hasAccel && SensorManager.getRotationMatrix(rotMatrix, null, accelValues, magValues)) {
-                                SensorManager.getOrientation(rotMatrix, orientation)
-                                applyOrientation(orientation[0], orientation[1], orientation[2])
-                            }
-                        }
-                    }
-                }
-
-                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
-            }
-
-            if (rotSensor != null) {
-                sm.registerListener(listener, rotSensor, SensorManager.SENSOR_DELAY_GAME)
-            } else {
-                if (accelSensor != null) sm.registerListener(listener, accelSensor, SensorManager.SENSOR_DELAY_GAME)
-                if (magSensor != null) sm.registerListener(listener, magSensor, SensorManager.SENSOR_DELAY_GAME)
-            }
-
-            onDispose {
-                sm.unregisterListener(listener)
-            }
-        }
-    }
+    val rawTiltX = (-sensor.tiltY * 13f).coerceIn(-13f, 13f)
+    val rawTiltY = (sensor.tiltX * 13f + sensor.compassX * 5.5f).coerceIn(-15f, 15f)
 
     val spec = spring<Float>(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow)
-    val smoothTiltX by animateFloatAsState(targetTiltX, spec, label = "cardTiltX")
-    val smoothTiltY by animateFloatAsState(targetTiltY, spec, label = "cardTiltY")
-    val smoothCompassX by animateFloatAsState(targetCompassX, spec, label = "cardCompassX")
-    val smoothCompassY by animateFloatAsState(targetCompassY, spec, label = "cardCompassY")
+    val smoothTiltX by animateFloatAsState(rawTiltX, spec, label = "cardTiltX")
+    val smoothTiltY by animateFloatAsState(rawTiltY, spec, label = "cardTiltY")
+    val smoothCompassX by animateFloatAsState(sensor.compassX, spec, label = "cardCompassX")
+    val smoothCompassY by animateFloatAsState(sensor.compassY, spec, label = "cardCompassY")
 
     return CompassCardMotion(
         tiltX = smoothTiltX,
@@ -1657,24 +1572,24 @@ private fun Compass3DShineOverlay(
     ) {
         val w = size.width
         val h = size.height
-        val ambX = cos(motion.ambientPhase.toDouble()).toFloat() * 0.14f
-        val ambY = sin(motion.ambientPhase.toDouble()).toFloat() * 0.14f
+        val ambX = cos(motion.ambientPhase.toDouble()).toFloat() * 0.12f
+        val ambY = sin(motion.ambientPhase.toDouble()).toFloat() * 0.12f
 
-        val dirX = (motion.compassX * 0.72f + motion.tiltY / 14f + ambX).coerceIn(-1.2f, 1.2f)
-        val dirY = (motion.compassY * 0.72f + motion.tiltX / 14f + ambY).coerceIn(-1.2f, 1.2f)
+        val dirX = (motion.compassX * 0.85f + motion.tiltY / 14f + ambX).coerceIn(-1.3f, 1.3f)
+        val dirY = (motion.compassY * 0.85f + motion.tiltX / 14f + ambY).coerceIn(-1.3f, 1.3f)
 
         // 1. Compass-steered diagonal metallic foil gleam
         val center = Offset(
-            x = w * (0.5f + dirX * 0.34f),
-            y = h * (0.48f + dirY * 0.30f),
+            x = w * (0.5f + dirX * 0.36f),
+            y = h * (0.48f + dirY * 0.32f),
         )
         val span = maxOf(w, h) * 0.65f
         val sweep = Brush.linearGradient(
             colors = listOf(
                 Color.Transparent,
-                accent.copy(alpha = 0.07f * activeWeight),
-                Color.White.copy(alpha = 0.20f * activeWeight),
-                Color(0xFFEAEFFF).copy(alpha = 0.09f * activeWeight),
+                accent.copy(alpha = 0.12f * activeWeight),
+                Color.White.copy(alpha = 0.28f * activeWeight),
+                Color(0xFFEAEFFF).copy(alpha = 0.14f * activeWeight),
                 Color.Transparent,
             ),
             start = Offset(center.x - span * (0.7f + dirX * 0.25f), center.y - span * (0.7f - dirY * 0.25f)),
@@ -1685,24 +1600,24 @@ private fun Compass3DShineOverlay(
         // 2. Soft radial specular hotspot that tracks phone compass & tilt
         val hotspot = Brush.radialGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.16f * activeWeight),
-                accent.copy(alpha = 0.06f * activeWeight),
+                Color.White.copy(alpha = 0.22f * activeWeight),
+                accent.copy(alpha = 0.10f * activeWeight),
                 Color.Transparent,
             ),
             center = center,
-            radius = w * 0.68f,
+            radius = w * 0.70f,
         )
         drawRect(brush = hotspot, blendMode = BlendMode.Screen)
 
         // 3. 3D bevel rim-light border angled by compass heading
-        val strokeW = 1.4.dp.toPx()
+        val strokeW = 1.6.dp.toPx()
         val radiusPx = 18.dp.toPx()
         val rimBrush = Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.42f * activeWeight),
-                accent.copy(alpha = 0.26f * activeWeight),
-                Color.White.copy(alpha = 0.06f * activeWeight),
-                Color.White.copy(alpha = 0.28f * activeWeight),
+                Color.White.copy(alpha = 0.56f * activeWeight),
+                accent.copy(alpha = 0.36f * activeWeight),
+                Color.White.copy(alpha = 0.08f * activeWeight),
+                Color.White.copy(alpha = 0.36f * activeWeight),
             ),
             start = Offset(w * (0.5f - dirX * 0.5f), h * (0.5f - dirY * 0.5f)),
             end = Offset(w * (0.5f + dirX * 0.5f), h * (0.5f + dirY * 0.5f)),

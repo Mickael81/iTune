@@ -70,14 +70,158 @@ import androidx.compose.ui.unit.sp
 import com.darkxvenom.itune.R
 import com.darkxvenom.itune.ui.artist.theme.SFProDisplay
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+internal data class WrapSensorReading(
+    val azimuthRad: Float,
+    val compassX: Float,
+    val compassY: Float,
+    val tiltX: Float,
+    val tiltY: Float,
+)
+
+/**
+ * Shared hardware sensor reader that prioritizes Gravity/Accelerometer + Magnetometer (Compass)
+ * directly, with Geomagnetic/RotationVector fallback, so phones with compass + gravity always
+ * update smoothly even without a hardware gyroscope.
+ */
+@Composable
+internal fun rememberWrapSensorReading(): WrapSensorReading {
+    val context = LocalContext.current
+    var azimuthRad by remember { mutableFloatStateOf(0f) }
+    var compassX by remember { mutableFloatStateOf(0f) }
+    var compassY by remember { mutableFloatStateOf(-1f) }
+    var tiltX by remember { mutableFloatStateOf(0f) }
+    var tiltY by remember { mutableFloatStateOf(0f) }
+
+    DisposableEffect(context) {
+        val sm = context.applicationContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        if (sm == null) {
+            onDispose { }
+        } else {
+            val gravitySensor = sm.getDefaultSensor(Sensor.TYPE_GRAVITY)
+            val accelSensor = if (gravitySensor == null) sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) else null
+            val magSensor = sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+            val geoRotSensor = if (magSensor == null) sm.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR) else null
+            val rotSensor = if (magSensor == null && geoRotSensor == null) sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) else null
+
+            val gravValues = FloatArray(3)
+            val magValues = FloatArray(3)
+            val rotMatrix = FloatArray(9)
+            val inclination = FloatArray(9)
+            val orientation = FloatArray(3)
+            var hasGravity = false
+            var hasMag = false
+
+            fun pushValues(az: Float, tX: Float, tY: Float) {
+                val smooth = 0.22f
+                val cx = sin(az.toDouble()).toFloat()
+                val cy = -cos(az.toDouble()).toFloat()
+                compassX += (cx - compassX) * smooth
+                compassY += (cy - compassY) * smooth
+                azimuthRad = atan2(compassX.toDouble(), (-compassY).toDouble()).toFloat()
+                tiltX += (tX - tiltX) * smooth
+                tiltY += (tY - tiltY) * smooth
+            }
+
+            fun recomputeFromGravAndMag() {
+                if (!hasGravity) return
+                // Direct gravity tilt works immediately even if magnetometer hasn't emitted yet
+                val gx = (gravValues[0] / SensorManager.GRAVITY_EARTH).coerceIn(-1f, 1f)
+                val gy = (gravValues[1] / SensorManager.GRAVITY_EARTH).coerceIn(-1f, 1f)
+                // Tilting left edge down -> positive gx -> move/tilt left (-gx); upright viewing baseline ~0.58g on Y
+                val directTiltX = (-gx * 1.15f).coerceIn(-1f, 1f)
+                val directTiltY = ((gy - 0.56f) * 1.25f).coerceIn(-1f, 1f)
+
+                if (hasMag && SensorManager.getRotationMatrix(rotMatrix, inclination, gravValues, magValues)) {
+                    SensorManager.getOrientation(rotMatrix, orientation)
+                    val az = orientation[0]
+                    val pitch = orientation[1]
+                    val roll = orientation[2]
+                    val relRoll = (roll / 0.85f).coerceIn(-1f, 1f)
+                    val relPitch = ((pitch + 0.62f) / 0.85f).coerceIn(-1f, 1f)
+                    pushValues(
+                        az = az,
+                        tX = (relRoll * 0.65f + directTiltX * 0.35f).coerceIn(-1f, 1f),
+                        tY = (-relPitch * 0.65f + directTiltY * 0.35f).coerceIn(-1f, 1f),
+                    )
+                } else {
+                    pushValues(azimuthRad, directTiltX, directTiltY)
+                }
+            }
+
+            val listener = object : SensorEventListener {
+                override fun onSensorChanged(event: SensorEvent) {
+                    when (event.sensor.type) {
+                        Sensor.TYPE_GRAVITY -> {
+                            System.arraycopy(event.values, 0, gravValues, 0, 3)
+                            hasGravity = true
+                            recomputeFromGravAndMag()
+                        }
+                        Sensor.TYPE_ACCELEROMETER -> {
+                            if (!hasGravity) {
+                                System.arraycopy(event.values, 0, gravValues, 0, 3)
+                                hasGravity = true
+                            } else {
+                                val lp = 0.25f
+                                gravValues[0] += (event.values[0] - gravValues[0]) * lp
+                                gravValues[1] += (event.values[1] - gravValues[1]) * lp
+                                gravValues[2] += (event.values[2] - gravValues[2]) * lp
+                            }
+                            recomputeFromGravAndMag()
+                        }
+                        Sensor.TYPE_MAGNETIC_FIELD -> {
+                            if (!hasMag) {
+                                System.arraycopy(event.values, 0, magValues, 0, 3)
+                                hasMag = true
+                            } else {
+                                val lp = 0.30f
+                                magValues[0] += (event.values[0] - magValues[0]) * lp
+                                magValues[1] += (event.values[1] - magValues[1]) * lp
+                                magValues[2] += (event.values[2] - magValues[2]) * lp
+                            }
+                            recomputeFromGravAndMag()
+                        }
+                        Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR,
+                        Sensor.TYPE_ROTATION_VECTOR -> {
+                            SensorManager.getRotationMatrixFromVector(rotMatrix, event.values)
+                            SensorManager.getOrientation(rotMatrix, orientation)
+                            val relRoll = (orientation[2] / 0.85f).coerceIn(-1f, 1f)
+                            val relPitch = ((orientation[1] + 0.62f) / 0.85f).coerceIn(-1f, 1f)
+                            pushValues(orientation[0], relRoll, -relPitch)
+                        }
+                    }
+                }
+
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+            }
+
+            if (gravitySensor != null) sm.registerListener(listener, gravitySensor, SensorManager.SENSOR_DELAY_GAME)
+            if (accelSensor != null) sm.registerListener(listener, accelSensor, SensorManager.SENSOR_DELAY_GAME)
+            if (magSensor != null) sm.registerListener(listener, magSensor, SensorManager.SENSOR_DELAY_GAME)
+            if (geoRotSensor != null) sm.registerListener(listener, geoRotSensor, SensorManager.SENSOR_DELAY_GAME)
+            if (rotSensor != null) sm.registerListener(listener, rotSensor, SensorManager.SENSOR_DELAY_GAME)
+
+            onDispose { sm.unregisterListener(listener) }
+        }
+    }
+
+    return WrapSensorReading(
+        azimuthRad = azimuthRad,
+        compassX = compassX,
+        compassY = compassY,
+        tiltX = tiltX,
+        tiltY = tiltY,
+    )
+}
+
 /**
  * Interactive 3D Wrap Orb that drops from the top on app launch, travels across the display
- * steered by the device's compass & tilt sensors, and expands into Slide 1 of Wrap when tapped.
+ * steered by the device's compass & gravity sensors, and expands into Slide 1 of Wrap when tapped.
  */
 @Composable
 fun WrapCompassOrbOverlay(
@@ -86,90 +230,15 @@ fun WrapCompassOrbOverlay(
     onTapOrb: (centerOffset: Offset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val view = LocalView.current
     val density = LocalDensity.current
+    val sensor = rememberWrapSensorReading()
 
     val orbSizeDp = 88.dp
     val orbSizePx = with(density) { orbSizeDp.toPx() }
     val topMarginPx = with(density) { 86.dp.toPx() }
     val bottomMarginPx = with(density) { if (hasMiniPlayer) 200.dp.toPx() else 136.dp.toPx() }
     val sideMarginPx = with(density) { 18.dp.toPx() }
-
-    // Live sensor target accelerations & compass heading
-    var compassAzimuthRad by remember { mutableFloatStateOf(0f) }
-    var targetCompassX by remember { mutableFloatStateOf(0f) }
-    var targetCompassY by remember { mutableFloatStateOf(0f) }
-    var targetTiltX by remember { mutableFloatStateOf(0f) }
-    var targetTiltY by remember { mutableFloatStateOf(0f) }
-
-    DisposableEffect(context) {
-        val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        if (sm == null) {
-            onDispose { }
-        } else {
-            val rotSensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-            val accelSensor = if (rotSensor == null) sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) else null
-            val magSensor = if (rotSensor == null) sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD) else null
-            val rotMatrix = FloatArray(9)
-            val orientation = FloatArray(3)
-            val accelValues = FloatArray(3)
-            val magValues = FloatArray(3)
-            var hasAccel = false
-            var hasMag = false
-
-            fun updateFromOrientation(azimuth: Float, pitch: Float, roll: Float) {
-                compassAzimuthRad = azimuth
-                // Compass heading vector on screen
-                targetCompassX = sin(azimuth.toDouble()).toFloat()
-                targetCompassY = -cos(azimuth.toDouble()).toFloat()
-                // Comfortable viewing tilt baseline (~36 deg)
-                val relPitch = (pitch + 0.62f).coerceIn(-0.6f, 0.6f)
-                val relRoll = roll.coerceIn(-0.6f, 0.6f)
-                targetTiltX = relRoll
-                targetTiltY = -relPitch
-            }
-
-            val listener = object : SensorEventListener {
-                override fun onSensorChanged(event: SensorEvent) {
-                    when (event.sensor.type) {
-                        Sensor.TYPE_ROTATION_VECTOR -> {
-                            SensorManager.getRotationMatrixFromVector(rotMatrix, event.values)
-                            SensorManager.getOrientation(rotMatrix, orientation)
-                            updateFromOrientation(orientation[0], orientation[1], orientation[2])
-                        }
-                        Sensor.TYPE_ACCELEROMETER -> {
-                            System.arraycopy(event.values, 0, accelValues, 0, 3)
-                            hasAccel = true
-                            if (hasMag && SensorManager.getRotationMatrix(rotMatrix, null, accelValues, magValues)) {
-                                SensorManager.getOrientation(rotMatrix, orientation)
-                                updateFromOrientation(orientation[0], orientation[1], orientation[2])
-                            }
-                        }
-                        Sensor.TYPE_MAGNETIC_FIELD -> {
-                            System.arraycopy(event.values, 0, magValues, 0, 3)
-                            hasMag = true
-                            if (hasAccel && SensorManager.getRotationMatrix(rotMatrix, null, accelValues, magValues)) {
-                                SensorManager.getOrientation(rotMatrix, orientation)
-                                updateFromOrientation(orientation[0], orientation[1], orientation[2])
-                            }
-                        }
-                    }
-                }
-
-                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
-            }
-
-            if (rotSensor != null) {
-                sm.registerListener(listener, rotSensor, SensorManager.SENSOR_DELAY_GAME)
-            } else {
-                if (accelSensor != null) sm.registerListener(listener, accelSensor, SensorManager.SENSOR_DELAY_GAME)
-                if (magSensor != null) sm.registerListener(listener, magSensor, SensorManager.SENSOR_DELAY_GAME)
-            }
-
-            onDispose { sm.unregisterListener(listener) }
-        }
-    }
 
     val inf = rememberInfiniteTransition(label = "wrapOrbPulse")
     val pulse by inf.animateFloat(
@@ -190,6 +259,8 @@ fun WrapCompassOrbOverlay(
 
         var posX by remember { mutableFloatStateOf((widthPx - orbSizePx) * 0.5f) }
         var posY by remember { mutableFloatStateOf(-orbSizePx * 1.4f) }
+
+        val currentSensor by androidx.compose.runtime.rememberUpdatedState(sensor)
 
         LaunchedEffect(widthPx, heightPx) {
             var vx = 0f
@@ -218,9 +289,10 @@ fun WrapCompassOrbOverlay(
                             }
                         }
                     } else {
-                        // Travel smoothly across display according to phone compass + tilt
-                        val ax = targetCompassX * 380f + targetTiltX * 920f
-                        val ay = targetCompassY * 380f + targetTiltY * 920f
+                        val s = currentSensor
+                        // Travel smoothly across display according to phone compass + gravity tilt
+                        val ax = s.compassX * 520f + s.tiltX * 1150f
+                        val ay = s.compassY * 520f + s.tiltY * 1150f
                         vx += ax * dt
                         vy += ay * dt
 
@@ -228,7 +300,7 @@ fun WrapCompassOrbOverlay(
                         vx *= damp
                         vy *= damp
 
-                        val maxSpeed = 760f
+                        val maxSpeed = 820f
                         vx = vx.coerceIn(-maxSpeed, maxSpeed)
                         vy = vy.coerceIn(-maxSpeed, maxSpeed)
 
@@ -255,9 +327,9 @@ fun WrapCompassOrbOverlay(
             }
         }
 
-        val azimuthDeg = compassAzimuthRad * (180f / PI.toFloat())
-        val lightOffsetX = (targetCompassX * 0.16f + targetTiltX * 0.14f).coerceIn(-0.22f, 0.22f)
-        val lightOffsetY = (targetCompassY * 0.14f + targetTiltY * 0.14f).coerceIn(-0.22f, 0.22f)
+        val azimuthDeg = sensor.azimuthRad * (180f / PI.toFloat())
+        val lightOffsetX = (sensor.compassX * 0.16f + sensor.tiltX * 0.14f).coerceIn(-0.22f, 0.22f)
+        val lightOffsetY = (sensor.compassY * 0.14f + sensor.tiltY * 0.14f).coerceIn(-0.22f, 0.22f)
 
         Box(
             modifier = Modifier
@@ -280,8 +352,8 @@ fun WrapCompassOrbOverlay(
                 modifier = Modifier
                     .size(orbSizeDp - 8.dp)
                     .graphicsLayer {
-                        rotationY = (targetTiltX * 16f + targetCompassX * 8f).coerceIn(-16f, 16f)
-                        rotationX = (-targetTiltY * 16f - targetCompassY * 8f).coerceIn(-16f, 16f)
+                        rotationY = (sensor.tiltX * 18f + sensor.compassX * 9f).coerceIn(-18f, 18f)
+                        rotationX = (-sensor.tiltY * 18f - sensor.compassY * 9f).coerceIn(-18f, 18f)
                         cameraDistance = 12f * density.density
                     }
                     .shadow(
@@ -325,24 +397,24 @@ fun WrapCompassOrbOverlay(
                     // Rotating compass bezel & North pointer tick
                     rotate(degrees = -azimuthDeg) {
                         drawCircle(
-                            color = Color.White.copy(alpha = 0.24f),
+                            color = Color.White.copy(alpha = 0.28f),
                             radius = radius - 3.dp.toPx(),
                             style = Stroke(width = 1.2.dp.toPx()),
                         )
                         // North compass needle dot at top of rotating bezel
                         drawCircle(
                             color = Color(0xFFE7FF46),
-                            radius = 3.2.dp.toPx(),
+                            radius = 3.5.dp.toPx(),
                             center = Offset(size.width / 2f, 5.5.dp.toPx()),
                         )
                         // Cardinal ticks
                         for (i in 0 until 4) {
                             rotate(degrees = i * 90f) {
                                 drawLine(
-                                    color = Color.White.copy(alpha = 0.45f),
+                                    color = Color.White.copy(alpha = 0.50f),
                                     start = Offset(size.width / 2f, 2.dp.toPx()),
                                     end = Offset(size.width / 2f, 6.5.dp.toPx()),
-                                    strokeWidth = 1.5.dp.toPx(),
+                                    strokeWidth = 1.6.dp.toPx(),
                                     cap = StrokeCap.Round,
                                 )
                             }
@@ -368,7 +440,7 @@ fun WrapCompassOrbOverlay(
                     drawCircle(
                         brush = Brush.linearGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = 0.55f),
+                                Color.White.copy(alpha = 0.58f),
                                 Color(0xFFFF7A00).copy(alpha = 0.45f),
                                 Color.White.copy(alpha = 0.15f),
                             ),
