@@ -13,6 +13,7 @@ package com.darkxvenom.itune.data.wrap
 
 import android.content.Context
 import android.util.Log
+import com.darkxvenom.itune.data.account.MultiAccountManager
 import com.darkxvenom.itune.data.timetravel.AlbumMetadataSanitizer
 import com.darkxvenom.itune.data.timetravel.ListeningPersonality
 import com.darkxvenom.itune.data.timetravel.TopAlbumStat
@@ -35,11 +36,44 @@ object WrapStorage {
     private const val KEY_AUTO_SHOWN_YEARS = "auto_shown_years"
     private const val KEY_SELECTED_THEME = "selected_theme"
     private const val DIR_NAME = "wraps"
+    private const val DEFAULT_ACCOUNT_ID = "acc_primary"
 
-    private fun wrapFile(context: Context, year: Int): File {
-        val dir = File(context.applicationContext.filesDir, DIR_NAME)
+    private fun currentAccountId(context: Context): String {
+        val app = context.applicationContext
+        MultiAccountManager.init(app)
+        val raw = MultiAccountManager.getActiveAccount()?.id
+            ?.takeIf { it.isNotBlank() }
+            ?: DEFAULT_ACCOUNT_ID
+        return raw.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+    }
+
+    private fun accountWrapDir(context: Context, accountId: String): File {
+        val safeId = accountId.ifBlank { DEFAULT_ACCOUNT_ID }.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        val root = File(context.applicationContext.filesDir, DIR_NAME)
+        val dir = File(root, safeId)
         if (!dir.exists()) dir.mkdirs()
-        return File(dir, "wrap_$year.json")
+        return dir
+    }
+
+    private fun migrateLegacyWrapIfNeeded(context: Context, accountId: String, year: Int, targetFile: File) {
+        if (targetFile.exists()) return
+        val isPrimary = accountId == DEFAULT_ACCOUNT_ID ||
+            MultiAccountManager.getActiveAccount()?.isDefault == true
+        if (!isPrimary) return
+        val legacyFile = File(File(context.applicationContext.filesDir, DIR_NAME), "wrap_$year.json")
+        if (legacyFile.exists() && legacyFile.length() > 0L) {
+            runCatching {
+                legacyFile.copyTo(targetFile, overwrite = false)
+                legacyFile.delete()
+            }
+        }
+    }
+
+    private fun wrapFile(context: Context, year: Int, accountId: String = currentAccountId(context)): File {
+        val dir = accountWrapDir(context, accountId)
+        val file = File(dir, "wrap_$year.json")
+        migrateLegacyWrapIfNeeded(context, accountId, year, file)
+        return file
     }
 
     fun saveWrap(context: Context, wrap: YearWrapData) {
@@ -70,7 +104,8 @@ object WrapStorage {
     }
 
     fun listStoredYears(context: Context): List<Int> {
-        val dir = File(context.applicationContext.filesDir, DIR_NAME)
+        val accountId = currentAccountId(context)
+        val dir = accountWrapDir(context, accountId)
         if (!dir.exists()) return emptyList()
         return dir.listFiles()
             ?.mapNotNull { file ->
@@ -78,6 +113,43 @@ object WrapStorage {
             }
             ?.sortedDescending()
             .orEmpty()
+    }
+
+    fun deleteAccountWraps(context: Context, accountId: String) {
+        runCatching {
+            val safeId = accountId.ifBlank { return }.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            val dir = File(File(context.applicationContext.filesDir, DIR_NAME), safeId)
+            if (dir.exists()) dir.deleteRecursively()
+        }
+    }
+
+    fun exportAccountWrapsJson(context: Context, accountId: String): JSONObject {
+        val out = JSONObject()
+        val dir = accountWrapDir(context, accountId)
+        dir.listFiles()?.forEach { file ->
+            val year = Regex("^wrap_(\\d{4})\\.json$").matchEntire(file.name)?.groupValues?.getOrNull(1)
+            if (year != null && file.length() > 0L) {
+                runCatching {
+                    out.put(year, JSONObject(file.readText(Charsets.UTF_8)))
+                }
+            }
+        }
+        return out
+    }
+
+    fun importAccountWrapsJson(context: Context, accountId: String, wrapsJson: JSONObject?) {
+        deleteAccountWraps(context, accountId)
+        if (wrapsJson == null || wrapsJson.length() == 0) return
+        val dir = accountWrapDir(context, accountId)
+        val keys = wrapsJson.keys()
+        while (keys.hasNext()) {
+            val yearKey = keys.next()
+            val obj = wrapsJson.optJSONObject(yearKey) ?: continue
+            val year = yearKey.toIntOrNull() ?: continue
+            runCatching {
+                File(dir, "wrap_$year.json").writeText(obj.toString(), Charsets.UTF_8)
+            }
+        }
     }
 
     fun hasAutoShownYear(context: Context, year: Int): Boolean {

@@ -31,6 +31,8 @@ import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.repository.AvatarManager
 import com.darkxvenom.itune.data.timetravel.TimeTravelDatabaseHelper
 import com.darkxvenom.itune.data.timetravel.TimeTravelRepository
+import com.darkxvenom.itune.data.wrap.WrapRepository
+import com.darkxvenom.itune.data.wrap.WrapStorage
 import com.darkxvenom.itune.island.DynamicIslandStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -95,7 +97,7 @@ object MultiAccountManager {
         "itune_settings_prefs", "itune_audio_engine_prefs", "itune_audio_output_prefs",
         "itune_library_metadata", "itune_listening_profile", "itune_search_history_prefs", "itune_playback_session",
         "itune_lyrics_overrides", "itune_artist_store", "itune_dynamic_island_prefs", "itune_favorites",
-        "music_cache_settings", "itune_online_radio_store",
+        "music_cache_settings", "itune_online_radio_store", "itune_wrap_prefs",
     )
 
     private val _accounts = MutableStateFlow<List<UserAccount>>(emptyList())
@@ -408,9 +410,10 @@ object MultiAccountManager {
             reloadAllStores(app)
         }
 
-        // Delete archive file
+        // Delete archive file & account-specific wraps
         val archiveFile = getAccountArchiveFile(app, accountId)
         if (archiveFile.exists()) archiveFile.delete()
+        WrapStorage.deleteAccountWraps(app, accountId)
 
         return true
     }
@@ -454,6 +457,12 @@ object MultiAccountManager {
 
             // Playback history
             root.put("playbackHistory", TimeTravelDatabaseHelper.getInstance(app).exportPlaybackHistory())
+
+            // Per-account Wraps
+            val wrapsJson = WrapStorage.exportAccountWrapsJson(app, accountId)
+            if (wrapsJson.length() > 0) {
+                root.put("wraps", wrapsJson)
+            }
 
             val file = getAccountArchiveFile(app, accountId)
             file.parentFile?.mkdirs()
@@ -519,6 +528,13 @@ object MultiAccountManager {
             TimeTravelDatabaseHelper.getInstance(app).restorePlaybackHistory(history)
         } else {
             TimeTravelDatabaseHelper.getInstance(app).clearPlaybackHistory()
+        }
+
+        // Restore per-account Wraps if present in archive
+        val targetAccId = root.optString("accountId").takeIf { it.isNotBlank() }
+            ?: _activeAccount.value?.id
+        if (!targetAccId.isNullOrBlank() && root.has("wraps")) {
+            WrapStorage.importAccountWrapsJson(app, targetAccId, root.optJSONObject("wraps"))
         }
     }
 
@@ -656,6 +672,7 @@ object MultiAccountManager {
         DiscordPresenceManager.initialize(app)
         TimeTravelRepository.ensureInit(app)
         TimeTravelRepository.refresh()
+        WrapRepository.onAccountChanged(app)
     }
 
     /**

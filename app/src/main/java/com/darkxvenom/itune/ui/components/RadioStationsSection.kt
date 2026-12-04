@@ -12,6 +12,14 @@
 package com.darkxvenom.itune.ui.components
 
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.ui.res.stringResource
 import com.darkxvenom.itune.R
 import androidx.compose.foundation.background
@@ -105,100 +113,126 @@ fun RadioStationsSection(
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        when {
-            isLoading && stations.isEmpty() -> {
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    items(3) {
-                        Column(modifier = Modifier.width(220.dp)) {
-                            ShimmerBox(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(120.dp)
-                                    .clip(RoundedCornerShape(14.dp)),
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            ShimmerBox(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.72f)
-                                    .height(12.dp)
-                                    .clip(RoundedCornerShape(6.dp)),
-                            )
+        val radioViewState = when {
+            isLoading && stations.isEmpty() -> 0
+            stations.isEmpty() -> 1
+            else -> 2
+        }
+        AnimatedContent(
+            targetState = radioViewState,
+            transitionSpec = {
+                (fadeIn(tween(280)) + scaleIn(
+                    initialScale = 0.97f,
+                    animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
+                )) togetherWith fadeOut(tween(180))
+            },
+            label = "radioSectionLoadTransition",
+        ) { state ->
+            when (state) {
+                0 -> {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        items(3) {
+                            Column(modifier = Modifier.width(220.dp)) {
+                                ShimmerBox(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(120.dp)
+                                        .clip(RoundedCornerShape(14.dp)),
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                ShimmerBox(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.72f)
+                                        .height(12.dp)
+                                        .clip(RoundedCornerShape(6.dp)),
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            stations.isEmpty() -> {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF1C1C1E))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                        .clickable(onClick = onHeaderClick)
-                        .padding(horizontal = 16.dp, vertical = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.ui_browse_live_online_radio),
-                            color = AppleTextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = stringResource(R.string.ui_tap_to_select_country_city_fm_broadcasts),
-                            color = AppleTextSecondary,
-                            fontSize = 12.5.sp,
+                1 -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF1C1C1E))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                            .clickable(onClick = onHeaderClick)
+                            .padding(horizontal = 16.dp, vertical = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.ui_browse_live_online_radio),
+                                color = AppleTextPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.ui_tap_to_select_country_city_fm_broadcasts),
+                                color = AppleTextSecondary,
+                                fontSize = 12.5.sp,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = AppleTextSecondary,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = AppleTextSecondary,
-                        modifier = Modifier.size(20.dp),
-                    )
                 }
-            }
 
-            else -> {
-                val rowListState = rememberLazyListState()
-                val firstUuid = stations.firstOrNull()?.uuid
-                LaunchedEffect(firstUuid) {
-                    if (rowListState.firstVisibleItemIndex > 0 || rowListState.firstVisibleItemScrollOffset > 0) {
-                        rowListState.scrollToItem(0)
+                else -> {
+                    val rowListState = rememberLazyListState()
+                    val firstUuid = stations.firstOrNull()?.uuid
+                    LaunchedEffect(firstUuid) {
+                        if (rowListState.firstVisibleItemIndex > 0 || rowListState.firstVisibleItemScrollOffset > 0) {
+                            rowListState.scrollToItem(0)
+                        }
                     }
-                }
-                LazyRow(
-                    state = rowListState,
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    itemsIndexed(
-                        items = stations,
-                        key = { _, st -> "home_radio_${st.uuid}" },
-                        contentType = { _, _ -> "home_radio_card" },
-                    ) { index, station ->
-                        val gradient = HOME_RADIO_GRADIENTS[index % HOME_RADIO_GRADIENTS.size]
-                        val isCurrent = station.uuid == currentStationUuid
-                        val showSubtitle = station.liveShowOrTagsLabel(
-                            liveMetadataTitle = if (isCurrent) liveMetadataTitle else null,
-                        )
-                        OnlineHomeRadioStationCard(
-                            station = station,
-                            gradient = gradient,
-                            showSubtitle = showSubtitle,
-                            isFavorite = favoriteIds.contains(station.uuid),
-                            onClick = { onStationClick(station) },
-                        )
+                    LazyRow(
+                        state = rowListState,
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        itemsIndexed(
+                            items = stations,
+                            key = { _, st -> "home_radio_${st.uuid}" },
+                            contentType = { _, _ -> "home_radio_card" },
+                        ) { index, station ->
+                            val gradient = HOME_RADIO_GRADIENTS[index % HOME_RADIO_GRADIENTS.size]
+                            val isCurrent = station.uuid == currentStationUuid
+                            val showSubtitle = station.liveShowOrTagsLabel(
+                                liveMetadataTitle = if (isCurrent) liveMetadataTitle else null,
+                            )
+                            SmoothHomeAppear(
+                                key = station.uuid,
+                                index = index,
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = tween(260),
+                                    placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                                    fadeOutSpec = tween(180),
+                                ),
+                            ) {
+                                OnlineHomeRadioStationCard(
+                                    station = station,
+                                    gradient = gradient,
+                                    showSubtitle = showSubtitle,
+                                    isFavorite = favoriteIds.contains(station.uuid),
+                                    onClick = { onStationClick(station) },
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -30,8 +30,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -114,20 +118,33 @@ fun LatestSongsSection(
                 contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                items(liveColumns) { columnTracks ->
-                    Column(modifier = Modifier.width(310.dp)) {
-                        columnTracks.forEachIndexed { index, track ->
-                            LiveSongRowItem(
-                                track = track,
-                                onClick = { onPersonalizedTrackClick(track) },
-                                onMenuClick = { offset -> onPersonalizedTrackMenuWithOffsetClick(track, offset) }
-                            )
-                            if (index < columnTracks.size - 1) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 60.dp),
-                                    thickness = 0.5.dp,
-                                    color = AppleDivider
+                itemsIndexed(
+                    liveColumns,
+                    key = { colIndex, cols -> "live_col_${cols.firstOrNull()?.id ?: colIndex}" },
+                ) { colIndex, columnTracks ->
+                    SmoothHomeAppear(
+                        key = "live_col_${columnTracks.firstOrNull()?.id ?: colIndex}",
+                        index = colIndex,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = tween(260),
+                            placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                            fadeOutSpec = tween(180),
+                        ),
+                    ) {
+                        Column(modifier = Modifier.width(310.dp)) {
+                            columnTracks.forEachIndexed { index, track ->
+                                LiveSongRowItem(
+                                    track = track,
+                                    onClick = { onPersonalizedTrackClick(track) },
+                                    onMenuClick = { offset -> onPersonalizedTrackMenuWithOffsetClick(track, offset) }
                                 )
+                                if (index < columnTracks.size - 1) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 60.dp),
+                                        thickness = 0.5.dp,
+                                        color = AppleDivider
+                                    )
+                                }
                             }
                         }
                     }

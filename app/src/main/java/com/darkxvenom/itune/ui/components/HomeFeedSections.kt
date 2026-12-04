@@ -12,6 +12,15 @@
 package com.darkxvenom.itune.ui.components
 
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -33,6 +42,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,7 +53,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import com.darkxvenom.itune.ui.artist.components.ExplicitBadge
+import com.darkxvenom.itune.ui.artist.components.ShimmerBox
 import com.darkxvenom.itune.ui.theme.AppleExplicitBadge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,9 +70,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +84,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import kotlinx.coroutines.delay
 import com.darkxvenom.itune.R
 import com.darkxvenom.itune.ui.theme.LocalAppFontFamily
 import com.darkxvenom.itune.data.model.HomeFeedItem
@@ -80,6 +96,44 @@ import com.darkxvenom.itune.ui.theme.AppleSurface
 import com.darkxvenom.itune.ui.theme.AppleSurfaceElevated
 import com.darkxvenom.itune.ui.theme.AppleTextPrimary
 import com.darkxvenom.itune.ui.theme.AppleTextSecondary
+
+/**
+ * Smooth Apple-style spring + fade entrance used on Home cards and shelves so loaded content
+ * glides in fluidly without abrupt snapping.
+ */
+@Composable
+fun SmoothHomeAppear(
+    key: Any?,
+    index: Int = 0,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val progress = remember(key) { Animatable(0f) }
+    LaunchedEffect(key) {
+        if (index > 0) {
+            delay((index.coerceAtMost(5) * 28L))
+        }
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = 0.84f,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
+        )
+    }
+    Box(
+        modifier = modifier.graphicsLayer {
+            val p = progress.value.coerceIn(0f, 1f)
+            alpha = p
+            val s = 0.96f + 0.04f * p
+            scaleX = s
+            scaleY = s
+            translationY = (1f - p) * 12.dp.toPx()
+        },
+    ) {
+        content()
+    }
+}
 
 /** Apple Music style section title: optional small-caps strapline, bold title, chevron. */
 @Composable
@@ -145,71 +199,81 @@ fun SquareCardShelf(
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            items(shelf.items, key = { it.stableKey }) { item ->
-                var cardCenter by remember { mutableStateOf(Offset.Zero) }
-                Column(
-                    Modifier
-                        .width(cardSize)
-                        .onGloballyPositioned { coords ->
-                            if (coords.isAttached) {
-                                val pos = coords.positionInWindow()
-                                cardCenter = Offset(
-                                    x = pos.x + coords.size.width / 2f,
-                                    y = pos.y + coords.size.height / 2f,
+            itemsIndexed(shelf.items, key = { _, it -> it.stableKey }) { index, item ->
+                SmoothHomeAppear(
+                    key = item.stableKey,
+                    index = index,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = tween(260),
+                        placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                        fadeOutSpec = tween(180),
+                    ),
+                ) {
+                    var cardCenter by remember { mutableStateOf(Offset.Zero) }
+                    Column(
+                        Modifier
+                            .width(cardSize)
+                            .onGloballyPositioned { coords ->
+                                if (coords.isAttached) {
+                                    val pos = coords.positionInWindow()
+                                    cardCenter = Offset(
+                                        x = pos.x + coords.size.width / 2f,
+                                        y = pos.y + coords.size.height / 2f,
+                                    )
+                                }
+                            }
+                            .clip(RoundedCornerShape(12.dp))
+                            .combinedClickable(
+                                onClick = { onItemClick(item) },
+                                onLongClick = { onItemMenuClick(item, cardCenter) },
+                            ),
+                    ) {
+                        Box(Modifier.size(cardSize)) {
+                            Artwork(item.thumbnailUrl, Modifier.fillMaxSize(), RoundedCornerShape(10.dp))
+                            // Subtle 3-dots button overlay at top right of artwork
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0x88000000))
+                                    .clickable { onItemMenuClick(item, cardCenter) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreHoriz,
+                                    contentDescription = stringResource(R.string.ui_options_6bf5da9c),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
                         }
-                        .clip(RoundedCornerShape(12.dp))
-                        .combinedClickable(
-                            onClick = { onItemClick(item) },
-                            onLongClick = { onItemMenuClick(item, cardCenter) },
-                        ),
-                ) {
-                    Box(Modifier.size(cardSize)) {
-                        Artwork(item.thumbnailUrl, Modifier.fillMaxSize(), RoundedCornerShape(10.dp))
-                        // Subtle 3-dots button overlay at top right of artwork
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(Color(0x88000000))
-                                .clickable { onItemMenuClick(item, cardCenter) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.MoreHoriz,
-                                contentDescription = stringResource(R.string.ui_options_6bf5da9c),
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp),
+                        Spacer(Modifier.height(7.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (item.isExplicit) {
+                                ExplicitBadge(color = AppleExplicitBadge)
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            Text(
+                                item.title,
+                                color = AppleTextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                    }
-                    Spacer(Modifier.height(7.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (item.isExplicit) {
-                            ExplicitBadge(color = AppleExplicitBadge)
-                            Spacer(Modifier.width(4.dp))
+                        if (item.subtitle.isNotBlank()) {
+                            Text(
+                                item.subtitle,
+                                color = AppleTextSecondary,
+                                fontSize = 13.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                lineHeight = 16.sp,
+                            )
                         }
-                        Text(
-                            item.title,
-                            color = AppleTextPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (item.subtitle.isNotBlank()) {
-                        Text(
-                            item.subtitle,
-                            color = AppleTextSecondary,
-                            fontSize = 13.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            lineHeight = 16.sp,
-                        )
                     }
                 }
             }
@@ -235,47 +299,57 @@ fun ArtistCircleShelf(
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            items(shelf.items, key = { it.stableKey }) { item ->
-                var itemCenter by remember { mutableStateOf(Offset.Zero) }
-                Column(
-                    Modifier
-                        .width(diameter)
-                        .onGloballyPositioned { coords ->
-                            if (coords.isAttached) {
-                                val pos = coords.positionInWindow()
-                                itemCenter = Offset(
-                                    x = pos.x + coords.size.width / 2f,
-                                    y = pos.y + coords.size.height / 2f,
-                                )
-                            }
-                        }
-                        .clip(CircleShape)
-                        .combinedClickable(
-                            onClick = { onItemClick(item) },
-                            onLongClick = { onItemMenuClick(item, itemCenter) },
-                        ),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+            itemsIndexed(shelf.items, key = { _, it -> it.stableKey }) { index, item ->
+                SmoothHomeAppear(
+                    key = item.stableKey,
+                    index = index,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = tween(260),
+                        placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                        fadeOutSpec = tween(180),
+                    ),
                 ) {
-                    Artwork(item.thumbnailUrl, Modifier.size(diameter), CircleShape)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        item.title,
-                        color = AppleTextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
-                    if (item.subtitle.isNotBlank()) {
+                    var itemCenter by remember { mutableStateOf(Offset.Zero) }
+                    Column(
+                        Modifier
+                            .width(diameter)
+                            .onGloballyPositioned { coords ->
+                                if (coords.isAttached) {
+                                    val pos = coords.positionInWindow()
+                                    itemCenter = Offset(
+                                        x = pos.x + coords.size.width / 2f,
+                                        y = pos.y + coords.size.height / 2f,
+                                    )
+                                }
+                            }
+                            .clip(CircleShape)
+                            .combinedClickable(
+                                onClick = { onItemClick(item) },
+                                onLongClick = { onItemMenuClick(item, itemCenter) },
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Artwork(item.thumbnailUrl, Modifier.size(diameter), CircleShape)
+                        Spacer(Modifier.height(8.dp))
                         Text(
-                            item.subtitle,
-                            color = AppleTextSecondary,
-                            fontSize = 12.sp,
+                            item.title,
+                            color = AppleTextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
                         )
+                        if (item.subtitle.isNotBlank()) {
+                            Text(
+                                item.subtitle,
+                                color = AppleTextSecondary,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
                 }
             }
@@ -301,81 +375,91 @@ fun WideCardShelf(
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            items(shelf.items, key = { it.stableKey }) { item ->
-                var itemCenter by remember { mutableStateOf(Offset.Zero) }
-                Column(
-                    Modifier
-                        .width(cardWidth)
-                        .onGloballyPositioned { coords ->
-                            if (coords.isAttached) {
-                                val pos = coords.positionInWindow()
-                                itemCenter = Offset(
-                                    x = pos.x + coords.size.width / 2f,
-                                    y = pos.y + coords.size.height / 2f,
+            itemsIndexed(shelf.items, key = { _, it -> it.stableKey }) { index, item ->
+                SmoothHomeAppear(
+                    key = item.stableKey,
+                    index = index,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = tween(260),
+                        placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                        fadeOutSpec = tween(180),
+                    ),
+                ) {
+                    var itemCenter by remember { mutableStateOf(Offset.Zero) }
+                    Column(
+                        Modifier
+                            .width(cardWidth)
+                            .onGloballyPositioned { coords ->
+                                if (coords.isAttached) {
+                                    val pos = coords.positionInWindow()
+                                    itemCenter = Offset(
+                                        x = pos.x + coords.size.width / 2f,
+                                        y = pos.y + coords.size.height / 2f,
+                                    )
+                                }
+                            }
+                            .clip(RoundedCornerShape(12.dp))
+                            .combinedClickable(
+                                onClick = { onItemClick(item) },
+                                onLongClick = { onItemMenuClick(item, itemCenter) },
+                            ),
+                    ) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+                            Artwork(item.thumbnailUrl, Modifier.fillMaxSize(), RoundedCornerShape(10.dp))
+                            Box(
+                                Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(8.dp)
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0x99000000)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                            // 3-dots button overlay at top right of video card
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0x88000000))
+                                    .clickable { onItemMenuClick(item, itemCenter) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreHoriz,
+                                    contentDescription = stringResource(R.string.ui_options_6bf5da9c),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
                         }
-                        .clip(RoundedCornerShape(12.dp))
-                        .combinedClickable(
-                            onClick = { onItemClick(item) },
-                            onLongClick = { onItemMenuClick(item, itemCenter) },
-                        ),
-                ) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-                        Artwork(item.thumbnailUrl, Modifier.fillMaxSize(), RoundedCornerShape(10.dp))
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(8.dp)
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(Color(0x99000000)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        }
-                        // 3-dots button overlay at top right of video card
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(Color(0x88000000))
-                                .clickable { onItemMenuClick(item, itemCenter) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.MoreHoriz,
-                                contentDescription = stringResource(R.string.ui_options_6bf5da9c),
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp),
+                        Spacer(Modifier.height(7.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (item.isExplicit) {
+                                ExplicitBadge(color = AppleExplicitBadge)
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            Text(
+                                item.title,
+                                color = AppleTextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                    }
-                    Spacer(Modifier.height(7.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (item.isExplicit) {
-                            ExplicitBadge(color = AppleExplicitBadge)
-                            Spacer(Modifier.width(4.dp))
+                        if (item.subtitle.isNotBlank()) {
+                            Text(
+                                item.subtitle,
+                                color = AppleTextSecondary,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        Text(
-                            item.title,
-                            color = AppleTextPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (item.subtitle.isNotBlank()) {
-                        Text(
-                            item.subtitle,
-                            color = AppleTextSecondary,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                 }
             }
@@ -383,13 +467,13 @@ fun WideCardShelf(
     }
 }
 
-/** Grey placeholder shelf shown while the first feed request is in flight. */
+/** Shimmering placeholder shelf shown while the first feed request is in flight. */
 @Composable
 fun HomeShelfSkeleton(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
-        Box(
+        ShimmerBox(
             Modifier.padding(horizontal = 20.dp, vertical = 8.dp).width(150.dp).height(20.dp)
-                .clip(RoundedCornerShape(6.dp)).background(AppleSurfaceElevated),
+                .clip(RoundedCornerShape(6.dp)),
         )
         Spacer(Modifier.height(6.dp))
         LazyRow(
@@ -399,11 +483,11 @@ fun HomeShelfSkeleton(modifier: Modifier = Modifier) {
         ) {
             items(4) {
                 Column(Modifier.width(150.dp)) {
-                    Box(Modifier.size(150.dp).clip(RoundedCornerShape(10.dp)).background(AppleSurface))
+                    ShimmerBox(Modifier.size(150.dp).clip(RoundedCornerShape(10.dp)))
                     Spacer(Modifier.height(8.dp))
-                    Box(Modifier.width(110.dp).height(12.dp).clip(RoundedCornerShape(4.dp)).background(AppleSurface))
+                    ShimmerBox(Modifier.width(110.dp).height(12.dp).clip(RoundedCornerShape(4.dp)))
                     Spacer(Modifier.height(5.dp))
-                    Box(Modifier.width(70.dp).height(10.dp).clip(RoundedCornerShape(4.dp)).background(AppleSurface))
+                    ShimmerBox(Modifier.width(70.dp).height(10.dp).clip(RoundedCornerShape(4.dp)))
                 }
             }
         }
@@ -443,45 +527,86 @@ fun LiveFeaturedHeroCarousel(
 
             Spacer(Modifier.height(8.dp))
 
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                userScrollEnabled = cards.isNotEmpty(),
-            ) {
-                if (cards.isEmpty() && isLoading) {
-                    items(2) { HeroPortraitSkeletonCard() }
-                } else {
-                    items(cards, key = { it.id }) { card ->
-                        if (isApple) {
-                            AppleHeroCardItem(
-                                card = card,
-                                onClick = { onCardClick(card) },
-                                onMenuClick = { offset -> onCardMenuClick(card, offset) },
-                            )
-                        } else {
-                            PortraitHeroCardItem(
-                                card = card,
-                                onClick = { onCardClick(card) },
-                                onMenuClick = { offset -> onCardMenuClick(card, offset) },
-                            )
+            AnimatedContent(
+                targetState = cards.isEmpty() && isLoading,
+                transitionSpec = {
+                    (fadeIn(tween(280)) + scaleIn(
+                        initialScale = 0.97f,
+                        animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
+                    )) togetherWith fadeOut(tween(180))
+                },
+                label = "heroPortraitLoadTransition",
+            ) { showSkeleton ->
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    userScrollEnabled = !showSkeleton && cards.isNotEmpty(),
+                ) {
+                    if (showSkeleton) {
+                        items(2) { HeroPortraitSkeletonCard() }
+                    } else {
+                        itemsIndexed(cards, key = { _, it -> it.id }) { index, card ->
+                            SmoothHomeAppear(
+                                key = card.id,
+                                index = index,
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = tween(260),
+                                    placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                                    fadeOutSpec = tween(180),
+                                ),
+                            ) {
+                                if (isApple) {
+                                    AppleHeroCardItem(
+                                        card = card,
+                                        onClick = { onCardClick(card) },
+                                        onMenuClick = { offset -> onCardMenuClick(card, offset) },
+                                    )
+                                } else {
+                                    PortraitHeroCardItem(
+                                        card = card,
+                                        onClick = { onCardClick(card) },
+                                        onMenuClick = { offset -> onCardMenuClick(card, offset) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
     } else {
-        LazyRow(
+        AnimatedContent(
+            targetState = cards.isEmpty() && isLoading,
+            transitionSpec = {
+                (fadeIn(tween(280)) + scaleIn(
+                    initialScale = 0.97f,
+                    animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
+                )) togetherWith fadeOut(tween(180))
+            },
             modifier = modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            userScrollEnabled = cards.isNotEmpty(),
-        ) {
-            if (cards.isEmpty() && isLoading) {
-                items(2) { HeroSkeletonCard() }
-            } else {
-                items(cards, key = { it.id }) { card ->
-                    var cardCenter by remember { mutableStateOf(Offset.Zero) }
+            label = "heroWideLoadTransition",
+        ) { showSkeleton ->
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                userScrollEnabled = !showSkeleton && cards.isNotEmpty(),
+            ) {
+                if (showSkeleton) {
+                    items(2) { HeroSkeletonCard() }
+                } else {
+                    itemsIndexed(cards, key = { _, it -> it.id }) { index, card ->
+                        SmoothHomeAppear(
+                            key = card.id,
+                            index = index,
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(260),
+                                placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                                fadeOutSpec = tween(180),
+                            ),
+                        ) {
+                            var cardCenter by remember { mutableStateOf(Offset.Zero) }
                     Column(
                         Modifier
                             .width(320.dp)
@@ -575,6 +700,7 @@ fun LiveFeaturedHeroCarousel(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                        }
                         }
                     }
                 }
@@ -926,14 +1052,13 @@ private fun AppleMusicAmbientArtwork(
 @Composable
 private fun HeroPortraitSkeletonCard() {
     Column(Modifier.width(AppleHeroWidth)) {
-        Box(Modifier.width(80.dp).height(12.dp).clip(RoundedCornerShape(4.dp)).background(AppleSurfaceElevated))
+        ShimmerBox(Modifier.width(80.dp).height(12.dp).clip(RoundedCornerShape(4.dp)))
         Spacer(Modifier.height(8.dp))
-        Box(
+        ShimmerBox(
             modifier = Modifier
                 .width(AppleHeroWidth)
                 .height(AppleHeroHeight)
                 .clip(AppleHeroShape)
-                .background(AppleSurface)
         )
     }
 }
@@ -941,22 +1066,29 @@ private fun HeroPortraitSkeletonCard() {
 @Composable
 private fun HeroSkeletonCard() {
     Column(Modifier.width(320.dp)) {
-        Box(Modifier.width(80.dp).height(11.dp).clip(RoundedCornerShape(4.dp)).background(AppleSurfaceElevated))
+        ShimmerBox(Modifier.width(80.dp).height(11.dp).clip(RoundedCornerShape(4.dp)))
         Spacer(Modifier.height(6.dp))
-        Box(Modifier.width(190.dp).height(22.dp).clip(RoundedCornerShape(5.dp)).background(AppleSurfaceElevated))
+        ShimmerBox(Modifier.width(190.dp).height(22.dp).clip(RoundedCornerShape(5.dp)))
         Spacer(Modifier.height(6.dp))
-        Box(Modifier.width(120.dp).height(15.dp).clip(RoundedCornerShape(4.dp)).background(AppleSurface))
+        ShimmerBox(Modifier.width(120.dp).height(15.dp).clip(RoundedCornerShape(4.dp)))
         Spacer(Modifier.height(10.dp))
-        Box(Modifier.width(320.dp).height(210.dp).clip(RoundedCornerShape(18.dp)).background(AppleSurface))
+        ShimmerBox(Modifier.width(320.dp).height(210.dp).clip(RoundedCornerShape(18.dp)))
     }
 }
 
 @Composable
 private fun Artwork(url: String?, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape) {
+    val context = LocalContext.current
     Box(modifier.clip(shape).background(AppleSurface)) {
         if (!url.isNullOrBlank()) {
+            val request = remember(url) {
+                ImageRequest.Builder(context)
+                    .data(url)
+                    .crossfade(280)
+                    .build()
+            }
             AsyncImage(
-                model = url,
+                model = request,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

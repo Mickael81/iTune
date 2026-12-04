@@ -14,6 +14,7 @@ package com.darkxvenom.itune.data.wrap
 import android.content.Context
 import android.util.Log
 import com.darkxvenom.itune.backend.MusicCacheManager
+import com.darkxvenom.itune.data.account.MultiAccountManager
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.model.toMusicTrack
 import com.darkxvenom.itune.data.timetravel.TimeTravelDatabaseHelper
@@ -60,22 +61,56 @@ object WrapRepository {
         synchronized(this) {
             if (appContext != null) return
             appContext = ctx
+            MultiAccountManager.init(ctx)
             _selectedTheme.value = WrapStorage.loadThemePreset(ctx)
             TimeTravelRepository.ensureInit(ctx)
 
+            val accountId = MultiAccountManager.getActiveAccount()?.id
             scope.launch {
                 MusicCacheManager.ensureInit(ctx)
                 val cached = WrapStorage.loadWrap(ctx, WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
+                if (MultiAccountManager.getActiveAccount()?.id != accountId) return@launch
                 if (cached != null) {
                     _wrapData.value = cached
                     WrapPreloader.warmCoilImages(ctx, cached)
                     delay(300)
+                    if (MultiAccountManager.getActiveAccount()?.id != accountId) return@launch
                     preCacheAnthemIfNeeded(ctx, cached)
                     schedulePreloadAssets(ctx, cached)
                 }
                 _storedYears.value = (WrapStorage.listStoredYears(ctx) + WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
                     .distinct()
                     .sortedDescending()
+                refreshWrapInternal(ctx, WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
+            }
+        }
+    }
+
+    /**
+     * Resets in-memory Wrap state and reloads / recomputes exclusively for the newly active profile.
+     */
+    fun onAccountChanged(context: Context) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        MultiAccountManager.init(ctx)
+        preloadJob?.cancel()
+        preloadJob = null
+        preCachingAnthemId = null
+        _selectedTheme.value = WrapStorage.loadThemePreset(ctx)
+        val cached = WrapStorage.loadWrap(ctx, WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
+        _wrapData.value = cached
+        _storedYears.value = (WrapStorage.listStoredYears(ctx) + WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
+            .distinct()
+            .sortedDescending()
+        TimeTravelRepository.ensureInit(ctx)
+        val accountId = MultiAccountManager.getActiveAccount()?.id
+        scope.launch {
+            if (cached != null && !cached.isEmpty) {
+                WrapPreloader.warmCoilImages(ctx, cached)
+                preCacheAnthemIfNeeded(ctx, cached)
+                schedulePreloadAssets(ctx, cached)
+            }
+            if (MultiAccountManager.getActiveAccount()?.id == accountId) {
                 refreshWrapInternal(ctx, WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
             }
         }
@@ -98,11 +133,13 @@ object WrapRepository {
     }
 
     private suspend fun refreshWrapInternal(ctx: Context, year: Int) {
+        val targetAccountId = MultiAccountManager.getActiveAccount()?.id
         _isRefreshing.value = true
         try {
             val db = TimeTravelDatabaseHelper.getInstance(ctx)
             db.bootstrapExistingDataIfEmpty(ctx)
             val rawComputed = db.getYearWrapData(year)
+            if (MultiAccountManager.getActiveAccount()?.id != targetAccountId) return
             val previous = if (year == WrapReleaseSchedule.ACTIVE_WRAP_YEAR) _wrapData.value else null
             val computed = WrapPreloader.carryForwardAssets(rawComputed, previous)
             WrapStorage.saveWrap(ctx, computed)
@@ -157,9 +194,11 @@ object WrapRepository {
     private fun schedulePreloadAssets(ctx: Context, wrap: YearWrapData) {
         if (wrap.isEmpty) return
         if (preloadJob?.isActive == true) return
+        val targetAccountId = MultiAccountManager.getActiveAccount()?.id
         preloadJob = scope.launch {
             runCatching {
                 val enriched = WrapPreloader.preloadAll(ctx, wrap)
+                if (MultiAccountManager.getActiveAccount()?.id != targetAccountId) return@launch
                 val latest = _wrapData.value
                 val finalData = if (latest != null && latest.year == enriched.year) {
                     WrapPreloader.carryForwardAssets(latest, enriched).copy(
@@ -169,7 +208,9 @@ object WrapRepository {
                     enriched
                 }
                 WrapStorage.saveWrap(ctx, finalData)
-                if (finalData.year == WrapReleaseSchedule.ACTIVE_WRAP_YEAR) {
+                if (finalData.year == WrapReleaseSchedule.ACTIVE_WRAP_YEAR &&
+                    MultiAccountManager.getActiveAccount()?.id == targetAccountId
+                ) {
                     _wrapData.value = finalData
                 }
             }.onFailure { e ->

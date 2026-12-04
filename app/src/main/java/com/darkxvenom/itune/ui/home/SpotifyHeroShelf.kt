@@ -28,9 +28,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import com.darkxvenom.itune.ui.components.SmoothHomeAppear
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -134,13 +138,23 @@ fun SpotifyHeroShelf(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(shelf.items, key = { it.browseId ?: it.title }) { item ->
-                SpotifyHeroCard(
-                    item = item,
-                    scrolling = rowState.isScrollInProgress,
-                    onOpen = { onItemClick(item, shelf.items) },
-                    onPlay = { onItemPlay(item) },
-                )
+            itemsIndexed(shelf.items, key = { _, it -> it.browseId ?: it.title }) { index, item ->
+                SmoothHomeAppear(
+                    key = item.browseId ?: item.title,
+                    index = index,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = tween(260),
+                        placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                        fadeOutSpec = tween(180),
+                    ),
+                ) {
+                    SpotifyHeroCard(
+                        item = item,
+                        scrolling = rowState.isScrollInProgress,
+                        onOpen = { onItemClick(item, shelf.items) },
+                        onPlay = { onItemPlay(item) },
+                    )
+                }
             }
         }
     }

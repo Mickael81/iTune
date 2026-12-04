@@ -33,8 +33,11 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -51,6 +54,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -100,6 +104,7 @@ import com.darkxvenom.itune.data.model.HomeItemKind
 import com.darkxvenom.itune.ui.components.ArtistCircleShelf
 import com.darkxvenom.itune.ui.components.HomeShelfSkeleton
 import com.darkxvenom.itune.ui.components.LiveFeaturedHeroCarousel
+import com.darkxvenom.itune.ui.components.SmoothHomeAppear
 import com.darkxvenom.itune.ui.components.SquareCardShelf
 import com.darkxvenom.itune.ui.components.WideCardShelf
 import com.darkxvenom.itune.data.library.NewReleasesRepository
@@ -658,9 +663,17 @@ fun HomeScreen(
                     )
                 }
 
-                // Red Continue with Google card shown at top below TopHeaderBar when signed out; hides once logged in
-                if (!ytAccountState.isSignedIn) {
-                    item(key = "home_google_connect_card") {
+                // Red Continue with Google card shown at top below TopHeaderBar when signed out; hides smoothly once logged in
+                item(key = "home_google_connect_card") {
+                    AnimatedVisibility(
+                        visible = !ytAccountState.isSignedIn,
+                        enter = fadeIn(tween(260)) + expandVertically(
+                            spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                        ),
+                        exit = fadeOut(tween(180)) + shrinkVertically(
+                            spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                        ),
+                    ) {
                         ContinueWithGoogleRedCard(
                             title = "Continue with Google",
                             subtitlePhrases = listOf(
@@ -674,18 +687,32 @@ fun HomeScreen(
                     }
                 }
 
-                // Your 2026 iTune Wrap Showcase Card
-                wrapData?.takeIf { !it.isEmpty && WrapReleaseSchedule.isWrapAvailable() }?.let { wrap ->
-                    item(key = "home_2026_wrap_banner") {
-                        WrapDiscoveryCard(
-                            data = wrap,
-                            displayName = settingsState.displayName,
-                            onClick = {
-                                WrapRepository.refreshWrap(context)
-                                showWrapExperience = true
-                            },
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                        )
+                // Your 2026 iTune Wrap Showcase Card (glides open smoothly when loaded)
+                item(key = "home_2026_wrap_banner") {
+                    val activeWrap = wrapData?.takeIf { !it.isEmpty && WrapReleaseSchedule.isWrapAvailable() }
+                    AnimatedVisibility(
+                        visible = activeWrap != null,
+                        enter = fadeIn(tween(280)) + expandVertically(
+                            spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
+                        ) + scaleIn(
+                            initialScale = 0.96f,
+                            animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
+                        ),
+                        exit = fadeOut(tween(180)) + shrinkVertically(
+                            spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                        ),
+                    ) {
+                        if (activeWrap != null) {
+                            WrapDiscoveryCard(
+                                data = activeWrap,
+                                displayName = settingsState.displayName,
+                                onClick = {
+                                    WrapRepository.refreshWrap(context)
+                                    showWrapExperience = true
+                                },
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                            )
+                        }
                     }
                 }
 
@@ -713,41 +740,75 @@ fun HomeScreen(
                 if (homeShelves.isEmpty()) {
                     if (feedLoading || !feedFailed) {
                         items(2, key = { "skeleton_$it" }) {
-                            HomeShelfSkeleton()
-                            Spacer(modifier = Modifier.height(28.dp))
+                            Column(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = tween(260),
+                                    placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                                    fadeOutSpec = tween(180),
+                                ),
+                            ) {
+                                HomeShelfSkeleton()
+                                Spacer(modifier = Modifier.height(28.dp))
+                            }
                         }
                     } else {
                         item(key = "feed_error") {
-                            Text(
-                                text = stringResource(R.string.ui_couldn_t_load_music_right_now_pull_down_to_try_again),
-                                color = com.darkxvenom.itune.ui.theme.AppleTextSecondary,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
-                            )
+                            SmoothHomeAppear(key = "feed_error") {
+                                Text(
+                                    text = stringResource(R.string.ui_couldn_t_load_music_right_now_pull_down_to_try_again),
+                                    color = com.darkxvenom.itune.ui.theme.AppleTextSecondary,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                                )
+                            }
                         }
                     }
                 }
-                items(homeShelves, key = { it.key }) { shelf ->
-                    HomeFeedShelfRow(
-                        shelf = shelf,
-                        onItemClick = onFeedItemClick,
-                        onItemMenuClick = onFeedItemMenuClick,
-                    )
-                    Spacer(modifier = Modifier.height(28.dp))
+                itemsIndexed(homeShelves, key = { _, it -> it.key }) { index, shelf ->
+                    SmoothHomeAppear(
+                        key = shelf.key,
+                        index = index,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = tween(280),
+                            placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                            fadeOutSpec = tween(180),
+                        ),
+                    ) {
+                        Column {
+                            HomeFeedShelfRow(
+                                shelf = shelf,
+                                onItemClick = onFeedItemClick,
+                                onItemMenuClick = onFeedItemMenuClick,
+                            )
+                            Spacer(modifier = Modifier.height(28.dp))
+                        }
+                    }
                 }
 
                 // Spotify shelves (only after Spotify login); YouTube shelves above stay untouched
                 if (spotifyLinked) {
-                    items(visibleSpotify, key = { it.key }) { shelf ->
-                        if (shelf.key.startsWith("sp_hero_")) {
-                            SpotifyHeroShelf(shelf = shelf, onItemClick = onSpotifyItemClick, onItemPlay = onSpotifyHeroPlay)
-                        } else {
-                            HomeFeedShelfRow(
-                                shelf = shelf,
-                                onItemClick = onSpotifyItemClick,
-                                onItemMenuClick = onFeedItemMenuClick,
-                            )
+                    itemsIndexed(visibleSpotify, key = { _, it -> it.key }) { index, shelf ->
+                        SmoothHomeAppear(
+                            key = shelf.key,
+                            index = index,
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(280),
+                                placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                                fadeOutSpec = tween(180),
+                            ),
+                        ) {
+                            Column {
+                                if (shelf.key.startsWith("sp_hero_")) {
+                                    SpotifyHeroShelf(shelf = shelf, onItemClick = onSpotifyItemClick, onItemPlay = onSpotifyHeroPlay)
+                                } else {
+                                    HomeFeedShelfRow(
+                                        shelf = shelf,
+                                        onItemClick = onSpotifyItemClick,
+                                        onItemMenuClick = onFeedItemMenuClick,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(28.dp))
+                            }
                         }
-                        Spacer(modifier = Modifier.height(28.dp))
                     }
                 }
 
