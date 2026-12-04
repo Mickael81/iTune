@@ -56,7 +56,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.darkxvenom.itune.R
 import com.darkxvenom.itune.data.wrap.YearWrapData
-import com.darkxvenom.itune.ui.theme.SFProDisplay
+import com.darkxvenom.itune.ui.artist.theme.SFProDisplay
 
 /**
  * Spotify-Wrapped-inspired entry card shown in Search Results, Home Feed, and Time Travel.

@@ -90,7 +90,7 @@ import com.darkxvenom.itune.data.model.toMusicTrack
 import com.darkxvenom.itune.data.wrap.WrapRepository
 import com.darkxvenom.itune.data.wrap.WrapSlideId
 import com.darkxvenom.itune.data.wrap.YearWrapData
-import com.darkxvenom.itune.ui.theme.SFProDisplay
+import com.darkxvenom.itune.ui.artist.theme.SFProDisplay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
