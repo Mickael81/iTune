@@ -34,6 +34,7 @@ object WrapStorage {
     private const val TAG = "WrapStorage"
     private const val PREFS_NAME = "itune_wrap_prefs"
     private const val KEY_AUTO_SHOWN_YEARS = "auto_shown_years"
+    private const val KEY_ORB_REVEALED_YEARS = "orb_revealed_years"
     private const val KEY_SELECTED_THEME = "selected_theme"
     private const val DIR_NAME = "wraps"
     private const val DEFAULT_ACCOUNT_ID = "acc_primary"
@@ -163,6 +164,19 @@ object WrapStorage {
         val cur = prefs.getStringSet(KEY_AUTO_SHOWN_YEARS, emptySet()).orEmpty().toMutableSet()
         cur.add(year.toString())
         prefs.edit().putStringSet(KEY_AUTO_SHOWN_YEARS, cur).apply()
+    }
+
+    fun hasOrbRevealedYear(context: Context, year: Int): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val set = prefs.getStringSet(KEY_ORB_REVEALED_YEARS, emptySet()).orEmpty()
+        return set.contains(year.toString())
+    }
+
+    fun markOrbRevealedYear(context: Context, year: Int) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val cur = prefs.getStringSet(KEY_ORB_REVEALED_YEARS, emptySet()).orEmpty().toMutableSet()
+        cur.add(year.toString())
+        prefs.edit().putStringSet(KEY_ORB_REVEALED_YEARS, cur).apply()
     }
 
     fun loadThemePreset(context: Context): WrapThemePreset {

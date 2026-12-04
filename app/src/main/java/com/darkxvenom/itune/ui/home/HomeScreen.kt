@@ -96,6 +96,7 @@ import com.darkxvenom.itune.data.model.HomeFeedItem
 import com.darkxvenom.itune.data.spotify.SpotifyHomeRepository
 import com.darkxvenom.itune.data.wrap.WrapReleaseSchedule
 import com.darkxvenom.itune.data.wrap.WrapRepository
+import com.darkxvenom.itune.ui.wrap.WrapCompassOrbOverlay
 import com.darkxvenom.itune.ui.wrap.WrapDiscoveryCard
 import com.darkxvenom.itune.ui.wrap.WrapExperienceDialog
 import com.darkxvenom.itune.data.model.HomeFeedShelf
@@ -458,7 +459,9 @@ fun HomeScreen(
     var showIRecognition by remember { mutableStateOf(false) }
     var showDeveloperNewsScreen by remember { mutableStateOf(false) }
     var showWrapExperience by remember { mutableStateOf(false) }
+    var wrapRevealOrigin by remember { mutableStateOf<Offset?>(null) }
     val wrapData by WrapRepository.wrapData.collectAsStateWithLifecycle()
+    val wrapOrbRevealed by WrapRepository.orbRevealed.collectAsStateWithLifecycle()
 
     val view = LocalView.current
     val accountsList by MultiAccountManager.accounts.collectAsStateWithLifecycle()
@@ -512,8 +515,9 @@ fun HomeScreen(
         if (!deferStartupPrompts) {
             DeveloperNewsManager.checkOnAppOpen()
             com.darkxvenom.itune.data.festival.FestivalManager.refresh()
-            if (WrapRepository.shouldAutoOpenOnLaunch(context)) {
+            if (wrapOrbRevealed && WrapRepository.shouldAutoOpenOnLaunch(context)) {
                 WrapRepository.markAutoShown(context)
+                wrapRevealOrigin = null
                 showWrapExperience = true
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -687,11 +691,11 @@ fun HomeScreen(
                     }
                 }
 
-                // Your 2026 iTune Wrap Showcase Card (glides open smoothly when loaded)
+                // Your 2026 iTune Wrap Showcase Card (appears smoothly after the 3D Wrap orb is tapped)
                 item(key = "home_2026_wrap_banner") {
                     val activeWrap = wrapData?.takeIf { !it.isEmpty && WrapReleaseSchedule.isWrapAvailable() }
                     AnimatedVisibility(
-                        visible = activeWrap != null,
+                        visible = activeWrap != null && wrapOrbRevealed,
                         enter = fadeIn(tween(280)) + expandVertically(
                             spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
                         ) + scaleIn(
@@ -708,6 +712,7 @@ fun HomeScreen(
                                 displayName = settingsState.displayName,
                                 onClick = {
                                     WrapRepository.refreshWrap(context)
+                                    wrapRevealOrigin = null
                                     showWrapExperience = true
                                 },
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -1650,11 +1655,45 @@ fun HomeScreen(
         }
 
         val activeWrap = wrapData
+        val showWrapCompassOrb = activeWrap != null &&
+            !activeWrap.isEmpty &&
+            WrapReleaseSchedule.isWrapAvailable() &&
+            !wrapOrbRevealed &&
+            !deferStartupPrompts &&
+            currentScreen == AppScreen.HOME &&
+            !showWrapExperience &&
+            !artistHostController.isOpen &&
+            !showSettings &&
+            !showSources &&
+            !showIShare &&
+            !showDynamicIsland &&
+            !showDeveloperNewsScreen &&
+            !showHomeGoogleLogin &&
+            !showIRecognition &&
+            !MusicPlayerState.expanded
+
+        if (showWrapCompassOrb && activeWrap != null) {
+            WrapCompassOrbOverlay(
+                year = activeWrap.year,
+                hasMiniPlayer = hasMiniPlayer,
+                onTapOrb = { centerOffset ->
+                    wrapRevealOrigin = centerOffset
+                    WrapRepository.markOrbRevealed(context, activeWrap.year)
+                    WrapRepository.refreshWrap(context, activeWrap.year)
+                    showWrapExperience = true
+                },
+            )
+        }
+
         if (showWrapExperience && activeWrap != null) {
             WrapExperienceDialog(
                 data = activeWrap,
                 displayName = settingsState.displayName,
-                onDismiss = { showWrapExperience = false },
+                revealOrigin = wrapRevealOrigin,
+                onDismiss = {
+                    showWrapExperience = false
+                    wrapRevealOrigin = null
+                },
             )
         }
     }

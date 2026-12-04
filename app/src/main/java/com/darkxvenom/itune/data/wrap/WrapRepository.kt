@@ -55,6 +55,9 @@ object WrapRepository {
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
+    private val _orbRevealed = MutableStateFlow(false)
+    val orbRevealed: StateFlow<Boolean> = _orbRevealed.asStateFlow()
+
     fun ensureInit(context: Context) {
         val ctx = context.applicationContext
         if (appContext != null) return
@@ -63,6 +66,7 @@ object WrapRepository {
             appContext = ctx
             MultiAccountManager.init(ctx)
             _selectedTheme.value = WrapStorage.loadThemePreset(ctx)
+            _orbRevealed.value = WrapStorage.hasOrbRevealedYear(ctx, WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
             TimeTravelRepository.ensureInit(ctx)
 
             val accountId = MultiAccountManager.getActiveAccount()?.id
@@ -97,6 +101,7 @@ object WrapRepository {
         preloadJob = null
         preCachingAnthemId = null
         _selectedTheme.value = WrapStorage.loadThemePreset(ctx)
+        _orbRevealed.value = WrapStorage.hasOrbRevealedYear(ctx, WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
         val cached = WrapStorage.loadWrap(ctx, WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
         _wrapData.value = cached
         _storedYears.value = (WrapStorage.listStoredYears(ctx) + WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
@@ -236,6 +241,13 @@ object WrapRepository {
 
     fun markAutoShown(context: Context, year: Int = WrapReleaseSchedule.ACTIVE_WRAP_YEAR) {
         WrapStorage.markAutoShownYear(context, year)
+    }
+
+    fun markOrbRevealed(context: Context, year: Int = WrapReleaseSchedule.ACTIVE_WRAP_YEAR) {
+        WrapStorage.markOrbRevealedYear(context, year)
+        if (year == WrapReleaseSchedule.ACTIVE_WRAP_YEAR) {
+            _orbRevealed.value = true
+        }
     }
 
     fun matchesWrapSearchQuery(rawQuery: String): Boolean {

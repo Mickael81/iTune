@@ -60,9 +60,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.TransformOrigin
@@ -86,6 +89,7 @@ import com.darkxvenom.itune.data.wrap.YearWrapData
 import com.darkxvenom.itune.ui.artist.theme.SFProDisplay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.hypot
 
 private const val WRAP_SLIDE_DURATION_MS = 6_200
 private const val WRAP_DEEP_DIVE_DURATION_MS = 7_600
@@ -95,6 +99,7 @@ fun WrapExperienceDialog(
     data: YearWrapData,
     displayName: String,
     initialSlide: WrapSlideId = WrapSlideId.INTRO_GATE,
+    revealOrigin: Offset? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -256,6 +261,14 @@ fun WrapExperienceDialog(
     val chromeInk by animateColorAsState(targetChromeInk, tween(360), label = "wrapChromeInk")
     val stageBg by animateColorAsState(sceneTheme.baseBg, tween(450), label = "wrapStageBg")
 
+    val revealProgress = remember(revealOrigin) { Animatable(if (revealOrigin != null) 0f else 1f) }
+    LaunchedEffect(revealOrigin) {
+        if (revealOrigin != null) {
+            revealProgress.snapTo(0f)
+            revealProgress.animateTo(1f, tween(durationMillis = 540, easing = FastOutSlowInEasing))
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -263,9 +276,31 @@ fun WrapExperienceDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        val revealShape = if (revealOrigin != null && revealProgress.value < 0.999f) {
+            GenericShape { size, _ ->
+                val cx = revealOrigin.x.coerceIn(0f, size.width)
+                val cy = revealOrigin.y.coerceIn(0f, size.height)
+                val maxR = hypot(maxOf(cx, size.width - cx), maxOf(cy, size.height - cy)) + 64f
+                val r = 44f + (maxR - 44f) * revealProgress.value
+                addOval(Rect(cx - r, cy - r, cx + r, cy + r))
+            }
+        } else null
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (revealShape != null) {
+                        Modifier.graphicsLayer {
+                            clip = true
+                            shape = revealShape
+                            val s = 0.90f + 0.10f * revealProgress.value
+                            scaleX = s
+                            scaleY = s
+                            alpha = (0.35f + 0.65f * revealProgress.value).coerceIn(0f, 1f)
+                        }
+                    } else Modifier,
+                )
                 .background(stageBg)
                 .pointerInput(current, pages.size) {
                     detectTapGestures(

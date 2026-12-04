@@ -156,6 +156,7 @@ fun SearchScreen(
     }
 
     val wrapData by WrapRepository.wrapData.collectAsState()
+    val wrapOrbRevealed by WrapRepository.orbRevealed.collectAsState()
 
     var searchInput by remember { mutableStateOf(TextFieldValue("")) }
     val searchQuery = searchInput.text
@@ -479,7 +480,7 @@ fun SearchScreen(
             ) {
                 when (uiMode) {
                     SearchUiMode.EXPLORE -> {
-                        wrapData?.takeIf { !it.isEmpty && WrapReleaseSchedule.isWrapAvailable() }?.let { wrap ->
+                        wrapData?.takeIf { !it.isEmpty && WrapReleaseSchedule.isWrapAvailable() && wrapOrbRevealed }?.let { wrap ->
                             item(span = { GridItemSpan(2) }, key = "search_explore_wrap_card") {
                                 WrapDiscoveryCard(
                                     data = wrap,
@@ -575,6 +576,7 @@ fun SearchScreen(
                     SearchUiMode.SUGGESTIONS -> {
                         val matchingWrap = wrapData?.takeIf {
                             !it.isEmpty &&
+                                wrapOrbRevealed &&
                                 WrapReleaseSchedule.isWrapAvailable() &&
                                 WrapRepository.matchesWrapSearchQuery(searchQuery)
                         }
@@ -625,6 +627,7 @@ fun SearchScreen(
                     SearchUiMode.RESULTS -> {
                         val wrapMatch = wrapData?.takeIf {
                             !it.isEmpty &&
+                                wrapOrbRevealed &&
                                 WrapReleaseSchedule.isWrapAvailable() &&
                                 WrapRepository.matchesWrapSearchQuery(submittedQuery)
                         }
