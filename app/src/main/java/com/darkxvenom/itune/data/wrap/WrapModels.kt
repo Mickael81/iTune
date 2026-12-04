@@ -90,10 +90,6 @@ data class WrapBingeRecord(
     val durationSecInDay: Long,
 )
 
-    @Volatile
-    var releaseYear: Int? = null
-}
-
 @Immutable
 data class WrapListeningAge(
     val ageYears: Int,

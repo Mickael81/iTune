@@ -1531,8 +1531,8 @@ private fun SculptedFacetedCharmEmblem(
             val dy = i * (orbR * 0.34f)
             drawLine(
                 color = Color.Black.copy(alpha = 0.38f),
-                start = Offset(cx - orbR * 0.92f * cos((i * 0.32)), orbCy + dy),
-                end = Offset(cx + orbR * 0.92f * cos((i * 0.32)), orbCy + dy),
+                start = Offset(cx - orbR * 0.92f * cos(i * 0.32f), orbCy + dy),
+                end = Offset(cx + orbR * 0.92f * cos(i * 0.32f), orbCy + dy),
                 strokeWidth = 1.4.dp.toPx(),
             )
         }
