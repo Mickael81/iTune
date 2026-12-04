@@ -39,6 +39,9 @@ object WrapRepository {
     @Volatile
     private var preCachingAnthemId: String? = null
 
+    @Volatile
+    private var preloadJob: kotlinx.coroutines.Job? = null
+
     private val _wrapData = MutableStateFlow<YearWrapData?>(null)
     val wrapData: StateFlow<YearWrapData?> = _wrapData.asStateFlow()
 
@@ -65,8 +68,10 @@ object WrapRepository {
                 val cached = WrapStorage.loadWrap(ctx, WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
                 if (cached != null) {
                     _wrapData.value = cached
+                    WrapPreloader.warmCoilImages(ctx, cached)
                     delay(300)
                     preCacheAnthemIfNeeded(ctx, cached)
+                    schedulePreloadAssets(ctx, cached)
                 }
                 _storedYears.value = (WrapStorage.listStoredYears(ctx) + WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
                     .distinct()
@@ -97,11 +102,14 @@ object WrapRepository {
         try {
             val db = TimeTravelDatabaseHelper.getInstance(ctx)
             db.bootstrapExistingDataIfEmpty(ctx)
-            val computed = db.getYearWrapData(year)
+            val rawComputed = db.getYearWrapData(year)
+            val previous = if (year == WrapReleaseSchedule.ACTIVE_WRAP_YEAR) _wrapData.value else null
+            val computed = WrapPreloader.carryForwardAssets(rawComputed, previous)
             WrapStorage.saveWrap(ctx, computed)
             if (year == WrapReleaseSchedule.ACTIVE_WRAP_YEAR) {
                 _wrapData.value = computed
                 preCacheAnthemIfNeeded(ctx, computed)
+                schedulePreloadAssets(ctx, computed)
             }
             _storedYears.value = (WrapStorage.listStoredYears(ctx) + year).distinct().sortedDescending()
         } catch (e: Exception) {
@@ -137,6 +145,37 @@ object WrapRepository {
                 }
             },
         )
+    }
+
+    fun warmForPresentation(context: Context, wrap: YearWrapData) {
+        val ctx = context.applicationContext
+        WrapPreloader.warmCoilImages(ctx, wrap)
+        preCacheAnthemIfNeeded(ctx, wrap)
+        schedulePreloadAssets(ctx, wrap)
+    }
+
+    private fun schedulePreloadAssets(ctx: Context, wrap: YearWrapData) {
+        if (wrap.isEmpty) return
+        if (preloadJob?.isActive == true) return
+        preloadJob = scope.launch {
+            runCatching {
+                val enriched = WrapPreloader.preloadAll(ctx, wrap)
+                val latest = _wrapData.value
+                val finalData = if (latest != null && latest.year == enriched.year) {
+                    WrapPreloader.carryForwardAssets(latest, enriched).copy(
+                        listeningAge = enriched.listeningAge ?: latest.listeningAge,
+                    )
+                } else {
+                    enriched
+                }
+                WrapStorage.saveWrap(ctx, finalData)
+                if (finalData.year == WrapReleaseSchedule.ACTIVE_WRAP_YEAR) {
+                    _wrapData.value = finalData
+                }
+            }.onFailure { e ->
+                Log.w(TAG, "Wrap asset preloading paused: ${e.message}")
+            }
+        }
     }
 
     fun setThemePreset(context: Context, preset: WrapThemePreset) {

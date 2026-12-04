@@ -90,6 +90,65 @@ data class WrapBingeRecord(
     val durationSecInDay: Long,
 )
 
+    @Volatile
+    var releaseYear: Int? = null
+}
+
+@Immutable
+data class WrapListeningAge(
+    val ageYears: Int,
+    val dominantDecadeLabel: String,
+    val averageReleaseYear: Int,
+    val headlineComment: String,
+    val earliestYear: Int? = null,
+    val earliestSongTitle: String? = null,
+    val earliestArtistName: String? = null,
+    val latestYear: Int? = null,
+    val latestSongTitle: String? = null,
+    val decadeShares: Map<String, Int> = emptyMap(),
+)
+
+@Immutable
+data class WrapListeningClub(
+    val clubName: String,
+    val roleBadge: String,
+    val description: String,
+    val clubColorHex: Long,
+)
+
+@Immutable
+data class WrapTimedLyric(
+    val timeMs: Long,
+    val text: String,
+)
+
+@Immutable
+data class WrapSongMediaAsset(
+    val songId: String,
+    val title: String,
+    val artist: String,
+    val album: String? = null,
+    val artworkUrl: String? = null,
+    val canvasUrl: String? = null,
+    val canvasFallbackUrl: String? = null,
+    val canvasSource: String? = null,
+    val lyricsLines: List<WrapTimedLyric> = emptyList(),
+    val releaseYear: Int? = null,
+)
+
+@Immutable
+data class WrapArtistMediaAsset(
+    val artistName: String,
+    val artistId: String? = null,
+    val heroArtworkUrl: String? = null,
+    val appleLogoUrl: String? = null,
+    val logoAspect: Float = 2.4f,
+    val motionVideoUrl: String? = null,
+    val signatureUrl: String? = null,
+    val signatureIsSvg: Boolean = false,
+    val signatureAspect: Float = 2.4f,
+)
+
 @Immutable
 data class WrapAura(
     val title: String,
@@ -162,6 +221,8 @@ enum class WrapSlideId(val chapterLabel: String) {
     SOUND_PULSE_INTRO("THE SOUNDTRACK"),
     TOTAL_MINUTES("MINUTES LISTENED"),
     PLAYS_AND_PACE("YOUR PACE"),
+    LISTENING_AGE_TEASER("ERA PULSE"),
+    LISTENING_AGE_REVEAL("LISTENING AGE"),
     PEAK_MONTH_TEASER("ONE MONTH STOOD OUT"),
     PEAK_MONTH_REVEAL("PEAK MONTH"),
     PEAK_DAY_MARATHON("LONGEST DAY"),
@@ -178,9 +239,18 @@ enum class WrapSlideId(val chapterLabel: String) {
     TOP_ALBUM_REVEAL("ALBUM OF THE YEAR"),
     TOP_5_ALBUMS("YOUR TOP 5 ALBUMS"),
     BREADTH_DISCOVERY("HOW DEEP YOU WENT"),
+    LISTENING_CLUB("LISTENING CLUB"),
     LISTENING_AURA("YOUR SOUND AURA"),
     MEMBERSHIP_PASS("iTUNE WRAP PASS"),
     FINAL_POSTER("SHARE YOUR WRAP");
+
+    fun subPageCount(data: YearWrapData): Int = when (this) {
+        LISTENING_AGE_REVEAL -> if (data.listeningAge != null) 3 else 1
+        TOP_SONG_REVEAL -> if (data.topSongs.isNotEmpty()) 4 else 1
+        TOP_ARTIST_REVEAL -> if (data.topArtists.isNotEmpty()) 4 else 1
+        LISTENING_CLUB -> 2
+        else -> 1
+    }
 
     companion object {
         val ordered: List<WrapSlideId> = entries.toList()
@@ -216,6 +286,12 @@ data class YearWrapData(
     val topArtists: List<WrapArtistStat> = emptyList(),
     val topAlbums: List<TopAlbumStat> = emptyList(),
     val topPlaylists: List<TopPlaylistStat> = emptyList(),
+    val artistTopTracks: Map<String, List<TopSongStat>> = emptyMap(),
+    val listeningAge: WrapListeningAge? = null,
+    val listeningClub: WrapListeningClub? = null,
+    val songMediaAssets: Map<String, WrapSongMediaAsset> = emptyMap(),
+    val artistMediaAssets: Map<String, WrapArtistMediaAsset> = emptyMap(),
+    val songReleaseYears: Map<String, Int> = emptyMap(),
     val personality: ListeningPersonality = ListeningPersonality(
         title = "The Deep Diver",
         tagline = "Focused & Intentional",

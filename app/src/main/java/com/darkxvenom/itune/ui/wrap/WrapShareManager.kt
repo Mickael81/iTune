@@ -185,8 +185,10 @@ object WrapShareManager {
 
         norm.textSize = 26f
         norm.color = subInk
+        val ageSuffix = data.listeningAge?.let { " • Age ${it.ageYears}" }.orEmpty()
+        val clubSuffix = data.listeningClub?.let { " • ${it.clubName}" }.orEmpty()
         canvas.drawText(
-            "${displayName.ifBlank { "iTune Listener" }} • ${data.uniqueSongsCount} songs • ${data.uniqueArtistsCount} artists",
+            "${displayName.ifBlank { "iTune Listener" }} • ${data.uniqueSongsCount} songs$ageSuffix$clubSuffix",
             padL,
             row2Y + 104f,
             norm,

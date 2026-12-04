@@ -23,6 +23,8 @@ import com.darkxvenom.itune.data.wrap.PeakDayWrapStat
 import com.darkxvenom.itune.data.wrap.WrapArtistStat
 import com.darkxvenom.itune.data.wrap.WrapAura
 import com.darkxvenom.itune.data.wrap.WrapBingeRecord
+import com.darkxvenom.itune.data.wrap.WrapListeningAge
+import com.darkxvenom.itune.data.wrap.WrapListeningClub
 import com.darkxvenom.itune.data.wrap.YearWrapData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -40,7 +42,7 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
     companion object {
         private const val TAG = "TimeTravelDb"
         private const val DATABASE_NAME = "itune_timetravel.db"
-        private const val DATABASE_VERSION = 2
+        private const val DATABASE_VERSION = 3
 
         const val TABLE_PLAYBACK = "playback_history"
         const val COL_ID = "id"
@@ -57,6 +59,7 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
         const val COL_TIMESTAMP = "timestamp"
         const val COL_DURATION_SEC = "duration_sec"
         const val COL_COMPLETED = "completed"
+        const val COL_RELEASE_YEAR = "release_year"
 
         @Volatile
         private var instance: TimeTravelDatabaseHelper? = null
@@ -85,7 +88,8 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
                 $COL_ARTWORK_URL TEXT,
                 $COL_TIMESTAMP INTEGER NOT NULL,
                 $COL_DURATION_SEC INTEGER NOT NULL,
-                $COL_COMPLETED INTEGER DEFAULT 0
+                $COL_COMPLETED INTEGER DEFAULT 0,
+                $COL_RELEASE_YEAR INTEGER DEFAULT 0
             )
             """.trimIndent()
         )
@@ -100,6 +104,49 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
             purgeCorruptedAlbumMetadata(db)
+        }
+        if (oldVersion < 3) {
+            ensureColumnExists(db, COL_RELEASE_YEAR, "INTEGER DEFAULT 0")
+        }
+    }
+
+    private fun ensureColumnExists(db: SQLiteDatabase, columnName: String, definition: String) {
+        runCatching {
+            val hasCol = db.rawQuery("PRAGMA table_info($TABLE_PLAYBACK)", null).use { c ->
+                val nameIdx = c.getColumnIndex("name")
+                var found = false
+                while (c.moveToNext()) {
+                    if (nameIdx >= 0 && c.getString(nameIdx) == columnName) {
+                        found = true
+                        break
+                    }
+                }
+                found
+            }
+            if (!hasCol) {
+                db.execSQL("ALTER TABLE $TABLE_PLAYBACK ADD COLUMN $columnName $definition")
+            }
+        }
+    }
+
+    fun updateSongReleaseYears(yearsBySongId: Map<String, Int>) {
+        if (yearsBySongId.isEmpty()) return
+        try {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                for ((songId, yr) in yearsBySongId) {
+                    if (yr in 1900..2035) {
+                        val cv = ContentValues().apply { put(COL_RELEASE_YEAR, yr) }
+                        db.update(TABLE_PLAYBACK, cv, "$COL_SONG_ID = ?", arrayOf(songId))
+                    }
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error persisting song release years", e)
         }
     }
 
@@ -558,6 +605,7 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
             var artworkUrl: String?,
             var plays: Int = 0,
             var durationSec: Long = 0L,
+            var releaseYear: Int = 0,
         )
 
         data class ArtistAgg(
@@ -619,7 +667,7 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
         val columns = arrayOf(
             COL_SONG_ID, COL_SONG_TITLE, COL_ARTIST_NAME, COL_ARTIST_ID,
             COL_ALBUM_NAME, COL_ALBUM_ID, COL_PLAYLIST_NAME, COL_ARTWORK_URL,
-            COL_TIMESTAMP, COL_DURATION_SEC, COL_COMPLETED,
+            COL_TIMESTAMP, COL_DURATION_SEC, COL_COMPLETED, COL_RELEASE_YEAR,
         )
 
         db.query(TABLE_PLAYBACK, columns, whereClause, whereArgs, null, null, "$COL_TIMESTAMP ASC").use { c ->
@@ -634,6 +682,7 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
                 val ts = c.getLong(8)
                 val dur = c.getLong(9).coerceAtLeast(1L)
                 val completed = c.getInt(10) != 0
+                val releaseYr = if (c.columnCount > 11) c.getInt(11) else 0
 
                 totalPlays++
                 totalListeningSec += dur
@@ -644,6 +693,7 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
                 }
                 sAgg.plays++
                 sAgg.durationSec += dur
+                if (sAgg.releaseYear <= 0 && releaseYr in 1900..2035) sAgg.releaseYear = releaseYr
                 if (sAgg.artworkUrl.isNullOrBlank() && art != null) sAgg.artworkUrl = art
                 if (sAgg.album.isNullOrBlank() && cleanAlbum != null) {
                     sAgg.album = cleanAlbum
@@ -861,12 +911,74 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
             mostActiveHour = peakHour,
         )
 
+        val completionRate = if (totalPlays > 0) (completedPlays * 100) / totalPlays else 0
         val aura = calculateWrapAura(
             peakHour = peakHour,
             topArtistRatio = topArtistRatio,
             uniqueArtists = artistMap.size,
             uniqueAlbums = albumMap.size,
-            completionRate = if (totalPlays > 0) (completedPlays * 100) / totalPlays else 0,
+            completionRate = completionRate,
+            longestStreak = longestStreak,
+        )
+
+        val artistTopTracks = topArtists.take(4).associate { artStat ->
+            val key = artStat.artistName.lowercase(Locale.ROOT)
+            val matching = songMap.values
+                .filter { s ->
+                    s.artist.equals(artStat.artistName, ignoreCase = true) ||
+                        s.artist.split(",", "&", "•").any { it.trim().equals(artStat.artistName, ignoreCase = true) }
+                }
+                .sortedWith(compareByDescending<SongAgg> { it.plays }.thenByDescending { it.durationSec })
+                .take(4)
+                .mapIndexed { idx, s ->
+                    TopSongStat(
+                        rank = idx + 1,
+                        songId = s.songId,
+                        title = s.title,
+                        artist = s.artist,
+                        artistId = s.artistId,
+                        album = s.album,
+                        albumId = s.albumId,
+                        artworkUrl = s.artworkUrl,
+                        playCount = s.plays,
+                        durationSec = s.durationSec,
+                    )
+                }
+            key to matching
+        }
+
+        val songReleaseYears = songMap.values
+            .filter { it.releaseYear in 1900..2035 }
+            .associate { it.songId to it.releaseYear }
+
+        val listeningAge = computeListeningAgeFromYearMap(
+            wrapYear = year,
+            songs = songMap.values.map { s ->
+                Triple(
+                    TopSongStat(
+                        rank = 1,
+                        songId = s.songId,
+                        title = s.title,
+                        artist = s.artist,
+                        artistId = s.artistId,
+                        album = s.album,
+                        albumId = s.albumId,
+                        artworkUrl = s.artworkUrl,
+                        playCount = s.plays,
+                        durationSec = s.durationSec,
+                    ),
+                    s.releaseYear.takeIf { it in 1900..2035 },
+                    s.durationSec,
+                )
+            },
+        )
+
+        val listeningClub = calculateListeningClub(
+            peakHour = peakHour,
+            completionRate = completionRate,
+            topArtistRatio = topArtistRatio,
+            uniqueArtists = artistMap.size,
+            uniqueAlbums = albumMap.size,
             longestStreak = longestStreak,
         )
 
@@ -898,8 +1010,117 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
             topArtists = topArtists,
             topAlbums = topAlbums,
             topPlaylists = topPlaylists,
+            artistTopTracks = artistTopTracks,
+            listeningAge = listeningAge,
+            listeningClub = listeningClub,
+            songReleaseYears = songReleaseYears,
             personality = personality,
             aura = aura,
+        )
+    }
+
+    private fun calculateListeningClub(
+        peakHour: Int,
+        completionRate: Int,
+        topArtistRatio: Float,
+        uniqueArtists: Int,
+        uniqueAlbums: Int,
+        longestStreak: Int,
+    ): WrapListeningClub = when {
+        completionRate >= 72 -> WrapListeningClub(
+            clubName = "Full-Track Purists",
+            roleBadge = "Least Likely to Skip",
+            description = "You let tracks breathe from opening bars to final fadeout ($completionRate% completion).",
+            clubColorHex = 0xFF1ED760L,
+        )
+        peakHour in 22..23 || peakHour in 0..4 -> WrapListeningClub(
+            clubName = "After-Hours Architects",
+            roleBadge = "Midnight Sound Curator",
+            description = "Your sharpest listening sessions ignite long after midnight settles in.",
+            clubColorHex = 0xFF8C86FFL,
+        )
+        topArtistRatio >= 0.35f -> WrapListeningClub(
+            clubName = "Front-Row Loyalists",
+            roleBadge = "Day-One Headliner Fan",
+            description = "When an artist resonates with you, you stay locked in on their entire catalog.",
+            clubColorHex = 0xFFFF3B24L,
+        )
+        uniqueAlbums >= 6 -> WrapListeningClub(
+            clubName = "Album Immersion Club",
+            roleBadge = "Long-Form Listener",
+            description = "Across $uniqueAlbums full records, you treated albums as complete stories.",
+            clubColorHex = 0xFFF4D03FL,
+        )
+        longestStreak >= 5 -> WrapListeningClub(
+            clubName = "Daily Ritual Society",
+            roleBadge = "$longestStreak-Day Streak Leader",
+            description = "Music anchored your daily rhythm with relentless consistency.",
+            clubColorHex = 0xFFFF6B8BL,
+        )
+        else -> WrapListeningClub(
+            clubName = "Sonic Discovery Guild",
+            roleBadge = "Genre Border Crosser",
+            description = "Exploring $uniqueArtists distinct artists gave your ${Calendar.getInstance().get(Calendar.YEAR)} feed an unmistakable fingerprint.",
+            clubColorHex = 0xFF00D2FFL,
+        )
+    }
+
+    fun computeListeningAgeFromYearMap(
+        wrapYear: Int,
+        songs: List<Triple<TopSongStat, Int?, Long>>,
+    ): WrapListeningAge? {
+        val withYear = songs.filter { it.second != null && it.second in 1920..wrapYear }
+        if (withYear.isEmpty()) return null
+
+        var weightedSum = 0.0
+        var totalWeight = 0.0
+        val decadeWeights = HashMap<String, Long>()
+        var earliestPair: Pair<Int, TopSongStat>? = null
+        var latestPair: Pair<Int, TopSongStat>? = null
+
+        for ((song, yrNullable, weightSec) in withYear) {
+            val yr = yrNullable ?: continue
+            val w = weightSec.coerceAtLeast(30L).toDouble()
+            weightedSum += yr * w
+            totalWeight += w
+            val dec = "${(yr % 100) / 10 * 10}s"
+            decadeWeights[dec] = (decadeWeights[dec] ?: 0L) + weightSec.coerceAtLeast(30L)
+            if (earliestPair == null || yr < earliestPair.first) earliestPair = yr to song
+            if (latestPair == null || yr > latestPair.first) latestPair = yr to song
+        }
+
+        if (totalWeight <= 0.0) return null
+        val avgYr = (weightedSum / totalWeight).toInt().coerceIn(1930, wrapYear)
+        val totalDecW = decadeWeights.values.sum().coerceAtLeast(1L)
+        val shares = decadeWeights.entries
+            .sortedByDescending { it.value }
+            .associate { it.key to ((it.value * 100L) / totalDecW).toInt().coerceIn(1, 100) }
+
+        val dominantDec = decadeWeights.maxByOrNull { it.value }?.key ?: "${(avgYr % 100) / 10 * 10}s"
+        val subEra = when {
+            avgYr % 10 <= 3 -> "early $dominantDec"
+            avgYr % 10 <= 6 -> "mid $dominantDec"
+            else -> "late $dominantDec"
+        }
+        val ageYears = (wrapYear - avgYr + 21).coerceIn(16, 86)
+        val comment = when {
+            ageYears >= 55 -> "You're an old soul."
+            ageYears >= 38 -> "Timeless classic energy."
+            ageYears >= 28 -> "Nostalgic peak-era curator."
+            else -> "Right on the modern pulse."
+        }
+
+        return WrapListeningAge(
+            ageYears = ageYears,
+            dominantDecadeLabel = subEra,
+            averageReleaseYear = avgYr,
+            headlineComment = comment,
+            earliestYear = earliestPair?.first,
+            earliestSongTitle = earliestPair?.second?.title,
+            earliestArtistName = earliestPair?.second?.artist,
+            latestYear = latestPair?.first,
+            latestSongTitle = latestPair?.second?.title,
+            decadeShares = shares,
         )
     }
 

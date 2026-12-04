@@ -34,9 +34,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -91,6 +93,7 @@ internal fun WrapSlideBody(
     data: YearWrapData,
     displayName: String,
     isActive: Boolean,
+    subIndex: Int,
     selectedTheme: WrapThemePreset,
     onSelectTheme: (WrapThemePreset) -> Unit,
     onPlaySong: (TopSongStat) -> Unit,
@@ -111,38 +114,81 @@ internal fun WrapSlideBody(
     }
 
     val p = enterAnim.value.coerceIn(0f, 1f)
+    val standardModifier = Modifier
+        .fillMaxSize()
+        .statusBarsPadding()
+        .navigationBarsPadding()
+        .padding(top = 62.dp, bottom = 14.dp)
 
     when (slide) {
-        WrapSlideId.INTRO_GATE -> Slide01IntroGate(data, displayName, theme, p)
-        WrapSlideId.SOUND_PULSE_INTRO -> Slide02LifeMovesFast(data, theme, p)
-        WrapSlideId.TOTAL_MINUTES -> Slide03TotalMinutes(data, theme, p)
-        WrapSlideId.PLAYS_AND_PACE -> Slide04PlaysAndPace(data, theme, p)
-        WrapSlideId.PEAK_MONTH_TEASER -> Slide05PeakMonthTeaser(data, theme, p)
-        WrapSlideId.PEAK_MONTH_REVEAL -> Slide06PeakMonthReveal(data, theme, p)
-        WrapSlideId.PEAK_DAY_MARATHON -> Slide07PeakDayRingTowers(data, theme, p)
-        WrapSlideId.CIRCADIAN_HOUR -> Slide08CircadianHour(data, theme, p)
-        WrapSlideId.WEEKLY_RHYTHM -> Slide09WeeklyRhythm(data, theme, p)
-        WrapSlideId.MONTH_BY_MONTH -> Slide10MonthEvolution(data, theme, p)
-        WrapSlideId.TOP_SONG_TEASER -> Slide11TopSongTeaser(data, theme, p)
-        WrapSlideId.TOP_SONG_REVEAL -> Slide12TopSongReveal(data, theme, p, onPlaySong)
-        WrapSlideId.TOP_5_SONGS -> Slide13Top5Songs(data, theme, p, onPlaySong)
-        WrapSlideId.DEEP_CUTS_LADDER -> Slide14DeepCutsStack(data, theme, p, onPlaySong)
-        WrapSlideId.TOP_ARTIST_TEASER -> Slide15TopArtistTeaser(data, theme, p)
-        WrapSlideId.TOP_ARTIST_REVEAL -> Slide16TopArtistReveal(data, theme, p)
-        WrapSlideId.TOP_5_ARTISTS -> Slide17Top5Artists(data, theme, p)
-        WrapSlideId.TOP_ALBUM_REVEAL -> Slide18TopAlbumReveal(data, theme, p)
-        WrapSlideId.TOP_5_ALBUMS -> Slide19Top5Albums(data, theme, p)
-        WrapSlideId.BREADTH_DISCOVERY -> Slide20BreadthDiscovery(data, theme, p)
-        WrapSlideId.LISTENING_AURA -> Slide21ListeningAura(data, theme, p)
-        WrapSlideId.MEMBERSHIP_PASS -> Slide22IdentityPoster(data, displayName, theme, p)
-        WrapSlideId.FINAL_POSTER -> Slide23FinalPosterCarousel(
-            data = data,
-            displayName = displayName,
-            selectedTheme = selectedTheme,
-            onSelectTheme = onSelectTheme,
-            onSharePoster = onSharePoster,
-            onReplayFromStart = onReplayFromStart,
-            anim = p,
+        WrapSlideId.INTRO_GATE -> Box(standardModifier) { Slide01IntroGate(data, displayName, theme, p) }
+        WrapSlideId.SOUND_PULSE_INTRO -> Box(standardModifier) { Slide02LifeMovesFast(data, theme, p) }
+        WrapSlideId.TOTAL_MINUTES -> Box(standardModifier) { Slide03TotalMinutes(data, theme, p) }
+        WrapSlideId.PLAYS_AND_PACE -> Box(standardModifier) { Slide04PlaysAndPace(data, theme, p) }
+        WrapSlideId.LISTENING_AGE_TEASER -> Box(standardModifier) { SlideListeningAgeTeaser(data, theme, p) }
+        WrapSlideId.LISTENING_AGE_REVEAL -> ListeningAgeNestedChapter(data, theme, if (isActive) subIndex else 0, p, isActive, onPlaySong)
+        WrapSlideId.PEAK_MONTH_TEASER -> Box(standardModifier) { Slide05PeakMonthTeaser(data, theme, p) }
+        WrapSlideId.PEAK_MONTH_REVEAL -> Box(standardModifier) { Slide06PeakMonthReveal(data, theme, p) }
+        WrapSlideId.PEAK_DAY_MARATHON -> Box(standardModifier) { Slide07PeakDayRingTowers(data, theme, p) }
+        WrapSlideId.CIRCADIAN_HOUR -> Box(standardModifier) { Slide08CircadianHour(data, theme, p) }
+        WrapSlideId.WEEKLY_RHYTHM -> Box(standardModifier) { Slide09WeeklyRhythm(data, theme, p) }
+        WrapSlideId.MONTH_BY_MONTH -> Box(standardModifier) { Slide10MonthEvolution(data, theme, p) }
+        WrapSlideId.TOP_SONG_TEASER -> Box(standardModifier) { Slide11TopSongTeaser(data, theme, p) }
+        WrapSlideId.TOP_SONG_REVEAL -> TopSongNestedChapter(data, theme, if (isActive) subIndex else 0, p, isActive, onPlaySong)
+        WrapSlideId.TOP_5_SONGS -> Box(standardModifier) { Slide13Top5Songs(data, theme, p, onPlaySong) }
+        WrapSlideId.DEEP_CUTS_LADDER -> Box(standardModifier) { Slide14DeepCutsStack(data, theme, p, onPlaySong) }
+        WrapSlideId.TOP_ARTIST_TEASER -> Box(standardModifier) { Slide15TopArtistTeaser(data, theme, p) }
+        WrapSlideId.TOP_ARTIST_REVEAL -> TopArtistNestedChapter(data, theme, if (isActive) subIndex else 0, p, isActive, onPlaySong)
+        WrapSlideId.TOP_5_ARTISTS -> Box(standardModifier) { Slide17Top5Artists(data, theme, p) }
+        WrapSlideId.TOP_ALBUM_REVEAL -> Box(standardModifier) { Slide18TopAlbumReveal(data, theme, p) }
+        WrapSlideId.TOP_5_ALBUMS -> Box(standardModifier) { Slide19Top5Albums(data, theme, p) }
+        WrapSlideId.BREADTH_DISCOVERY -> Box(standardModifier) { Slide20BreadthDiscovery(data, theme, p) }
+        WrapSlideId.LISTENING_CLUB -> ListeningClubNestedChapter(data, theme, if (isActive) subIndex else 0, p, isActive)
+        WrapSlideId.LISTENING_AURA -> Box(standardModifier) { Slide21ListeningAura(data, theme, p) }
+        WrapSlideId.MEMBERSHIP_PASS -> Box(standardModifier) { Slide22IdentityPoster(data, displayName, theme, p) }
+        WrapSlideId.FINAL_POSTER -> Box(standardModifier) {
+            Slide23FinalPosterCarousel(
+                data = data,
+                displayName = displayName,
+                selectedTheme = selectedTheme,
+                onSelectTheme = onSelectTheme,
+                onSharePoster = onSharePoster,
+                onReplayFromStart = onReplayFromStart,
+                anim = p,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SlideListeningAgeTeaser(data: YearWrapData, theme: WrapSceneTheme, anim: Float) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        InkLabelBlock("ERA PULSE ${data.year}", theme.accent, Color(0xFF0A0B0F), 13)
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = "What musical era\nreally raised you?",
+            color = Color.White,
+            fontSize = 35.sp,
+            lineHeight = 40.sp,
+            fontWeight = FontWeight.Black,
+            textAlign = TextAlign.Center,
+            fontFamily = SFProDisplay,
+            modifier = Modifier.graphicsLayer {
+                alpha = anim
+                translationY = (1f - anim) * 26f
+            },
+        )
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = "We analyzed every track's release era.",
+            color = Color.White.copy(alpha = 0.78f),
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -542,11 +588,11 @@ private fun Slide08CircadianHour(data: YearWrapData, theme: WrapSceneTheme, anim
         Spacer(Modifier.height(8.dp))
         Text(
             text = data.personality.description,
-            color = theme.primaryInk,
+            color = Color(0xFF131315),
             fontSize = 13.5.sp,
             textAlign = TextAlign.Center,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.background(Color(0xFFF3F0EA).copy(alpha = 0.92f)).padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.background(Color(0xFFF3F0EA).copy(alpha = 0.94f)).padding(horizontal = 12.dp, vertical = 6.dp),
         )
     }
 }
@@ -663,47 +709,6 @@ private fun Slide11TopSongTeaser(data: YearWrapData, theme: WrapSceneTheme, anim
     }
 }
 
-/** Matches Image 14 / Image 3 bold flat poster look for #1 Song. */
-@Composable
-private fun Slide12TopSongReveal(data: YearWrapData, theme: WrapSceneTheme, anim: Float, onPlaySong: (TopSongStat) -> Unit) {
-    val song = data.topSongs.firstOrNull()
-    Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text("YOUR #1 SONG", color = theme.primaryInk, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
-        Spacer(Modifier.height(14.dp))
-        Box(
-            modifier = Modifier
-                .size(226.dp)
-                .scale(0.84f + 0.16f * anim)
-                .clickable(enabled = song != null) { song?.let(onPlaySong) },
-            contentAlignment = Alignment.Center,
-        ) {
-            WrapStarburstBackdrop(outerColor = Color(0xFF131315), innerColor = Color(0xFFFFE600), modifier = Modifier.fillMaxSize())
-            Box(modifier = Modifier.size(168.dp).background(Color(0xFF18181A))) {
-                if (!song?.artworkUrl.isNullOrBlank()) {
-                    AsyncImage(model = song?.artworkUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                } else {
-                    Icon(Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(64.dp).align(Alignment.Center))
-                }
-            }
-        }
-        Spacer(Modifier.height(20.dp))
-        InkLabelBlock(song?.title ?: "Your Top Track", Color(0xFF131315), Color.White, 22)
-        Spacer(Modifier.height(8.dp))
-        Text(song?.artist ?: "Top Artist", color = theme.primaryInk, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "${song?.playCount ?: 0} plays • ${(song?.durationSec ?: 0L) / 60} minutes",
-            color = theme.secondaryInk,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-        )
-    }
-}
-
 /** Matches Image 3: Top 5 Songs with white rectangular ink strips + square artwork on Charcoal Striped Columns. */
 @Composable
 private fun Slide13Top5Songs(data: YearWrapData, theme: WrapSceneTheme, anim: Float, onPlaySong: (TopSongStat) -> Unit) {
@@ -816,58 +821,7 @@ private fun Slide15TopArtistTeaser(data: YearWrapData, theme: WrapSceneTheme, an
     }
 }
 
-/** Matches Image 14 EXACTLY: Bright Emerald field, Starburst Medallion, and crisp 2x2 bold stat blocks. */
-@Composable
-private fun Slide16TopArtistReveal(data: YearWrapData, theme: WrapSceneTheme, anim: Float) {
-    val artist = data.topArtists.firstOrNull()
-    Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            modifier = Modifier.size(214.dp).scale(0.8f + 0.2f * anim),
-            contentAlignment = Alignment.Center,
-        ) {
-            WrapStarburstBackdrop(outerColor = Color(0xFF131315), innerColor = Color(0xFFFF66B2), modifier = Modifier.fillMaxSize())
-            Box(modifier = Modifier.size(152.dp).background(Color(0xFF131315))) {
-                if (!artist?.artworkUrl.isNullOrBlank()) {
-                    AsyncImage(model = artist?.artworkUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                } else {
-                    Image(
-                        painter = painterResource(R.drawable.ic_itune_waves),
-                        contentDescription = null,
-                        colorFilter = ColorFilter.tint(Color.White),
-                        modifier = Modifier.size(64.dp).align(Alignment.Center),
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(18.dp))
-        Text("TOP ARTIST OF ${data.year}", color = Color(0xFF131315).copy(alpha = 0.72f), fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp)
-        Text(
-            text = (artist?.artistName ?: "YOUR #1 ARTIST").uppercase(),
-            color = Color(0xFF131315),
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Black,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(22.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            BentoPlainStat("${artist?.minutes ?: 0}m", "Minutes Listened", Color(0xFF131315))
-            BentoPlainStat("${artist?.playCount ?: 0}", "Total Plays", Color(0xFF131315))
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            BentoPlainStat("${artist?.sharePercent ?: 0}%", "Share of ${data.year}", Color(0xFF131315))
-            BentoPlainStat("${artist?.uniqueSongCount ?: 1}", "Unique Songs", Color(0xFF131315))
-        }
-    }
-}
-
-/** Matches Image 2: Cream background, 3D Pucks, bold solid black blocks with crisp white artist titles. */
+/** Warm spotlight stage + crisp cream/coral ranked artist ink strips with portraits. */
 @Composable
 private fun Slide17Top5Artists(data: YearWrapData, theme: WrapSceneTheme, anim: Float) {
     val artists = data.topArtists.take(5)
@@ -876,22 +830,34 @@ private fun Slide17Top5Artists(data: YearWrapData, theme: WrapSceneTheme, anim: 
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("Your top artists", color = Color(0xFF131315), fontSize = 24.sp, fontWeight = FontWeight.Black, fontFamily = SFProDisplay)
+        Text("Your top artists", color = theme.primaryInk, fontSize = 26.sp, fontWeight = FontWeight.Black, fontFamily = SFProDisplay)
         Spacer(Modifier.height(16.dp))
         artists.forEachIndexed { idx, a ->
             val p = ((anim * 1.45f) - idx * 0.08f).coerceIn(0f, 1f)
+            val heroArt = data.artistMediaAssets[a.artistName.lowercase(java.util.Locale.ROOT)]?.heroArtworkUrl ?: a.artworkUrl
             Row(
                 modifier = Modifier
+                    .fillMaxWidth()
                     .padding(vertical = 4.dp)
                     .graphicsLayer { alpha = p; translationX = (1f - p) * -28f },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("${idx + 1}", color = Color(0xFF131315), fontSize = 20.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(26.dp))
+                Text("${idx + 1}", color = if (idx == 0) theme.accent else Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(26.dp))
+                if (!heroArt.isNullOrBlank()) {
+                    AsyncImage(
+                        model = heroArt,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(if (idx == 0) 44.dp else 36.dp).clip(CircleShape).background(Color(0xFF28282C)),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                }
                 InkLabelBlock(
                     text = a.artistName,
-                    bgColor = if (idx == 0) Color(0xFFFF3B24) else Color(0xFF131315),
-                    textColor = Color.White,
-                    fontSize = if (idx == 0) 24 else 20,
+                    bgColor = if (idx == 0) theme.accent else Color(0xFFF3F0EA),
+                    textColor = Color(0xFF131315),
+                    fontSize = if (idx == 0) 22 else 18,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
             }
         }
@@ -944,7 +910,7 @@ private fun Slide19Top5Albums(data: YearWrapData, theme: WrapSceneTheme, anim: F
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("My Top Albums", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, fontFamily = SFProDisplay)
+        Text("My Top Albums", color = theme.primaryInk, fontSize = 25.sp, fontWeight = FontWeight.Black, fontFamily = SFProDisplay)
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy((-14).dp), modifier = Modifier.padding(bottom = 16.dp)) {
             albums.take(3).forEachIndexed { idx, al ->
@@ -1005,11 +971,11 @@ private fun Slide21ListeningAura(data: YearWrapData, theme: WrapSceneTheme, anim
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.Center,
     ) {
-        InkLabelBlock("YOUR SOUND SIGNATURE", Color(data.aura.primaryHex), Color.White, 13)
+        InkLabelBlock("YOUR SOUND SIGNATURE", theme.accent, Color.White, 13)
         Spacer(Modifier.height(14.dp))
         Text(
             text = data.aura.title,
-            color = Color.White,
+            color = theme.primaryInk,
             fontSize = 32.sp,
             lineHeight = 36.sp,
             fontWeight = FontWeight.Black,
@@ -1018,14 +984,15 @@ private fun Slide21ListeningAura(data: YearWrapData, theme: WrapSceneTheme, anim
         Spacer(Modifier.height(10.dp))
         Text(
             text = data.aura.subtitle,
-            color = Color.White.copy(alpha = 0.85f),
+            color = theme.secondaryInk,
             fontSize = 15.5.sp,
             lineHeight = 22.sp,
+            fontWeight = FontWeight.Medium,
         )
         Spacer(Modifier.height(20.dp))
         data.aura.traits.take(3).forEach { trait ->
             Spacer(Modifier.height(6.dp))
-            InkLabelBlock(trait, Color(0xFFF3F0EA), Color(0xFF131315), 16)
+            InkLabelBlock(trait, Color(0xFF131315), Color(0xFFF3F0EA), 16)
         }
     }
 }
@@ -1033,27 +1000,33 @@ private fun Slide21ListeningAura(data: YearWrapData, theme: WrapSceneTheme, anim
 @Composable
 private fun Slide22IdentityPoster(data: YearWrapData, displayName: String, theme: WrapSceneTheme, anim: Float) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("${data.year} WRAP SUMMARY", color = Color(0xFF131315), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
+        Text("${data.year} WRAP PASS", color = theme.accent, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
         Spacer(Modifier.height(12.dp))
         Text(
             text = displayName.ifBlank { "iTune Listener" },
-            color = Color(0xFF131315),
+            color = Color.White,
             fontSize = 34.sp,
             fontWeight = FontWeight.Black,
             textAlign = TextAlign.Center,
             fontFamily = SFProDisplay,
         )
-        Spacer(Modifier.height(16.dp))
-        InkLabelBlock(data.personality.title, Color(0xFF131315), Color(0xFFF3F0EA), 24)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
+        InkLabelBlock(data.personality.title, Color(0xFFF3F0EA), Color(0xFF131315), 22)
+        data.listeningClub?.let { club ->
+            Spacer(Modifier.height(8.dp))
+            InkLabelBlock(club.clubName, theme.accent, Color(0xFF131315), 14)
+        }
+        Spacer(Modifier.height(20.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            BentoPlainStat("${data.totalMinutes}m", "Listened", Color(0xFF131315))
-            BentoPlainStat(data.peakMonth?.shortName?.uppercase() ?: "ALL", "Peak Month", Color(0xFFFF3B24))
-            BentoPlainStat("${data.longestStreakDays}d", "Streak", Color(0xFF131315))
+            BentoPlainStat("${data.totalMinutes}m", "Listened", Color.White)
+            data.listeningAge?.let { age ->
+                BentoPlainStat("${age.ageYears}", "Audio Age", theme.accent)
+            } ?: BentoPlainStat(data.peakMonth?.shortName?.uppercase() ?: "ALL", "Peak Month", theme.accent)
+            BentoPlainStat("${data.longestStreakDays}d", "Streak", Color.White)
         }
     }
 }
@@ -1275,9 +1248,17 @@ private fun SpotifyStyleWrapSummaryCard(
                     Text("%,d".format(data.totalMinutes), color = lowerInk, fontSize = 24.sp, fontWeight = FontWeight.Black, fontFamily = SFProDisplay)
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Peak Month", color = lowerInk.copy(alpha = 0.65f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        text = data.peakMonth?.monthName ?: data.personality.title,
+                        text = if (data.listeningAge != null) "Peak Month · Age" else "Peak Month",
+                        color = lowerInk.copy(alpha = 0.65f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = buildString {
+                            append(data.peakMonth?.shortName ?: data.personality.title)
+                            data.listeningAge?.let { append(" · ${it.ageYears}") }
+                        },
                         color = lowerInk,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Black,

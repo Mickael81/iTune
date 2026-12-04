@@ -12,12 +12,17 @@
 package com.darkxvenom.itune.ui.wrap
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationEndReason
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -50,6 +55,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,6 +88,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private const val WRAP_SLIDE_DURATION_MS = 6_200
+private const val WRAP_DEEP_DIVE_DURATION_MS = 7_600
 
 @Composable
 fun WrapExperienceDialog(
@@ -95,9 +102,14 @@ fun WrapExperienceDialog(
     val scope = rememberCoroutineScope()
     val selectedTheme by WrapRepository.selectedTheme.collectAsStateWithLifecycle()
 
+    LaunchedEffect(data.year) {
+        WrapRepository.warmForPresentation(context, data)
+    }
+
     val pages = remember(data) {
         WrapSlideId.ordered.filter { slide ->
             when (slide) {
+                WrapSlideId.LISTENING_AGE_TEASER, WrapSlideId.LISTENING_AGE_REVEAL -> data.listeningAge != null
                 WrapSlideId.TOP_ALBUM_REVEAL, WrapSlideId.TOP_5_ALBUMS -> data.topAlbums.isNotEmpty()
                 else -> true
             }
@@ -108,13 +120,29 @@ fun WrapExperienceDialog(
     val pagerState = rememberPagerState(initialPage = startIdx, pageCount = { pages.size })
     val current by remember { derivedStateOf { pagerState.settledPage.coerceIn(0, pages.lastIndex) } }
     val currentSlide = pages[current]
+    val subCount = currentSlide.subPageCount(data)
+    var currentSubIndex by remember { mutableIntStateOf(0) }
+    var pendingRewindSub by remember { mutableIntStateOf(0) }
     val sceneTheme = sceneThemeFor(currentSlide)
+
+    val effectiveSub = currentSubIndex.coerceIn(0, (subCount - 1).coerceAtLeast(0))
+    val hideTopChrome = subCount > 1 && effectiveSub > 0
 
     var isAutoPlayPaused by remember { mutableStateOf(false) }
     var isHoldingTouch by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
 
     val progress = remember { Animatable(0f) }
+
+    LaunchedEffect(current) {
+        currentSubIndex = if (pendingRewindSub > 0) {
+            val target = pendingRewindSub.coerceIn(0, (pages[current].subPageCount(data) - 1).coerceAtLeast(0))
+            pendingRewindSub = 0
+            target
+        } else {
+            0
+        }
+    }
 
     // Background Soundtrack: auto-play user's #1 most played song in background
     val anthemStat = remember(data) { data.topSongs.firstOrNull() }
@@ -163,6 +191,11 @@ fun WrapExperienceDialog(
     }
 
     fun advanceSlide() {
+        val maxSub = (pages[current].subPageCount(data) - 1).coerceAtLeast(0)
+        if (currentSubIndex < maxSub) {
+            currentSubIndex++
+            return
+        }
         if (current < pages.lastIndex) {
             scope.launch {
                 pagerState.animateScrollToPage(
@@ -174,7 +207,13 @@ fun WrapExperienceDialog(
     }
 
     fun rewindSlide() {
+        if (currentSubIndex > 0) {
+            currentSubIndex--
+            return
+        }
         if (current > 0) {
+            val prevSlide = pages[current - 1]
+            pendingRewindSub = (prevSlide.subPageCount(data) - 1).coerceAtLeast(0)
             scope.launch {
                 pagerState.animateScrollToPage(
                     page = current - 1,
@@ -186,11 +225,11 @@ fun WrapExperienceDialog(
 
     val effectivePaused = isAutoPlayPaused || isHoldingTouch || showShareSheet || currentSlide == WrapSlideId.FINAL_POSTER
 
-    LaunchedEffect(current) {
+    LaunchedEffect(current, effectiveSub) {
         progress.snapTo(if (currentSlide == WrapSlideId.FINAL_POSTER) 1f else 0f)
     }
 
-    LaunchedEffect(current, effectivePaused) {
+    LaunchedEffect(current, effectiveSub, effectivePaused) {
         if (currentSlide == WrapSlideId.FINAL_POSTER) {
             progress.snapTo(1f)
             return@LaunchedEffect
@@ -199,8 +238,9 @@ fun WrapExperienceDialog(
             progress.stop()
             return@LaunchedEffect
         }
+        val durationMs = if (hideTopChrome) WRAP_DEEP_DIVE_DURATION_MS else WRAP_SLIDE_DURATION_MS
         val remainingFraction = (1f - progress.value).coerceIn(0f, 1f)
-        val remainingMs = (remainingFraction * WRAP_SLIDE_DURATION_MS).toInt().coerceAtLeast(120)
+        val remainingMs = (remainingFraction * durationMs).toInt().coerceAtLeast(120)
         val result = progress.animateTo(
             targetValue = 1f,
             animationSpec = tween(durationMillis = remainingMs, easing = LinearEasing),
@@ -272,120 +312,158 @@ fun WrapExperienceDialog(
                 ) {
                     WrapSceneBackdrop(theme = slideTheme)
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                            .navigationBarsPadding()
-                            .padding(top = 62.dp, bottom = 14.dp),
-                    ) {
-                        WrapSlideBody(
-                            slide = slideId,
-                            data = data,
-                            displayName = displayName,
-                            isActive = pageIdx == current,
-                            selectedTheme = selectedTheme,
-                            onSelectTheme = { WrapRepository.setThemePreset(context, it) },
-                            onPlaySong = { song ->
-                                wrapStartedTrackId = song.songId
+                    WrapSlideBody(
+                        slide = slideId,
+                        data = data,
+                        displayName = displayName,
+                        isActive = pageIdx == current,
+                        subIndex = if (pageIdx == current) effectiveSub else 0,
+                        selectedTheme = selectedTheme,
+                        onSelectTheme = { WrapRepository.setThemePreset(context, it) },
+                        onPlaySong = { song ->
+                            wrapStartedTrackId = song.songId
+                            isAutoPlayPaused = false
+                            MusicPlayerState.play(song.toSong().toMusicTrack(), expandPlayer = false)
+                        },
+                        onSharePoster = { showShareSheet = true },
+                        onReplayFromStart = {
+                            scope.launch {
                                 isAutoPlayPaused = false
-                                MusicPlayerState.play(song.toSong().toMusicTrack(), expandPlayer = false)
-                            },
-                            onSharePoster = { showShareSheet = true },
-                            onReplayFromStart = {
-                                scope.launch {
-                                    isAutoPlayPaused = false
-                                    pagerState.animateScrollToPage(0, animationSpec = tween(550))
-                                }
-                            },
-                        )
+                                currentSubIndex = 0
+                                pagerState.animateScrollToPage(0, animationSpec = tween(550))
+                            }
+                        },
+                    )
+                }
+            }
+
+            // Minimal Editorial Top Overlay: hides smoothly during nested inside-slide deep-dives,
+            // then slides cleanly back down when returning to the main story flow.
+            AnimatedVisibility(
+                visible = !hideTopChrome,
+                enter = slideInVertically(
+                    initialOffsetY = { -it },
+                    animationSpec = tween(360, easing = FastOutSlowInEasing),
+                ) + fadeIn(tween(260)),
+                exit = slideOutVertically(
+                    targetOffsetY = { -it },
+                    animationSpec = tween(320, easing = FastOutSlowInEasing),
+                ) + fadeOut(tween(220)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        pages.indices.forEach { index ->
+                            val segProgress = when {
+                                index < current -> 1f
+                                index == current -> progress.value
+                                else -> 0f
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(2.6.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(chromeInk.copy(alpha = 0.22f)),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(segProgress.coerceIn(0f, 1f))
+                                        .background(chromeInk),
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_itune_waves),
+                                contentDescription = "iTune",
+                                colorFilter = ColorFilter.tint(chromeInk),
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "${data.year} Wrap",
+                                color = chromeInk,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = SFProDisplay,
+                            )
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = ::toggleWrapPause,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (isAutoPlayPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                    contentDescription = if (isAutoPlayPaused) "Play" else "Pause",
+                                    tint = chromeInk,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(2.dp))
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Close",
+                                    tint = chromeInk,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            // Minimal Editorial Top Overlay: Top Slider Lines + Bare Clean App Icon + Top-Right Play/Pause & Close
-            Column(
+            // Minimal discreet progress dots along the bottom ONLY during nested sub-slides
+            AnimatedVisibility(
+                visible = hideTopChrome,
+                enter = fadeIn(tween(260)),
+                exit = fadeOut(tween(200)),
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 14.dp),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    pages.indices.forEach { index ->
-                        val segProgress = when {
-                            index < current -> 1f
-                            index == current -> progress.value
-                            else -> 0f
-                        }
+                    repeat(subCount) { idx ->
+                        val activeDot = idx == effectiveSub
                         Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(2.6.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(chromeInk.copy(alpha = 0.22f)),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(segProgress.coerceIn(0f, 1f))
-                                    .background(chromeInk),
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_itune_waves),
-                            contentDescription = "iTune",
-                            colorFilter = ColorFilter.tint(chromeInk),
-                            modifier = Modifier.size(22.dp),
+                                .height(3.5.dp)
+                                .width(if (activeDot) 20.dp else 7.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(
+                                    if (activeDot) Color.White else Color.White.copy(alpha = 0.36f),
+                                ),
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "${data.year} Wrap",
-                            color = chromeInk,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = SFProDisplay,
-                        )
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = ::toggleWrapPause,
-                            modifier = Modifier.size(34.dp),
-                        ) {
-                            Icon(
-                                imageVector = if (isAutoPlayPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                                contentDescription = if (isAutoPlayPaused) "Play" else "Pause",
-                                tint = chromeInk,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(2.dp))
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.size(34.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Close",
-                                tint = chromeInk,
-                                modifier = Modifier.size(21.dp),
-                            )
-                        }
                     }
                 }
             }

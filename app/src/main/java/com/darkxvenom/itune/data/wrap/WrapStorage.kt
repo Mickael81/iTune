@@ -21,6 +21,7 @@ import com.darkxvenom.itune.data.timetravel.TopSongStat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 
 /**
  * Persists generated yearly iTune Wrap snapshots directly inside phone storage
@@ -219,6 +220,92 @@ object WrapStorage {
             put("secondaryHex", wrap.aura.secondaryHex)
             put("accentHex", wrap.aura.accentHex)
             put("traits", JSONArray(wrap.aura.traits))
+        })
+
+        wrap.listeningAge?.let { age ->
+            put("listeningAge", JSONObject().apply {
+                put("ageYears", age.ageYears)
+                put("dominantDecadeLabel", age.dominantDecadeLabel)
+                put("averageReleaseYear", age.averageReleaseYear)
+                put("headlineComment", age.headlineComment)
+                put("earliestYear", age.earliestYear ?: 0)
+                put("earliestSongTitle", age.earliestSongTitle ?: JSONObject.NULL)
+                put("earliestArtistName", age.earliestArtistName ?: JSONObject.NULL)
+                put("latestYear", age.latestYear ?: 0)
+                put("latestSongTitle", age.latestSongTitle ?: JSONObject.NULL)
+                put("decadeShares", JSONObject().apply {
+                    age.decadeShares.forEach { (k, v) -> put(k, v) }
+                })
+            })
+        }
+        wrap.listeningClub?.let { club ->
+            put("listeningClub", JSONObject().apply {
+                put("clubName", club.clubName)
+                put("roleBadge", club.roleBadge)
+                put("description", club.description)
+                put("clubColorHex", club.clubColorHex)
+            })
+        }
+        put("artistTopTracks", JSONObject().apply {
+            wrap.artistTopTracks.forEach { (k, list) ->
+                put(k, JSONArray().apply {
+                    list.forEach { s ->
+                        put(JSONObject().apply {
+                            put("rank", s.rank)
+                            put("songId", s.songId)
+                            put("title", s.title)
+                            put("artist", s.artist)
+                            put("artistId", s.artistId ?: JSONObject.NULL)
+                            put("album", s.album ?: JSONObject.NULL)
+                            put("albumId", s.albumId ?: JSONObject.NULL)
+                            put("artworkUrl", s.artworkUrl ?: JSONObject.NULL)
+                            put("playCount", s.playCount)
+                            put("durationSec", s.durationSec)
+                        })
+                    }
+                })
+            }
+        })
+        put("songReleaseYears", JSONObject().apply {
+            wrap.songReleaseYears.forEach { (k, v) -> put(k, v) }
+        })
+        put("songMediaAssets", JSONObject().apply {
+            wrap.songMediaAssets.forEach { (id, asset) ->
+                put(id, JSONObject().apply {
+                    put("songId", asset.songId)
+                    put("title", asset.title)
+                    put("artist", asset.artist)
+                    put("album", asset.album ?: JSONObject.NULL)
+                    put("artworkUrl", asset.artworkUrl ?: JSONObject.NULL)
+                    put("canvasUrl", asset.canvasUrl ?: JSONObject.NULL)
+                    put("canvasFallbackUrl", asset.canvasFallbackUrl ?: JSONObject.NULL)
+                    put("canvasSource", asset.canvasSource ?: JSONObject.NULL)
+                    put("releaseYear", asset.releaseYear ?: 0)
+                    put("lyricsLines", JSONArray().apply {
+                        asset.lyricsLines.forEach { l ->
+                            put(JSONObject().apply {
+                                put("timeMs", l.timeMs)
+                                put("text", l.text)
+                            })
+                        }
+                    })
+                })
+            }
+        })
+        put("artistMediaAssets", JSONObject().apply {
+            wrap.artistMediaAssets.forEach { (key, asset) ->
+                put(key, JSONObject().apply {
+                    put("artistName", asset.artistName)
+                    put("artistId", asset.artistId ?: JSONObject.NULL)
+                    put("heroArtworkUrl", asset.heroArtworkUrl ?: JSONObject.NULL)
+                    put("appleLogoUrl", asset.appleLogoUrl ?: JSONObject.NULL)
+                    put("logoAspect", asset.logoAspect.toDouble())
+                    put("motionVideoUrl", asset.motionVideoUrl ?: JSONObject.NULL)
+                    put("signatureUrl", asset.signatureUrl ?: JSONObject.NULL)
+                    put("signatureIsSvg", asset.signatureIsSvg)
+                    put("signatureAspect", asset.signatureAspect.toDouble())
+                })
+            }
         })
     }
 
@@ -432,6 +519,122 @@ object WrapStorage {
             traits = listOf("High Replay Loyalty"),
         )
 
+        val listeningAge = obj.optJSONObject("listeningAge")?.let { jo ->
+            val decShares = mutableMapOf<String, Int>().apply {
+                jo.optJSONObject("decadeShares")?.let { ds ->
+                    ds.keys().forEach { k -> put(k, ds.optInt(k)) }
+                }
+            }
+            WrapListeningAge(
+                ageYears = jo.optInt("ageYears", 24),
+                dominantDecadeLabel = jo.optString("dominantDecadeLabel", "2020s"),
+                averageReleaseYear = jo.optInt("averageReleaseYear", 2024),
+                headlineComment = jo.optString("headlineComment", "Right on the modern pulse."),
+                earliestYear = jo.optInt("earliestYear", 0).takeIf { it > 1900 },
+                earliestSongTitle = optNullStr(jo, "earliestSongTitle"),
+                earliestArtistName = optNullStr(jo, "earliestArtistName"),
+                latestYear = jo.optInt("latestYear", 0).takeIf { it > 1900 },
+                latestSongTitle = optNullStr(jo, "latestSongTitle"),
+                decadeShares = decShares,
+            )
+        }
+        val listeningClub = obj.optJSONObject("listeningClub")?.let { jo ->
+            WrapListeningClub(
+                clubName = jo.optString("clubName", "Full-Track Purists"),
+                roleBadge = jo.optString("roleBadge", "Dedicated Listener"),
+                description = jo.optString("description", ""),
+                clubColorHex = jo.optLong("clubColorHex", 0xFF1ED760L),
+            )
+        }
+        val artistTopTracks = mutableMapOf<String, List<TopSongStat>>().apply {
+            obj.optJSONObject("artistTopTracks")?.let { jo ->
+                jo.keys().forEach { k ->
+                    val arr = jo.optJSONArray(k) ?: return@forEach
+                    val list = buildList {
+                        for (i in 0 until arr.length()) {
+                            val s = arr.optJSONObject(i) ?: continue
+                            add(
+                                TopSongStat(
+                                    rank = s.optInt("rank", size + 1),
+                                    songId = s.optString("songId"),
+                                    title = s.optString("title"),
+                                    artist = s.optString("artist"),
+                                    artistId = optNullStr(s, "artistId"),
+                                    album = optNullStr(s, "album"),
+                                    albumId = optNullStr(s, "albumId"),
+                                    artworkUrl = optNullStr(s, "artworkUrl"),
+                                    playCount = s.optInt("playCount"),
+                                    durationSec = s.optLong("durationSec"),
+                                ),
+                            )
+                        }
+                    }
+                    put(k.lowercase(Locale.ROOT), list)
+                }
+            }
+        }
+        val songReleaseYears = mutableMapOf<String, Int>().apply {
+            obj.optJSONObject("songReleaseYears")?.let { jo ->
+                jo.keys().forEach { k ->
+                    val yr = jo.optInt(k, 0)
+                    if (yr in 1900..2035) put(k, yr)
+                }
+            }
+        }
+        val songMediaAssets = mutableMapOf<String, WrapSongMediaAsset>().apply {
+            obj.optJSONObject("songMediaAssets")?.let { jo ->
+                jo.keys().forEach { k ->
+                    val item = jo.optJSONObject(k) ?: return@forEach
+                    val lyrics = buildList {
+                        val lArr = item.optJSONArray("lyricsLines")
+                        if (lArr != null) {
+                            for (i in 0 until lArr.length()) {
+                                val lo = lArr.optJSONObject(i) ?: continue
+                                val text = lo.optString("text")
+                                if (text.isNotBlank()) add(WrapTimedLyric(lo.optLong("timeMs"), text))
+                            }
+                        }
+                    }
+                    put(
+                        k,
+                        WrapSongMediaAsset(
+                            songId = item.optString("songId", k),
+                            title = item.optString("title"),
+                            artist = item.optString("artist"),
+                            album = optNullStr(item, "album"),
+                            artworkUrl = optNullStr(item, "artworkUrl"),
+                            canvasUrl = optNullStr(item, "canvasUrl"),
+                            canvasFallbackUrl = optNullStr(item, "canvasFallbackUrl"),
+                            canvasSource = optNullStr(item, "canvasSource"),
+                            lyricsLines = lyrics,
+                            releaseYear = item.optInt("releaseYear", 0).takeIf { it in 1900..2035 },
+                        ),
+                    )
+                }
+            }
+        }
+        val artistMediaAssets = mutableMapOf<String, WrapArtistMediaAsset>().apply {
+            obj.optJSONObject("artistMediaAssets")?.let { jo ->
+                jo.keys().forEach { k ->
+                    val item = jo.optJSONObject(k) ?: return@forEach
+                    put(
+                        k.lowercase(Locale.ROOT),
+                        WrapArtistMediaAsset(
+                            artistName = item.optString("artistName"),
+                            artistId = optNullStr(item, "artistId"),
+                            heroArtworkUrl = optNullStr(item, "heroArtworkUrl"),
+                            appleLogoUrl = optNullStr(item, "appleLogoUrl"),
+                            logoAspect = item.optDouble("logoAspect", 2.4).toFloat(),
+                            motionVideoUrl = optNullStr(item, "motionVideoUrl"),
+                            signatureUrl = optNullStr(item, "signatureUrl"),
+                            signatureIsSvg = item.optBoolean("signatureIsSvg", false),
+                            signatureAspect = item.optDouble("signatureAspect", 2.4).toFloat(),
+                        ),
+                    )
+                }
+            }
+        }
+
         return YearWrapData(
             year = obj.optInt("year", WrapReleaseSchedule.ACTIVE_WRAP_YEAR),
             generatedAtMs = obj.optLong("generatedAtMs", System.currentTimeMillis()),
@@ -460,6 +663,12 @@ object WrapStorage {
             topArtists = topArtists,
             topAlbums = topAlbums,
             topPlaylists = topPlaylists,
+            artistTopTracks = artistTopTracks,
+            listeningAge = listeningAge,
+            listeningClub = listeningClub,
+            songMediaAssets = songMediaAssets,
+            artistMediaAssets = artistMediaAssets,
+            songReleaseYears = songReleaseYears,
             personality = personality,
             aura = aura,
         )
