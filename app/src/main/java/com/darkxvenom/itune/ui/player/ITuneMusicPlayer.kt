@@ -1885,6 +1885,13 @@ fun ITuneMusicPlayer(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 if (upgradingNow) {
+                                    Image(
+                                        painter = painterResource(R.drawable.ic_lossless),
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.92f)),
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.size(width = 16.dp, height = 12.dp),
+                                    )
                                     Text(
                                         text = "Upgrading Quality",
                                         color = Color.White,
