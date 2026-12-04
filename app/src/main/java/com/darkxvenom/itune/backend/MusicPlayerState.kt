@@ -886,6 +886,8 @@ object MusicPlayerState : Player.Listener {
     /** True while the 3-dot menu's "Upgrade Quality" is searching / swapping. */
     var upgradingQuality by mutableStateOf(false)
         private set
+    var upgradingTrackId by mutableStateOf<String?>(null)
+        private set
 
     private val backgroundUpgrades = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
@@ -972,14 +974,44 @@ object MusicPlayerState : Player.Listener {
         // Show immediate default toast on phone as requested:
         Toast.makeText(ctx, ctx.getString(R.string.toast_upgrading_quality), Toast.LENGTH_SHORT).show()
         upgradingQuality = true
+        upgradingTrackId = track.id
 
         val activeSources = com.darkxvenom.itune.data.sources.SourceRegistry.activeForPlayback()
             .filterNot { it.kind == com.darkxvenom.itune.data.sources.SourceKind.YOUTUBE }
 
         if (activeSources.isEmpty()) {
             upgradingQuality = false
+            upgradingTrackId = null
             Toast.makeText(ctx, ctx.getString(R.string.toast_no_lossless_streaming_sources_enabled_in_sources), Toast.LENGTH_SHORT).show()
             return
+        }
+
+        val previousSaavnStatus = com.darkxvenom.itune.data.saavn.SaavnQuality.statuses.value[track.id]
+            ?.takeIf { it != com.darkxvenom.itune.data.saavn.SaavnStatus.SEARCHING }
+        val previousTrace = com.darkxvenom.itune.audio.StreamTraceStore.traces.value[track.id]
+            ?.takeIf { it.quality != "Upgrading..." }
+
+        fun restorePreviousQualityTags(steps: List<String>) {
+            if (previousSaavnStatus != null) {
+                com.darkxvenom.itune.data.saavn.SaavnQuality.set(track.id, previousSaavnStatus)
+            } else {
+                com.darkxvenom.itune.data.saavn.SaavnQuality.clear(track.id)
+            }
+            if (previousTrace != null) {
+                com.darkxvenom.itune.audio.StreamTraceStore.put(
+                    track.id,
+                    previousTrace.copy(steps = steps),
+                )
+            } else {
+                com.darkxvenom.itune.audio.StreamTraceStore.put(
+                    track.id,
+                    com.darkxvenom.itune.audio.StreamTrace(
+                        source = "YouTube Music",
+                        quality = "128 kbps • AAC",
+                        steps = steps,
+                    ),
+                )
+            }
         }
 
         scope.launch {
@@ -1068,21 +1100,17 @@ object MusicPlayerState : Player.Listener {
 
                 if (winningSource == null || winningStream == null) {
                     evalSteps.add("Finished evaluation: No higher quality stream available across enabled sources")
-                    com.darkxvenom.itune.audio.StreamTraceStore.put(
-                        track.id,
-                        com.darkxvenom.itune.audio.StreamTrace(
-                            source = "YouTube Music",
-                            quality = "128 kbps • AAC",
-                            steps = evalSteps.toList()
-                        )
-                    )
+                    restorePreviousQualityTags(evalSteps.toList())
                     withContext(Dispatchers.Main) {
                         Toast.makeText(ctx, ctx.getString(R.string.toast_no_higher_quality_stream_found_across_enabled_sour), Toast.LENGTH_SHORT).show()
                     }
                     return@launch
                 }
 
-                if (currentTrack?.id != track.id) return@launch // user moved on meanwhile
+                if (currentTrack?.id != track.id) {
+                    restorePreviousQualityTags(evalSteps.toList())
+                    return@launch // user moved on meanwhile
+                }
 
                 val srcName = winningSource.displayName
                 val kbps = winningStream.format.kbps ?: if (winningStream.format.isLossless == true) 1411 else 320
@@ -1126,12 +1154,24 @@ object MusicPlayerState : Player.Listener {
 
                 if (winningSource.kind == com.darkxvenom.itune.data.sources.SourceKind.JIOSAAVN) {
                     com.darkxvenom.itune.data.saavn.SaavnQuality.set(track.id, com.darkxvenom.itune.data.saavn.SaavnStatus.HIGH_QUALITY)
+                } else {
+                    com.darkxvenom.itune.data.saavn.SaavnQuality.clear(track.id)
                 }
 
                 // Replace the cached copy with the upgraded stream
                 MusicCacheManager.cacheStream(track, winningStream.url, source = srcName, replaceExisting = true)
+            } catch (e: Exception) {
+                Log.w(TAG, "Upgrade quality failed: ${e.message}", e)
+                evalSteps.add("Upgrade failed: ${e.message ?: "Unknown error"}")
+                restorePreviousQualityTags(evalSteps.toList())
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(ctx, ctx.getString(R.string.toast_no_higher_quality_stream_found_across_enabled_sour), Toast.LENGTH_SHORT).show()
+                }
             } finally {
-                upgradingQuality = false
+                withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) {
+                    upgradingQuality = false
+                    upgradingTrackId = null
+                }
             }
         }
     }

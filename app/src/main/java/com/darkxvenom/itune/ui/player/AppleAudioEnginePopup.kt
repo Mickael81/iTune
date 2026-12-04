@@ -344,6 +344,10 @@ internal fun AudioEngineSubpageContent(
             state = state,
             deviceName = outputState.activeDevice?.name ?: "Phone Speaker",
             sampleRate = outputState.activeDevice?.sampleRateLabel ?: "48 kHz",
+            onUpgradeQuality = {
+                onDismiss()
+                com.darkxvenom.itune.backend.MusicPlayerState.upgradeCurrentQuality()
+            },
         )
     }
 }
@@ -1601,6 +1605,7 @@ private fun SignalPipelinePage(
     state: AudioEngineUiState,
     deviceName: String,
     sampleRate: String,
+    onUpgradeQuality: () -> Unit,
 ) {
     val locked = state.bypassAllEffects || (state.bitPerfectEnabled && state.bitPerfectActive)
     val dspChain = buildList {
@@ -1730,7 +1735,7 @@ private fun SignalPipelinePage(
                 .clip(RoundedCornerShape(8.dp))
                 .background(Color.White.copy(alpha = 0.08f))
                 .clickable {
-                    com.darkxvenom.itune.backend.MusicPlayerState.upgradeCurrentQuality()
+                    onUpgradeQuality()
                 }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1744,7 +1749,7 @@ private fun SignalPipelinePage(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = if (com.darkxvenom.itune.backend.MusicPlayerState.upgradingQuality) "Upgrading Quality..." else "Upgrade Stream Quality",
+                text = if (com.darkxvenom.itune.backend.MusicPlayerState.upgradingQuality) "Upgrading Quality" else "Upgrade Stream Quality",
                 color = Color.White,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,

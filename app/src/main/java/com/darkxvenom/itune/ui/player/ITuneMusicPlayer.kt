@@ -1781,11 +1781,12 @@ fun ITuneMusicPlayer(
             Spacer(Modifier.height(8.dp))
 
             // iOS Capsule Seek Bar (Exact same UI as Volume Slider, no waves)
+            val isUpgradingTrack = MusicPlayerState.upgradingQuality && MusicPlayerState.upgradingTrackId == track.id
             IosCapsuleSeekSlider(
                 value = displayPos.toFloat(),
                 valueRange = 0f..safeDuration.toFloat(),
                 isSeeking = isSeeking,
-                isLoading = isLoading,
+                isLoading = isLoading || isUpgradingTrack,
                 onSeekStart = { targetVal ->
                     onLyricsInteraction()
                     isSeeking = true
@@ -1842,7 +1843,9 @@ fun ITuneMusicPlayer(
                         saavnStatuses[track.id]?.takeIf { it != com.darkxvenom.itune.data.saavn.SaavnStatus.FALLBACK }
                     } else null
                     val sourceQuality = streamTraces[track.id]?.takeIf {
-                        it.source.startsWith("Extension", true) || it.source.startsWith("Addon", true)
+                        !it.source.equals("YouTube Music", true) &&
+                            !it.source.equals("JioSaavn", true) &&
+                            it.quality != "Upgrading..."
                     }?.quality?.takeIf { it.isNotBlank() }
                     Box(
                         modifier = Modifier
@@ -1872,41 +1875,51 @@ fun ITuneMusicPlayer(
                         contentAlignment = Alignment.Center
                     ) {
                         AnimatedContent(
-                            targetState = Triple(pillBadge, saavnStatus, sourceQuality),
+                            targetState = isUpgradingTrack to Triple(pillBadge, saavnStatus, sourceQuality),
                             transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
                             label = "audioEnginePillContent",
-                        ) { (badge, saavn, extensionQuality) ->
+                        ) { (upgradingNow, meta) ->
+                            val (badge, saavn, extensionQuality) = meta
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                if (!(badge.isBrandedITune && saavn != null)) Image(
-                                    painter = painterResource(badge.iconRes),
-                                    contentDescription = badge.text,
-                                    colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.92f)),
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                if (extensionQuality != null) {
-                                    Text(extensionQuality, color = Color.White,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold),
-                                        maxLines = 1)
-                                } else if (badge.isBrandedITune && saavn != null) {
-                                    SaavnQualityLabel(saavn)
-                                } else if (badge.isBrandedITune) {
+                                if (upgradingNow) {
                                     Text(
-                                        text = buildAnnotatedString {
-                                            withStyle(SpanStyle(color = Color(0xFFFF1744))) { append("i") }
-                                            withStyle(SpanStyle(color = Color.White)) { append("Music • 128k") }
-                                        },
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = SFProDisplay, fontWeight = FontWeight.Medium)
+                                        text = "Upgrading Quality",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold),
+                                        maxLines = 1,
                                     )
                                 } else {
-                                    Text(
-                                        text = badge.text,
-                                        color = Color.White,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold)
+                                    if (!(badge.isBrandedITune && saavn != null)) Image(
+                                        painter = painterResource(badge.iconRes),
+                                        contentDescription = badge.text,
+                                        colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.92f)),
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.size(14.dp)
                                     )
+                                    if (extensionQuality != null) {
+                                        Text(extensionQuality, color = Color.White,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold),
+                                            maxLines = 1)
+                                    } else if (badge.isBrandedITune && saavn != null) {
+                                        SaavnQualityLabel(saavn)
+                                    } else if (badge.isBrandedITune) {
+                                        Text(
+                                            text = buildAnnotatedString {
+                                                withStyle(SpanStyle(color = Color(0xFFFF1744))) { append("i") }
+                                                withStyle(SpanStyle(color = Color.White)) { append("Music • 128k") }
+                                            },
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = SFProDisplay, fontWeight = FontWeight.Medium)
+                                        )
+                                    } else {
+                                        Text(
+                                            text = badge.text,
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold)
+                                        )
+                                    }
                                 }
                             }
                         }

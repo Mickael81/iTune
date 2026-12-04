@@ -73,7 +73,7 @@ fun SaavnQualityLabel(status: SaavnStatus) {
         androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
         val style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
         if (upgrading) {
-            Text(stringResource(R.string.ui_finding_a_better_stream), style = style, color = Color.White.copy(alpha = 0.7f), maxLines = 1)
+            Text("Upgrading Quality", style = style, color = Color.White.copy(alpha = 0.7f), maxLines = 1)
         } else {
             ShimmerLabel("High Quality AAC", style)
         }
