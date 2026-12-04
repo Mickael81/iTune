@@ -95,6 +95,9 @@ import coil.compose.AsyncImage
 import coil.decode.SvgDecoder
 import coil.request.ImageRequest
 import com.darkxvenom.itune.R
+import com.darkxvenom.itune.data.artist.AppleArtistArtRepository
+import com.darkxvenom.itune.data.artist.ArtistSignatureRepository
+import com.darkxvenom.itune.data.artist.ArtistStateStore
 import com.darkxvenom.itune.data.artist.CanvasArtwork
 import com.darkxvenom.itune.data.artist.CanvasSource
 import com.darkxvenom.itune.data.artist.SignatureInkTransformation
@@ -1315,8 +1318,9 @@ private fun CanvasLyricsHighlightOverlay(
 }
 
 /**
- * Renders either the artist's real fetched SVG/PNG signature or Apple Music artist wordmark,
- * seamlessly backed by an animated fountain-pen cursive vector autograph path derived from artistName.
+ * Renders the fonted artist name / wordmark / signature shown on the Artist Screen
+ * ([ArtistSignatureRepository] SVG/PNG signature or [AppleArtistArtRepository] logoUrl),
+ * falling back gracefully to clean editorial typography if no external signature exists.
  */
 @Composable
 internal fun AnimatedArtistInkSignature(
@@ -1328,25 +1332,54 @@ internal fun AnimatedArtistInkSignature(
     compact: Boolean = false,
 ) {
     val context = LocalContext.current
-    val remoteSigUrl = asset?.signatureUrl
-    val appleLogoUrl = asset?.appleLogoUrl
+    val primaryArtist = remember(artistName) {
+        artistName.split(",", "&", "•", "feat.", "Feat.")
+            .firstOrNull()?.trim().orEmpty().ifBlank { artistName }
+    }
+
+    val cachedSig = remember(primaryArtist, asset) {
+        asset?.signatureUrl ?: run {
+            val base = ArtistSignatureRepository.effectiveBaseUrl(
+                ArtistStateStore.signatureApiEnabled.value,
+                ArtistStateStore.signatureApiUrl.value,
+            )
+            ArtistSignatureRepository.cached(primaryArtist, base)?.imageUrl
+        }
+    }
+    var liveLogoUrl by androidx.compose.runtime.remember(primaryArtist, asset?.appleLogoUrl) {
+        androidx.compose.runtime.mutableStateOf(
+            asset?.appleLogoUrl
+                ?: asset?.artistId?.let { AppleArtistArtRepository.cached(it)?.logoUrl }
+                ?: AppleArtistArtRepository.cached("wrap_${primaryArtist.lowercase(Locale.ROOT)}")?.logoUrl,
+        )
+    }
+    var liveLogoAspect by androidx.compose.runtime.remember(primaryArtist, asset?.logoAspect) {
+        androidx.compose.runtime.mutableFloatStateOf(asset?.logoAspect ?: 2.4f)
+    }
+
+    LaunchedEffect(primaryArtist, liveLogoUrl) {
+        if (liveLogoUrl == null && cachedSig == null) {
+            val art = runCatching {
+                AppleArtistArtRepository.artFor(
+                    browseId = asset?.artistId ?: "wrap_${primaryArtist.lowercase(Locale.ROOT)}",
+                    artistName = primaryArtist,
+                    catalogue = { listOf(primaryArtist) },
+                )
+            }.getOrNull()
+            if (art?.logoUrl != null) {
+                liveLogoUrl = art.logoUrl
+                liveLogoAspect = art.logoAspect
+            }
+        }
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "ARTIST SIGNATURE EDITION",
-            color = accentColor,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 1.6.sp,
-        )
-        Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
-
         when {
-            !remoteSigUrl.isNullOrBlank() -> {
-                val isSvg = asset.signatureIsSvg
-                val aspect = asset.signatureAspect.coerceIn(0.6f, 5f)
-                val req = remember(remoteSigUrl, isSvg) {
-                    ImageRequest.Builder(context).data(remoteSigUrl).apply {
+            !cachedSig.isNullOrBlank() -> {
+                val isSvg = asset?.signatureIsSvg ?: false
+                val aspect = (asset?.signatureAspect ?: 2.4f).coerceIn(0.6f, 6f)
+                val req = remember(cachedSig, isSvg) {
+                    ImageRequest.Builder(context).data(cachedSig).apply {
                         if (isSvg) decoderFactory(SvgDecoder.Factory())
                         else transformations(SignatureInkTransformation)
                     }.build()
@@ -1354,83 +1387,36 @@ internal fun AnimatedArtistInkSignature(
                 AsyncImage(
                     model = req,
                     contentDescription = "$artistName Signature",
-                    colorFilter = ColorFilter.tint(inkColor),
+                    colorFilter = if (isSvg) ColorFilter.tint(inkColor) else null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .height(if (compact) 46.dp else 66.dp)
+                        .height(if (compact) 48.dp else 68.dp)
                         .aspectRatio(aspect),
                 )
             }
-            !appleLogoUrl.isNullOrBlank() -> {
-                val aspect = asset.logoAspect.coerceIn(0.6f, 5f)
+            !liveLogoUrl.isNullOrBlank() -> {
+                val aspect = liveLogoAspect.coerceIn(0.6f, 6f)
                 AsyncImage(
-                    model = appleLogoUrl,
-                    contentDescription = "$artistName Wordmark",
-                    colorFilter = ColorFilter.tint(inkColor),
+                    model = liveLogoUrl,
+                    contentDescription = "$artistName Logo",
+                    colorFilter = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .height(if (compact) 42.dp else 60.dp)
+                        .height(if (compact) 48.dp else 72.dp)
                         .aspectRatio(aspect),
                 )
             }
             else -> {
-                // Live animated fountain-pen calligraphic ink signature path + underline swoosh
-                val strokeProgress = remember(artistName, isActive) { Animatable(0f) }
-                LaunchedEffect(artistName, isActive) {
-                    if (isActive) {
-                        strokeProgress.snapTo(0f)
-                        strokeProgress.animateTo(1f, tween(1350, easing = FastOutSlowInEasing))
-                    } else {
-                        strokeProgress.snapTo(1f)
-                    }
-                }
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = artistName,
-                        color = inkColor.copy(alpha = 0.85f * strokeProgress.value),
-                        fontSize = if (compact) 22.sp else 28.sp,
-                        fontStyle = FontStyle.Italic,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = SFProDisplay,
-                        letterSpacing = 1.2.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(if (compact) 36.dp else 46.dp)
-                            .align(Alignment.BottomStart),
-                    ) {
-                        val seed = artistName.hashCode()
-                        val w = size.width
-                        val h = size.height
-                        val penPath = Path().apply {
-                            moveTo(4f, h * 0.72f)
-                            val loops = 5
-                            for (i in 0 until loops) {
-                                val t0 = i.toFloat() / loops
-                                val t1 = (i + 1).toFloat() / loops
-                                val wave = (((seed ushr (i * 4)) and 0x7) - 3.5f) / 7f
-                                val cX1 = w * (t0 + 0.10f)
-                                val cY1 = h * (0.20f + wave * 0.28f)
-                                val endX = w * (t1 * 0.76f)
-                                val endY = h * (0.68f - wave * 0.18f)
-                                quadraticTo(cX1, cY1, endX, endY)
-                            }
-                            cubicTo(w * 0.84f, h * 0.56f, w * 0.40f, h * 0.90f, w * 0.92f, h * 0.84f)
-                        }
-                        val pm = PathMeasure()
-                        pm.setPath(penPath, false)
-                        val partial = Path()
-                        pm.getSegment(0f, pm.length * strokeProgress.value, partial, true)
-                        drawPath(
-                            path = partial,
-                            color = accentColor,
-                            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                        )
-                    }
-                }
+                Text(
+                    text = primaryArtist.uppercase(),
+                    color = inkColor.copy(alpha = 0.92f),
+                    fontSize = if (compact) 20.sp else 26.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = SFProDisplay,
+                    letterSpacing = 1.4.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

@@ -227,20 +227,36 @@ object WrapPreloader {
                 async {
                     gate.withPermit {
                         val existing = artistAssets[key]
+                        val primaryArtist = aStat.artistName
+                            .split(",", "&", "•", "feat.", "Feat.")
+                            .firstOrNull()?.trim().orEmpty().ifBlank { aStat.artistName }
                         val topTitlesForArtist = wrap.artistTopTracks[key].orEmpty().map { it.title }
-                            .ifEmpty { wrap.topSongs.filter { it.artist.contains(aStat.artistName, true) }.map { it.title } }
-                            .ifEmpty { listOf(aStat.artistName) }
+                            .ifEmpty {
+                                wrap.topSongs.filter {
+                                    it.artist.contains(aStat.artistName, true) || it.artist.contains(primaryArtist, true)
+                                }.map { it.title }
+                            }
+                            .ifEmpty { listOf(aStat.artistName, primaryArtist) }
 
                         val appleArt = runCatching {
                             AppleArtistArtRepository.artFor(
                                 browseId = aStat.artistId ?: "wrap_$key",
                                 artistName = aStat.artistName,
                                 catalogue = { topTitlesForArtist },
-                            )
+                            ) ?: if (!primaryArtist.equals(aStat.artistName, ignoreCase = true)) {
+                                AppleArtistArtRepository.artFor(
+                                    browseId = "wrap_${primaryArtist.lowercase(Locale.ROOT)}",
+                                    artistName = primaryArtist,
+                                    catalogue = { topTitlesForArtist },
+                                )
+                            } else null
                         }.getOrNull()
 
                         val sig = if (existing?.signatureUrl == null && sigBase != null) {
-                            runCatching { ArtistSignatureRepository.signatureFor(aStat.artistName, sigBase) }.getOrNull()
+                            runCatching {
+                                ArtistSignatureRepository.signatureFor(aStat.artistName, sigBase)
+                                    ?: ArtistSignatureRepository.signatureFor(primaryArtist, sigBase)
+                            }.getOrNull()
                         } else null
 
                         val motionUrl = appleArt?.videoUrl ?: existing?.motionVideoUrl

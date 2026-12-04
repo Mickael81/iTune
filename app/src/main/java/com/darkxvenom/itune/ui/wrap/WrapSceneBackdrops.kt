@@ -74,8 +74,8 @@ internal enum class WrapSceneKind {
     MULTI_STRIP_COLLAGE_SLATE,
     MARIGOLD_ARCH_FRAMES,
     LISTENING_CLUB_CHECKER,
-    MONO_INK_TYPOGRAPHIC_GRID,
-    GOLD_FOIL_PASS_DARK,
+    LISTENING_AURA,
+    CHROMATIC_FESTIVAL_PASS,
     FINAL_CAROUSEL_STAGE,
 }
 
@@ -87,12 +87,12 @@ internal data class WrapSceneTheme(
     val accent: Color,
     val altAccent: Color,
     val isLightBg: Boolean,
+    val topBarLightInk: Boolean = isLightBg,
 )
 
 internal fun sceneThemeFor(slide: WrapSlideId): WrapSceneTheme {
     val cream = Color(0xFFF3F0EA)
     val charcoal = Color(0xFF1D1D1F)
-    val obsidian = Color(0xFF121215)
     val inkDark = Color(0xFF131315)
     val inkLight = Color(0xFFFAF8F5)
 
@@ -134,8 +134,8 @@ internal fun sceneThemeFor(slide: WrapSlideId): WrapSceneTheme {
             charcoal, inkLight, inkLight.copy(alpha = 0.75f), Color(0xFFF4D03F), Color(0xFF1ED760), isLightBg = false,
         )
         WrapSlideId.CIRCADIAN_HOUR -> WrapSceneTheme(
-            WrapSceneKind.TOPOGRAPHIC_CONTOUR_CHARCOAL,
-            Color(0xFF1A1A1D), inkLight, inkLight.copy(alpha = 0.76f), Color(0xFFFF4E3A), Color(0xFFD9FF33), isLightBg = false,
+            WrapSceneKind.CHECKER_WARP_CREAM,
+            cream, inkDark, inkDark.copy(alpha = 0.72f), Color(0xFFFF3B24), Color(0xFF18181A), isLightBg = true,
         )
         WrapSlideId.WEEKLY_RHYTHM -> WrapSceneTheme(
             WrapSceneKind.ZIGZAG_SONIC_SPLIT,
@@ -147,7 +147,8 @@ internal fun sceneThemeFor(slide: WrapSlideId): WrapSceneTheme {
         )
         WrapSlideId.TOP_SONG_TEASER -> WrapSceneTheme(
             WrapSceneKind.ARCH_SUNBURST_AMBER,
-            Color(0xFFFF6847), inkLight, inkLight.copy(alpha = 0.80f), Color(0xFFFFA524), Color(0xFF19191C), isLightBg = false,
+            Color(0xFFFF6847), inkLight, inkLight.copy(alpha = 0.80f), Color(0xFFFFA524), Color(0xFF19191C),
+            isLightBg = false, topBarLightInk = true,
         )
         WrapSlideId.TOP_SONG_REVEAL -> WrapSceneTheme(
             WrapSceneKind.SUNBURST_STAR_MEDALLION,
@@ -190,12 +191,12 @@ internal fun sceneThemeFor(slide: WrapSlideId): WrapSceneTheme {
             Color(0xFF1B1C1E), inkLight, inkLight.copy(alpha = 0.76f), Color(0xFFE7FF46), cream, isLightBg = false,
         )
         WrapSlideId.LISTENING_AURA -> WrapSceneTheme(
-            WrapSceneKind.MONO_INK_TYPOGRAPHIC_GRID,
-            Color(0xFFF3EFE8), inkDark, inkDark.copy(alpha = 0.70f), Color(0xFF5D2AE8), Color(0xFF161618), isLightBg = true,
+            WrapSceneKind.SCULPTED_PLEAT_SILK,
+            Color(0xFF0E0E11), inkLight, inkLight.copy(alpha = 0.78f), Color(0xFFAA66FF), Color(0xFFFF4D8D), isLightBg = false,
         )
         WrapSlideId.MEMBERSHIP_PASS -> WrapSceneTheme(
-            WrapSceneKind.GOLD_FOIL_PASS_DARK,
-            obsidian, inkLight, inkLight.copy(alpha = 0.78f), Color(0xFFFFC145), Color(0xFFFF5E3A), isLightBg = false,
+            WrapSceneKind.CHROMATIC_FESTIVAL_PASS,
+            Color(0xFF1B1042), inkLight, inkLight.copy(alpha = 0.82f), Color(0xFFFFD60A), Color(0xFFFF3E4D), isLightBg = false,
         )
         WrapSlideId.FINAL_POSTER -> WrapSceneTheme(
             WrapSceneKind.FINAL_CAROUSEL_STAGE,
@@ -249,7 +250,7 @@ internal fun WrapSceneBackdrop(
             WrapSceneKind.MARIGOLD_ARCH_FRAMES -> MarigoldPosterCanvas(theme.baseBg, theme.accent, theme.altAccent, phase)
             WrapSceneKind.LISTENING_CLUB_CHECKER -> ListeningClubCheckerCanvas(theme.accent, theme.altAccent, phase)
             WrapSceneKind.MONO_INK_TYPOGRAPHIC_GRID -> MonoInkTypographicGridCanvas(theme.accent, theme.altAccent, phase)
-            WrapSceneKind.GOLD_FOIL_PASS_DARK -> GoldFoilPassCanvas(theme.accent, theme.altAccent, phase)
+            WrapSceneKind.CHROMATIC_FESTIVAL_PASS -> ChromaticFestivalPassCanvas(theme.accent, theme.altAccent, phase)
             WrapSceneKind.FINAL_CAROUSEL_STAGE -> PosterStageCanvas(phase)
         }
     }
@@ -690,25 +691,54 @@ private fun MonoInkTypographicGridCanvas(violet: Color, darkInk: Color, phase: F
     }
 }
 
-/** Obsidian VIP wrap pass stage with chamfered gold borders & geometric corners. */
+/** Vivid layered chromatic architectural bands & curved kinetic sweeps for the 2026 Listener Pass. */
 @Composable
-private fun GoldFoilPassCanvas(gold: Color, coral: Color, phase: Float) {
+private fun ChromaticFestivalPassCanvas(gold: Color, coral: Color, phase: Float) {
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
-        val pad = 18.dp.toPx()
-        drawRoundRect(
-            color = gold.copy(alpha = 0.42f),
-            topLeft = Offset(pad, h * 0.10f),
-            size = Size(w - pad * 2f, h * 0.80f),
-            cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
-            style = Stroke(width = 1.6.dp.toPx()),
+        val shift = sin(phase) * 14.dp.toPx()
+
+        // Rich twilight indigo-to-plum base gradient
+        drawRect(
+            brush = Brush.verticalGradient(
+                listOf(Color(0xFF1E1148), Color(0xFF3E1149), Color(0xFF161326)),
+            ),
         )
-        drawCircle(
-            color = coral.copy(alpha = 0.25f),
-            radius = w * (0.28f + 0.02f * sin(phase)),
-            center = Offset(w * 0.88f, h * 0.14f),
-            style = Stroke(width = 2.dp.toPx()),
+
+        // Bold diagonal tangerine-coral geometric wing across upper-right
+        val wingTop = Path().apply {
+            moveTo(w * 0.42f, 0f)
+            lineTo(w, 0f)
+            lineTo(w, h * 0.34f + shift)
+            lineTo(w * 0.14f, h * 0.22f)
+            close()
+        }
+        drawPath(wingTop, brush = Brush.linearGradient(listOf(coral, Color(0xFFFF8C24))))
+
+        // Emerald architectural stepped corner lower-left
+        val emeraldSlab = Path().apply {
+            moveTo(0f, h * 0.64f - shift)
+            lineTo(w * 0.68f, h * 0.78f)
+            lineTo(w * 0.84f, h)
+            lineTo(0f, h)
+            close()
+        }
+        drawPath(emeraldSlab, color = Color(0xFF12B76A))
+
+        // Crisp flowing gold & azure sweeping vector ribbons
+        val ribbon = Path().apply {
+            moveTo(-w * 0.1f, h * 0.48f)
+            cubicTo(w * 0.26f, h * (0.34f + 0.03f * sin(phase)), w * 0.72f, h * 0.60f, w * 1.1f, h * 0.38f)
+        }
+        drawPath(ribbon, color = Color(0xFF00D2FF).copy(alpha = 0.85f), style = Stroke(width = 22.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(ribbon, color = gold, style = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round))
+
+        // Subtle dark reading vignette in central zone so colorful Bento Pass tiles pop
+        drawRect(
+            brush = Brush.verticalGradient(
+                listOf(Color.Black.copy(alpha = 0.24f), Color.Black.copy(alpha = 0.40f), Color.Black.copy(alpha = 0.32f)),
+            ),
         )
     }
 }

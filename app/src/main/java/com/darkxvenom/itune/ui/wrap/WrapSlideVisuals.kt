@@ -588,11 +588,11 @@ private fun Slide08CircadianHour(data: YearWrapData, theme: WrapSceneTheme, anim
         Spacer(Modifier.height(8.dp))
         Text(
             text = data.personality.description,
-            color = Color(0xFF131315),
+            color = theme.primaryInk,
             fontSize = 13.5.sp,
             textAlign = TextAlign.Center,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.background(Color(0xFFF3F0EA).copy(alpha = 0.94f)).padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.background(Color(0xFFF3F0EA).copy(alpha = 0.92f)).padding(horizontal = 12.dp, vertical = 6.dp),
         )
     }
 }
@@ -971,11 +971,11 @@ private fun Slide21ListeningAura(data: YearWrapData, theme: WrapSceneTheme, anim
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.Center,
     ) {
-        InkLabelBlock("YOUR SOUND SIGNATURE", theme.accent, Color.White, 13)
+        InkLabelBlock("YOUR SOUND SIGNATURE", Color(data.aura.primaryHex), Color.White, 13)
         Spacer(Modifier.height(14.dp))
         Text(
             text = data.aura.title,
-            color = theme.primaryInk,
+            color = Color.White,
             fontSize = 32.sp,
             lineHeight = 36.sp,
             fontWeight = FontWeight.Black,
@@ -984,50 +984,251 @@ private fun Slide21ListeningAura(data: YearWrapData, theme: WrapSceneTheme, anim
         Spacer(Modifier.height(10.dp))
         Text(
             text = data.aura.subtitle,
-            color = theme.secondaryInk,
+            color = Color.White.copy(alpha = 0.85f),
             fontSize = 15.5.sp,
             lineHeight = 22.sp,
-            fontWeight = FontWeight.Medium,
         )
         Spacer(Modifier.height(20.dp))
         data.aura.traits.take(3).forEach { trait ->
             Spacer(Modifier.height(6.dp))
-            InkLabelBlock(trait, Color(0xFF131315), Color(0xFFF3F0EA), 16)
+            InkLabelBlock(trait, Color(0xFFF3F0EA), Color(0xFF131315), 16)
         }
     }
 }
 
 @Composable
 private fun Slide22IdentityPoster(data: YearWrapData, displayName: String, theme: WrapSceneTheme, anim: Float) {
+    val topArtist = data.topArtists.firstOrNull()
+    val topSong = data.topSongs.firstOrNull()
+    val listenerName = displayName.ifBlank { "iTune Listener" }
+    val badgeArt = topArtist?.artworkUrl ?: topSong?.artworkUrl
+
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp)
+            .graphicsLayer {
+                alpha = anim
+                translationY = (1f - anim) * 24f
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("${data.year} WRAP PASS", color = theme.accent, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
-        Spacer(Modifier.height(12.dp))
+        // Structured Editorial VIP Listener Pass Card
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF141122).copy(alpha = 0.90f))
+                .padding(18.dp),
+        ) {
+            // Top Pass Masthead Bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                InkLabelBlock("${data.year} LISTENER PASS", Color(0xFFFFD60A), Color(0xFF131315), 11)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_itune_waves),
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(Color.White),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = "#${data.year} VERIFIED",
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.sp,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Hero Identity Row: Artist Portrait + Oversized Extruded Name + Club/Persona Chips
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF5D2AE8)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (!badgeArt.isNullOrBlank()) {
+                        AsyncImage(
+                            model = badgeArt,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Text(
+                            text = listenerName.take(1).uppercase(),
+                            color = Color.White,
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.Black,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    WrapExtrudedDisplayText(
+                        text = listenerName,
+                        faceColor = Color.White,
+                        extrudeColor = Color(0xFFFF3E4D),
+                        fontSize = 34.sp,
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier.align(Alignment.Start),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFFFF3E4D))
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = data.personality.title,
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Black,
+                            )
+                        }
+                        data.listeningClub?.let { club ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(club.clubColorHex))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            ) {
+                                Text(
+                                    text = club.clubName,
+                                    color = Color(0xFF131315),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // 2x2 Vibrant Color-Blocked Bento Pass Grid
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PassStatTile(
+                    value = "%,d m".format(data.totalMinutes),
+                    label = "Listened",
+                    bg = Color(0xFF5D2AE8),
+                    ink = Color.White,
+                    modifier = Modifier.weight(1f),
+                )
+                data.listeningAge?.let { age ->
+                    PassStatTile(
+                        value = "${age.ageYears}",
+                        label = "Audio Age (${age.dominantDecadeLabel})",
+                        bg = Color(0xFFFF3E4D),
+                        ink = Color.White,
+                        modifier = Modifier.weight(1f),
+                    )
+                } ?: PassStatTile(
+                    value = data.peakMonth?.shortName?.uppercase() ?: "ALL",
+                    label = "Peak Month",
+                    bg = Color(0xFFFF3E4D),
+                    ink = Color.White,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PassStatTile(
+                    value = "${data.longestStreakDays}d streak",
+                    label = "${data.totalPlays} total streams",
+                    bg = Color(0xFF1ED760),
+                    ink = Color(0xFF131315),
+                    modifier = Modifier.weight(1f),
+                )
+                PassStatTile(
+                    value = topArtist?.artistName ?: "Top Artist",
+                    label = topSong?.title ?: "${data.uniqueSongsCount} tracks",
+                    bg = Color(0xFFF3F0EA),
+                    ink = Color(0xFF131315),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // Footer Barcode & Stats Signature
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${data.uniqueSongsCount} SONGS • ${data.uniqueArtistsCount} ARTISTS",
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.sp,
+                )
+                Text(
+                    text = data.peakMonth?.monthName?.uppercase() ?: "${data.year}",
+                    color = Color(0xFFFFD60A),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PassStatTile(
+    value: String,
+    label: String,
+    bg: Color,
+    ink: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+    ) {
         Text(
-            text = displayName.ifBlank { "iTune Listener" },
-            color = Color.White,
-            fontSize = 34.sp,
+            text = value,
+            color = ink,
+            fontSize = 19.sp,
             fontWeight = FontWeight.Black,
-            textAlign = TextAlign.Center,
             fontFamily = SFProDisplay,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(14.dp))
-        InkLabelBlock(data.personality.title, Color(0xFFF3F0EA), Color(0xFF131315), 22)
-        data.listeningClub?.let { club ->
-            Spacer(Modifier.height(8.dp))
-            InkLabelBlock(club.clubName, theme.accent, Color(0xFF131315), 14)
-        }
-        Spacer(Modifier.height(20.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            BentoPlainStat("${data.totalMinutes}m", "Listened", Color.White)
-            data.listeningAge?.let { age ->
-                BentoPlainStat("${age.ageYears}", "Audio Age", theme.accent)
-            } ?: BentoPlainStat(data.peakMonth?.shortName?.uppercase() ?: "ALL", "Peak Month", theme.accent)
-            BentoPlainStat("${data.longestStreakDays}d", "Streak", Color.White)
-        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            color = ink.copy(alpha = 0.78f),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

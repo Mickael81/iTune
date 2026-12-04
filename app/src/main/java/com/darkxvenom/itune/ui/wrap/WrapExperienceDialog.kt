@@ -118,7 +118,9 @@ fun WrapExperienceDialog(
 
     val startIdx = pages.indexOf(initialSlide).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = startIdx, pageCount = { pages.size })
-    val current by remember { derivedStateOf { pagerState.settledPage.coerceIn(0, pages.lastIndex) } }
+    val current by remember(pagerState, pages) {
+        derivedStateOf { pagerState.currentPage.coerceIn(0, pages.lastIndex) }
+    }
     val currentSlide = pages[current]
     val subCount = currentSlide.subPageCount(data)
     var currentSubIndex by remember { mutableIntStateOf(0) }
@@ -250,7 +252,7 @@ fun WrapExperienceDialog(
         }
     }
 
-    val targetChromeInk = if (sceneTheme.isLightBg) Color(0xFF131315) else Color.White
+    val targetChromeInk = if (sceneTheme.topBarLightInk) Color(0xFF131315) else Color.White
     val chromeInk by animateColorAsState(targetChromeInk, tween(360), label = "wrapChromeInk")
     val stageBg by animateColorAsState(sceneTheme.baseBg, tween(450), label = "wrapStageBg")
 
@@ -282,11 +284,12 @@ fun WrapExperienceDialog(
                     )
                 },
         ) {
-            // 3D Perspective Cube/Hinge HorizontalPager across all 23 Editorial Slides
+            // 3D Perspective Cube/Hinge HorizontalPager across all Editorial Slides.
+            // Lock outer swipe on FINAL_POSTER so horizontal gestures only flip the poster cards.
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-                userScrollEnabled = true,
+                userScrollEnabled = currentSlide != WrapSlideId.FINAL_POSTER,
             ) { pageIdx ->
                 val slideId = pages[pageIdx]
                 val slideTheme = sceneThemeFor(slideId)
