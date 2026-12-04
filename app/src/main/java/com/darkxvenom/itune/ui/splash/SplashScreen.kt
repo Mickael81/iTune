@@ -69,9 +69,6 @@ import kotlin.math.PI
  * Sequence:
  *  1. Displays centered iTune Waves brand icon with ambient mesh-gradient background.
  *  2. Simulates keystrokes:
- *     - Types "iTune", pauses, erases.
- *     - Types "AirBeats", pauses, erases.
- *     - Types "Naah!", pauses, erases.
  *     - Types "iTune" (retained as permanent brand).
  *  3. Seamless Transition:
  *     - Fresh / New user: waves icon animates toward top-left corner and "iTune" title toward
@@ -162,40 +159,11 @@ fun SplashScreen(
         activelyTyping = false
     }
 
-    suspend fun eraseText(charDelayMs: Long = 48L) {
-        activelyTyping = true
-        cursorVisible = true
-        val len = displayedText.length
-        for (i in len - 1 downTo 0) {
-            displayedText = displayedText.substring(0, i)
-            delay(charDelayMs)
-        }
-        activelyTyping = false
-    }
-
     // Orchestrate typing sequence & dock travel
     LaunchedEffect(Unit) {
         delay(220L)
 
-        // 1. Type "iTune", hold, erase
-        typeText("iTune", 75L)
-        delay(550L)
-        eraseText(48L)
-        delay(200L)
-
-        // 2. Type "AirBeats", hold, erase
-        typeText("AirBeats", 68L)
-        delay(600L)
-        eraseText(45L)
-        delay(200L)
-
-        // 3. Type "Naah!", hold, erase
-        typeText("Naah!", 72L)
-        delay(600L)
-        eraseText(48L)
-        delay(200L)
-
-        // 4. Final permanent brand: "iTune"
+        // 1. Type permanent brand: "iTune"
         typeText("iTune", 80L)
         cursorVisible = false
         delay(480L)

@@ -242,9 +242,6 @@ private enum class OutroPhase {
     TYPING_CUSTOMISING,
     TRAVEL_TO_CENTER,
     SHOW_ITUNE_CENTER,
-    WAIT_BEFORE_AIRBEATS,
-    TYPING_AIRBEATS,
-    TYPING_BACK_ITUNE,
     REVEAL_HOME_DIM_BG,
     TRAVEL_TO_HOME_BAR,
     DONE,
@@ -523,27 +520,9 @@ fun WelcomeScreen(
             animationSpec = tween(durationMillis = 880, easing = FastOutSlowInEasing),
         )
 
-        // 5. Hold centered "iTune", erase "iTune", wait 2 seconds before typing "AirBeats"
+        // 5. Hold centered "iTune" briefly before revealing Home
         outroPhase = OutroPhase.SHOW_ITUNE_CENTER
-        delay(550L)
-        eraseOut("iTune")
-
-        outroPhase = OutroPhase.WAIT_BEFORE_AIRBEATS
-        outroCursorVisible = true
-        delay(2000L)
-
-        // 6. Type "AirBeats", hold ~2.5s, erase "AirBeats", then type back "iTune"
-        outroPhase = OutroPhase.TYPING_AIRBEATS
-        typeOut("AirBeats")
-        outroCursorVisible = false
-        delay(2500L)
-        eraseOut("AirBeats")
-        delay(220L)
-
-        outroPhase = OutroPhase.TYPING_BACK_ITUNE
-        typeOut("iTune")
-        outroCursorVisible = false
-        delay(520L)
+        delay(650L)
 
         // 7. Dim/erase Welcome background revealing HomeScreen while keeping big icon + "iTune" centered
         outroPhase = OutroPhase.REVEAL_HOME_DIM_BG
@@ -872,12 +851,7 @@ fun WelcomeScreen(
                 centerToHome = centerToHomeProgress.value,
                 titleText = outroText,
                 showCursor = outroCursorVisible &&
-                    outroPhase in setOf(
-                        OutroPhase.SHOW_ITUNE_CENTER,
-                        OutroPhase.WAIT_BEFORE_AIRBEATS,
-                        OutroPhase.TYPING_AIRBEATS,
-                        OutroPhase.TYPING_BACK_ITUNE,
-                    ),
+                    outroPhase == OutroPhase.SHOW_ITUNE_CENTER,
                 activelyTyping = outroActivelyTyping,
                 heroTitleSizePx = heroTitleSizePx,
                 onHeroTitleMeasured = { heroTitleSizePx = it },
