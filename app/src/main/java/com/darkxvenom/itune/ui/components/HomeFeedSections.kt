@@ -707,6 +707,7 @@ fun LiveFeaturedHeroCarousel(
             }
         }
     }
+    }
 }
 // Originally created by DxV Studio ~~ Dark | Credits: DxV Studio, AirBeats, Dark — Licensed under GPL-3.0.
 
