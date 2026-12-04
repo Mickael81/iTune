@@ -11,6 +11,7 @@
 
 package com.darkxvenom.itune.data.auth
 
+import com.darkxvenom.itune.backend.MusicBackend
 import com.darkxvenom.itune.backend.MusicPlaylistRef
 import com.darkxvenom.itune.backend.MusicTrack
 import com.darkxvenom.itune.backend.highQualityThumbnail
@@ -516,50 +517,18 @@ object YouTubeAccountParsers {
             ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
             ?.optJSONObject("text")
             ?.optJSONArray("runs")
-        val segments = mutableListOf<Pair<String, String?>>()
-        var duration: String? = null
-        if (subRuns != null) {
-            val sb = StringBuilder()
-            var segId: String? = null
-            fun flush() {
-                val txt = sb.toString().trim()
-                if (txt.isNotEmpty()) {
-                    if (txt.matches(Regex("\\d+:\\d+(:\\d+)?"))) {
-                        duration = txt
-                    } else if (
-                        !txt.equals("Song", true) &&
-                        !txt.equals("Video", true) &&
-                        !txt.endsWith("plays", true) &&
-                        !txt.endsWith("views", true)
-                    ) {
-                        segments.add(txt to segId)
-                    }
-                }
-                sb.setLength(0)
-                segId = null
-            }
-            for (i in 0 until subRuns.length()) {
-                val run = subRuns.optJSONObject(i) ?: continue
-                val t = run.optString("text")
-                if (t.trim() == "•" || t.trim() == "·") {
-                    flush()
-                    continue
-                }
-                if (segId == null) {
-                    segId = run.optJSONObject("navigationEndpoint")
-                        ?.optJSONObject("browseEndpoint")
-                        ?.optString("browseId")
-                        ?.takeIf { it.isNotBlank() }
-                }
-                sb.append(t)
-            }
-            flush()
+        val credits = MusicBackend.parseBylineCredits(subRuns)
+        val duration = credits.durationSec.takeIf { it > 0L }?.let { sec ->
+            val h = sec / 3600L
+            val m = (sec % 3600L) / 60L
+            val s = sec % 60L
+            if (h > 0L) "$h:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}"
+            else "$m:${s.toString().padStart(2, '0')}"
         }
-
-        val artistName = segments.firstOrNull()?.first?.ifBlank { null } ?: "Various Artists"
-        val artistId = segments.firstOrNull()?.second
-        val albumName = segments.getOrNull(1)?.first
-        val albumId = segments.getOrNull(1)?.second
+        val artistName = credits.artists.ifBlank { null } ?: "Various Artists"
+        val artistId = credits.artistId
+        val albumName = credits.album
+        val albumId = credits.albumId
         val thumb = renderer.optJSONObject("thumbnail")
             ?.optJSONObject("musicThumbnailRenderer")
             ?.optJSONObject("thumbnail")

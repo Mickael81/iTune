@@ -152,14 +152,18 @@ object TimeTravelPlaybackTracker {
             return
         }
 
+        val (cleanAlbumName, cleanAlbumId) = AlbumMetadataSanitizer.sanitize(
+            session.track.album,
+            session.track.albumId,
+        )
         val record = PlaybackRecord(
             sessionId = session.sessionId,
             songId = session.track.id,
             songTitle = session.track.title,
             artistName = session.track.artists.ifBlank { "Unknown Artist" },
             artistId = session.track.artistId,
-            albumName = session.track.album,
-            albumId = session.track.albumId,
+            albumName = cleanAlbumName,
+            albumId = cleanAlbumId,
             playlistName = session.playlistContext ?: "Library",
             playlistId = null,
             artworkUrl = session.track.thumbnailUrl,

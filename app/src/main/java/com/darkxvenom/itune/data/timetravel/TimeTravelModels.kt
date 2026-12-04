@@ -54,6 +54,7 @@ data class TopSongStat(
     val artist: String,
     val artistId: String? = null,
     val album: String? = null,
+    val albumId: String? = null,
     val artworkUrl: String? = null,
     val playCount: Int,
     val durationSec: Long,
@@ -66,6 +67,7 @@ data class TopSongStat(
         thumbnailUrl = artworkUrl.orEmpty(),
         durationText = if (durationSec > 0) "${durationSec / 60}:${(durationSec % 60).toString().padStart(2, '0')}" else null,
         artistId = artistId,
+        albumId = albumId,
         albumName = album,
     )
 }
@@ -85,6 +87,7 @@ data class TopAlbumStat(
     val rank: Int,
     val albumName: String,
     val artistName: String,
+    val albumId: String? = null,
     val artworkUrl: String? = null,
     val playCount: Int,
     val durationSec: Long,
@@ -107,6 +110,7 @@ data class ListeningHistoryItem(
     val title: String,
     val artist: String,
     val album: String? = null,
+    val albumId: String? = null,
     val artworkUrl: String? = null,
     val timestamp: Long,
     val durationSec: Long,
@@ -118,6 +122,7 @@ data class ListeningHistoryItem(
         artists = listOf(com.darkxvenom.itune.data.model.ArtistRef(artist, null)),
         thumbnailUrl = artworkUrl.orEmpty(),
         durationText = if (durationSec > 0) "${durationSec / 60}:${(durationSec % 60).toString().padStart(2, '0')}" else null,
+        albumId = albumId,
         albumName = album,
     )
 }
@@ -183,5 +188,27 @@ data class TimeTravelStats(
             5 -> "Friday"
             else -> "Saturday"
         }
+    }
+}
+
+internal object AlbumMetadataSanitizer {
+    private val typeLabels = setOf("song", "video", "single", "ep", "album", "podcast", "episode", "unknown album")
+    private val metricsRegex = Regex("(?i).*\\b(views?|plays?|likes?|listeners?|subscribers?|streams?)\\b.*")
+    private val agoRegex = Regex("(?i)^\\d+\\s+(second|minute|hour|day|week|month|year)s?\\s+ago$")
+    private val durationRegex = Regex("^\\d+:\\d+(:\\d+)?$")
+    private val yearRegex = Regex("^\\d{4}$")
+
+    fun sanitize(albumName: String?, albumId: String?): Pair<String?, String?> {
+        val cleanName = albumName?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+            ?: return null to null
+        val cleanId = albumId?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+
+        if (cleanName.none { it.isLetterOrDigit() }) return null to null
+        if (durationRegex.matches(cleanName)) return null to null
+        if (cleanName.lowercase() in typeLabels) return null to null
+        if (metricsRegex.matches(cleanName) || agoRegex.matches(cleanName)) return null to null
+        if (cleanId == null && yearRegex.matches(cleanName)) return null to null
+
+        return cleanName to cleanId
     }
 }

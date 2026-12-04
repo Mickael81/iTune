@@ -1244,30 +1244,11 @@ object MusicBackend {
         val bylineRuns = panel.optJSONObject("longBylineText")?.optJSONArray("runs")
             ?: panel.optJSONObject("shortBylineText")?.optJSONArray("runs")
 
-        var artists = ""
-        var artistId: String? = null
-        var album: String? = null
-        var albumId: String? = null
-
-        if (bylineRuns != null && bylineRuns.length() > 0) {
-            val nonDelimiterRuns = mutableListOf<Pair<String, String?>>()
-            for (r in 0 until bylineRuns.length()) {
-                val runObj = bylineRuns.optJSONObject(r)
-                val t = runObj?.optString("text").orEmpty().trim()
-                val bId = runObj?.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")?.optString("browseId")
-                if (t.isNotEmpty() && t != "•" && t != "·" && !t.contains("views") && !t.contains("likes")) {
-                    nonDelimiterRuns.add(t to bId)
-                }
-            }
-            if (nonDelimiterRuns.isNotEmpty()) {
-                artists = nonDelimiterRuns[0].first
-                artistId = nonDelimiterRuns[0].second
-                if (nonDelimiterRuns.size > 1) {
-                    album = nonDelimiterRuns[1].first
-                    albumId = nonDelimiterRuns[1].second
-                }
-            }
-        }
+        val bylineCredits = parseBylineCredits(bylineRuns)
+        val artists = bylineCredits.artists
+        val artistId = bylineCredits.artistId
+        val album = bylineCredits.album
+        val albumId = bylineCredits.albumId
 
         val lenText = panel.optJSONObject("lengthText")?.optJSONArray("runs")?.optJSONObject(0)?.optString("text").orEmpty()
         val durationSec = if (lenText.isNotBlank()) parseTimeString(lenText) else 0L
@@ -1405,6 +1386,104 @@ object MusicBackend {
         }.trim()
     }
 
+    private data class BylineRun(
+        val rawText: String,
+        val browseId: String?,
+        val pageType: String?,
+    ) {
+        val isArtist: Boolean
+            get() = pageType?.contains("ARTIST", ignoreCase = true) == true || browseId?.startsWith("UC") == true
+        val isAlbum: Boolean
+            get() = pageType?.contains("ALBUM", ignoreCase = true) == true ||
+                browseId?.startsWith("MPRE") == true ||
+                browseId?.startsWith("OLAK") == true
+    }
+
+    internal data class BylineCredits(
+        val artists: String,
+        val artistId: String?,
+        val album: String?,
+        val albumId: String?,
+        val durationSec: Long = 0L,
+    )
+
+    internal fun parseBylineCredits(runs: JSONArray?): BylineCredits {
+        if (runs == null || runs.length() == 0) {
+            return BylineCredits(artists = "", artistId = null, album = null, albumId = null)
+        }
+        val segments = mutableListOf<MutableList<BylineRun>>(mutableListOf())
+        for (i in 0 until runs.length()) {
+            val runObj = runs.optJSONObject(i) ?: continue
+            val raw = runObj.optString("text")
+            val trimmed = raw.trim()
+            if (trimmed == "•" || trimmed == "·") {
+                if (segments.last().isNotEmpty()) segments.add(mutableListOf())
+                continue
+            }
+            if (trimmed.isEmpty() && segments.last().isEmpty()) continue
+            val browseEp = runObj.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")
+            val browseId = browseEp?.optString("browseId")?.takeIf { it.isNotBlank() }
+            val pageType = browseEp?.optJSONObject("browseEndpointContextSupportedConfigs")
+                ?.optJSONObject("browseEndpointContextMusicConfig")
+                ?.optString("pageType")
+                ?.takeIf { it.isNotBlank() }
+            segments.last().add(BylineRun(raw, browseId, pageType))
+        }
+        segments.removeAll { it.isEmpty() }
+
+        fun joinSeg(seg: List<BylineRun>): String =
+            seg.joinToString("") { it.rawText }.replace(Regex("\\s+"), " ").trim()
+
+        val typeLabels = setOf("song", "video", "single", "ep", "album", "podcast", "episode")
+        val metricsRegex = Regex("(?i).*\\b(views?|plays?|likes?|listeners?|subscribers?|streams?)\\b.*")
+        val agoRegex = Regex("(?i)^\\d+\\s+(second|minute|hour|day|week|month|year)s?\\s+ago$")
+        val durationRegex = Regex("^\\d+:\\d+(:\\d+)?$")
+        val yearRegex = Regex("^\\d{4}$")
+
+        var durationSec = 0L
+        val creditSegments = mutableListOf<List<BylineRun>>()
+        for (seg in segments) {
+            val text = joinSeg(seg)
+            if (text.isEmpty() || text.none { it.isLetterOrDigit() }) continue
+            if (durationRegex.matches(text)) {
+                durationSec = parseTimeString(text)
+                continue
+            }
+            if (text.lowercase() in typeLabels) continue
+            val hasLinkedCredit = seg.any { it.isArtist || it.isAlbum }
+            if (!hasLinkedCredit) {
+                if (metricsRegex.matches(text) || agoRegex.matches(text) || yearRegex.matches(text)) continue
+            }
+            creditSegments.add(seg)
+        }
+
+        val artistSeg = creditSegments.firstOrNull { seg -> seg.any { it.isArtist } }
+            ?: creditSegments.firstOrNull()
+        val artists = artistSeg?.let(::joinSeg).orEmpty()
+        val artistId = artistSeg?.firstOrNull { it.isArtist }?.browseId
+            ?: artistSeg?.firstOrNull { it.browseId != null }?.browseId
+
+        val albumSeg = creditSegments.firstOrNull { seg -> seg !== artistSeg && seg.any { it.isAlbum } }
+            ?: creditSegments.firstOrNull { seg ->
+                seg !== artistSeg &&
+                    seg.none { it.isArtist } &&
+                    joinSeg(seg).let { t -> t.any { it.isLetterOrDigit() } && !t.all { it.isDigit() || it.isWhitespace() } }
+            }
+        val albumRun = albumSeg?.firstOrNull { it.isAlbum }
+        val album = (albumRun?.rawText?.trim()?.takeIf { it.isNotEmpty() } ?: albumSeg?.let(::joinSeg))
+            ?.takeIf { it.any { c -> c.isLetterOrDigit() } }
+        val albumId = albumRun?.browseId
+            ?: albumSeg?.firstOrNull { it.browseId != null && !it.isArtist }?.browseId
+
+        return BylineCredits(
+            artists = artists,
+            artistId = artistId,
+            album = album,
+            albumId = albumId,
+            durationSec = durationSec,
+        )
+    }
+
     /** Splits Innertube flex column runs at bullet separators (`•` / `·`) preserving multi-artist credits like `"A, B, C"`. */
     private fun extractSegmentedRuns(subRuns: JSONArray?): List<Pair<String, String?>> {
         if (subRuns == null || subRuns.length() == 0) return emptyList()
@@ -1533,29 +1612,12 @@ object MusicBackend {
                 ?.optJSONObject("text")
                 ?.optJSONArray("runs")
 
-            var artists = ""
-            var artistId: String? = null
-            var album: String? = null
-            var albumId: String? = null
-            var durationSec = 0L
-
-            val metaParts = mutableListOf<Pair<String, String?>>()
-            for ((segText, segId) in extractSegmentedRuns(subRuns)) {
-                when {
-                    segText.matches(Regex("\\d+:\\d+(:\\d+)?")) -> durationSec = parseTimeString(segText)
-                    segText.equals("Song", ignoreCase = true) || segText.equals("Video", ignoreCase = true) -> Unit
-                    segText.endsWith("plays", ignoreCase = true) || segText.endsWith("views", ignoreCase = true) -> Unit
-                    else -> metaParts.add(segText to segId)
-                }
-            }
-            if (metaParts.isNotEmpty()) {
-                artists = metaParts[0].first
-                artistId = metaParts[0].second
-                if (metaParts.size > 1) {
-                    album = metaParts[1].first
-                    albumId = metaParts[1].second
-                }
-            }
+            val bylineCredits = parseBylineCredits(subRuns)
+            var artists = bylineCredits.artists
+            val artistId = bylineCredits.artistId
+            val album = bylineCredits.album
+            val albumId = bylineCredits.albumId
+            val durationSec = bylineCredits.durationSec
             if (artists.isBlank() && fallbackArtist.isNotBlank()) {
                 artists = fallbackArtist
             }

@@ -29,7 +29,7 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
     companion object {
         private const val TAG = "TimeTravelDb"
         private const val DATABASE_NAME = "itune_timetravel.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
 
         const val TABLE_PLAYBACK = "playback_history"
         const val COL_ID = "id"
@@ -87,11 +87,64 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Future migrations
+        if (oldVersion < 2) {
+            purgeCorruptedAlbumMetadata(db)
+        }
+    }
+
+    private fun purgeCorruptedAlbumMetadata(db: SQLiteDatabase) {
+        try {
+            val badPairs = mutableListOf<Pair<String, String?>>()
+            db.rawQuery(
+                "SELECT DISTINCT $COL_ALBUM_NAME, $COL_ALBUM_ID FROM $TABLE_PLAYBACK WHERE $COL_ALBUM_NAME IS NOT NULL",
+                null
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val rawName = cursor.getString(0)
+                    val rawId = cursor.getString(1)
+                    val (cleanName, _) = AlbumMetadataSanitizer.sanitize(rawName, rawId)
+                    if (cleanName == null && rawName != null) {
+                        badPairs.add(rawName to rawId)
+                    }
+                }
+            }
+            if (badPairs.isEmpty()) return
+
+            db.beginTransaction()
+            try {
+                val clearValues = ContentValues().apply {
+                    putNull(COL_ALBUM_NAME)
+                    putNull(COL_ALBUM_ID)
+                }
+                for ((badName, badId) in badPairs) {
+                    if (badId != null) {
+                        db.update(
+                            TABLE_PLAYBACK,
+                            clearValues,
+                            "$COL_ALBUM_NAME = ? AND $COL_ALBUM_ID = ?",
+                            arrayOf(badName, badId)
+                        )
+                    } else {
+                        db.update(
+                            TABLE_PLAYBACK,
+                            clearValues,
+                            "$COL_ALBUM_NAME = ? AND $COL_ALBUM_ID IS NULL",
+                            arrayOf(badName)
+                        )
+                    }
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error purging corrupted album metadata", e)
+        }
     }
 
     fun insertOrUpdatePlaybackSession(record: PlaybackRecord) {
         try {
+            val (cleanAlbumName, cleanAlbumId) = AlbumMetadataSanitizer.sanitize(record.albumName, record.albumId)
             val db = writableDatabase
             val values = ContentValues().apply {
                 put(COL_SESSION_ID, record.sessionId)
@@ -99,8 +152,8 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
                 put(COL_SONG_TITLE, record.songTitle)
                 put(COL_ARTIST_NAME, record.artistName)
                 put(COL_ARTIST_ID, record.artistId)
-                put(COL_ALBUM_NAME, record.albumName)
-                put(COL_ALBUM_ID, record.albumId)
+                put(COL_ALBUM_NAME, cleanAlbumName)
+                put(COL_ALBUM_ID, cleanAlbumId)
                 put(COL_PLAYLIST_NAME, record.playlistName)
                 put(COL_PLAYLIST_ID, record.playlistId)
                 put(COL_ARTWORK_URL, record.artworkUrl)
@@ -181,8 +234,12 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
                     put(COL_SESSION_ID, row.optString(COL_SESSION_ID)); put(COL_SONG_ID, row.optString(COL_SONG_ID))
                     put(COL_SONG_TITLE, row.optString(COL_SONG_TITLE)); put(COL_ARTIST_NAME, row.optString(COL_ARTIST_NAME))
                     fun nullable(key: String) = row.optString(key).takeUnless { it.isBlank() || it == "null" }
-                    put(COL_ARTIST_ID, nullable(COL_ARTIST_ID)); put(COL_ALBUM_NAME, nullable(COL_ALBUM_NAME))
-                    put(COL_ALBUM_ID, nullable(COL_ALBUM_ID)); put(COL_PLAYLIST_NAME, nullable(COL_PLAYLIST_NAME))
+                    val (cleanAlbumName, cleanAlbumId) = AlbumMetadataSanitizer.sanitize(
+                        nullable(COL_ALBUM_NAME),
+                        nullable(COL_ALBUM_ID),
+                    )
+                    put(COL_ARTIST_ID, nullable(COL_ARTIST_ID)); put(COL_ALBUM_NAME, cleanAlbumName)
+                    put(COL_ALBUM_ID, cleanAlbumId); put(COL_PLAYLIST_NAME, nullable(COL_PLAYLIST_NAME))
                     put(COL_PLAYLIST_ID, nullable(COL_PLAYLIST_ID)); put(COL_ARTWORK_URL, nullable(COL_ARTWORK_URL))
                     put(COL_TIMESTAMP, row.optLong(COL_TIMESTAMP)); put(COL_DURATION_SEC, row.optLong(COL_DURATION_SEC))
                     put(COL_COMPLETED, if (row.optBoolean(COL_COMPLETED)) 1 else 0)
@@ -234,7 +291,7 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
             val topSongs = mutableListOf<TopSongStat>()
             val songCursor = db.rawQuery(
                 """
-                SELECT $COL_SONG_ID, $COL_SONG_TITLE, $COL_ARTIST_NAME, $COL_ARTIST_ID, $COL_ALBUM_NAME, $COL_ARTWORK_URL,
+                SELECT $COL_SONG_ID, $COL_SONG_TITLE, $COL_ARTIST_NAME, $COL_ARTIST_ID, $COL_ALBUM_NAME, $COL_ALBUM_ID, $COL_ARTWORK_URL,
                        COUNT(*) as play_count, SUM($COL_DURATION_SEC) as total_duration
                 FROM $TABLE_PLAYBACK
                 WHERE $whereClause
@@ -246,6 +303,10 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
             )
             var rank = 1
             while (songCursor.moveToNext()) {
+                val (cleanAlbum, cleanAlbumId) = AlbumMetadataSanitizer.sanitize(
+                    songCursor.getString(4),
+                    songCursor.getString(5),
+                )
                 topSongs.add(
                     TopSongStat(
                         rank = rank++,
@@ -253,10 +314,11 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
                         title = songCursor.getString(1),
                         artist = songCursor.getString(2),
                         artistId = songCursor.getString(3),
-                        album = songCursor.getString(4),
-                        artworkUrl = songCursor.getString(5),
-                        playCount = songCursor.getInt(6),
-                        durationSec = songCursor.getLong(7),
+                        album = cleanAlbum,
+                        albumId = cleanAlbumId,
+                        artworkUrl = songCursor.getString(6),
+                        playCount = songCursor.getInt(7),
+                        durationSec = songCursor.getLong(8),
                     )
                 )
             }
@@ -295,26 +357,32 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
             val topAlbums = mutableListOf<TopAlbumStat>()
             val albumCursor = db.rawQuery(
                 """
-                SELECT $COL_ALBUM_NAME, $COL_ARTIST_NAME, $COL_ARTWORK_URL,
+                SELECT $COL_ALBUM_NAME, $COL_ARTIST_NAME, MAX(NULLIF($COL_ALBUM_ID, '')), $COL_ARTWORK_URL,
                        COUNT(*) as play_count, SUM($COL_DURATION_SEC) as total_duration
                 FROM $TABLE_PLAYBACK
                 WHERE $whereClause AND $COL_ALBUM_NAME IS NOT NULL AND $COL_ALBUM_NAME != ''
                 GROUP BY $COL_ALBUM_NAME
                 ORDER BY play_count DESC, total_duration DESC
-                LIMIT 10
+                LIMIT 25
                 """.trimIndent(),
                 whereArgs
             )
             rank = 1
-            while (albumCursor.moveToNext()) {
+            while (albumCursor.moveToNext() && topAlbums.size < 10) {
+                val (cleanAlbum, cleanAlbumId) = AlbumMetadataSanitizer.sanitize(
+                    albumCursor.getString(0),
+                    albumCursor.getString(2),
+                )
+                if (cleanAlbum == null) continue
                 topAlbums.add(
                     TopAlbumStat(
                         rank = rank++,
-                        albumName = albumCursor.getString(0),
+                        albumName = cleanAlbum,
                         artistName = albumCursor.getString(1) ?: "",
-                        artworkUrl = albumCursor.getString(2),
-                        playCount = albumCursor.getInt(3),
-                        durationSec = albumCursor.getLong(4),
+                        albumId = cleanAlbumId,
+                        artworkUrl = albumCursor.getString(3),
+                        playCount = albumCursor.getInt(4),
+                        durationSec = albumCursor.getLong(5),
                     )
                 )
             }
@@ -390,7 +458,7 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
             val timeline = mutableListOf<ListeningHistoryItem>()
             val timelineCursor = db.rawQuery(
                 """
-                SELECT $COL_ID, $COL_SONG_ID, $COL_SONG_TITLE, $COL_ARTIST_NAME, $COL_ALBUM_NAME, $COL_ARTWORK_URL, $COL_TIMESTAMP, $COL_DURATION_SEC
+                SELECT $COL_ID, $COL_SONG_ID, $COL_SONG_TITLE, $COL_ARTIST_NAME, $COL_ALBUM_NAME, $COL_ALBUM_ID, $COL_ARTWORK_URL, $COL_TIMESTAMP, $COL_DURATION_SEC
                 FROM $TABLE_PLAYBACK
                 WHERE $whereClause
                 ORDER BY $COL_TIMESTAMP DESC
@@ -399,16 +467,21 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
                 whereArgs
             )
             while (timelineCursor.moveToNext()) {
+                val (cleanAlbum, cleanAlbumId) = AlbumMetadataSanitizer.sanitize(
+                    timelineCursor.getString(4),
+                    timelineCursor.getString(5),
+                )
                 timeline.add(
                     ListeningHistoryItem(
                         id = timelineCursor.getLong(0),
                         songId = timelineCursor.getString(1),
                         title = timelineCursor.getString(2),
                         artist = timelineCursor.getString(3),
-                        album = timelineCursor.getString(4),
-                        artworkUrl = timelineCursor.getString(5),
-                        timestamp = timelineCursor.getLong(6),
-                        durationSec = timelineCursor.getLong(7),
+                        album = cleanAlbum,
+                        albumId = cleanAlbumId,
+                        artworkUrl = timelineCursor.getString(6),
+                        timestamp = timelineCursor.getLong(7),
+                        durationSec = timelineCursor.getLong(8),
                     )
                 )
             }
@@ -505,14 +578,15 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
                     val ts = System.currentTimeMillis() - fakeOffsetMs
                     val duration = if (recent.durationSec > 0L) recent.durationSec else 195L
 
+                    val (cleanAlbumName, cleanAlbumId) = AlbumMetadataSanitizer.sanitize(recent.album, recent.albumId)
                     val values = ContentValues().apply {
                         put(COL_SESSION_ID, "boot_${recent.id}_${ts}")
                         put(COL_SONG_ID, recent.id)
                         put(COL_SONG_TITLE, recent.title)
                         put(COL_ARTIST_NAME, recent.artists.ifBlank { "Unknown Artist" })
                         put(COL_ARTIST_ID, recent.artistId)
-                        put(COL_ALBUM_NAME, recent.album)
-                        put(COL_ALBUM_ID, recent.albumId)
+                        put(COL_ALBUM_NAME, cleanAlbumName)
+                        put(COL_ALBUM_ID, cleanAlbumId)
                         put(COL_PLAYLIST_NAME, "Recently Played")
                         put(COL_ARTWORK_URL, recent.thumbnailUrl)
                         put(COL_TIMESTAMP, ts)

@@ -50,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +69,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.darkxvenom.itune.R
+import com.darkxvenom.itune.backend.MusicBackend
 import com.darkxvenom.itune.backend.MusicPlayerState
+import kotlinx.coroutines.launch
 import com.darkxvenom.itune.data.library.SavedCollectionEntry
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.model.BrowseType
@@ -99,6 +102,7 @@ fun TimeTravelScreen(
     hasMiniPlayer: Boolean = false,
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val stats by TimeTravelRepository.stats.collectAsStateWithLifecycle()
     val selectedPeriod by TimeTravelRepository.selectedPeriod.collectAsStateWithLifecycle()
     val isLoading by TimeTravelRepository.isLoading.collectAsStateWithLifecycle()
@@ -311,18 +315,41 @@ fun TimeTravelScreen(
                         AlbumChartRow(
                             stat = albumStat,
                             onClick = {
-                                controller?.openDetail(
-                                    browseId = albumStat.albumName,
-                                    title = albumStat.albumName,
-                                    subtitle = albumStat.artistName,
-                                    thumbnailUrl = albumStat.artworkUrl,
-                                    type = BrowseType.ALBUM,
-                                )
+                                val directAlbumId = albumStat.albumId?.takeIf { it.isNotBlank() }
+                                if (directAlbumId != null) {
+                                    controller?.openDetail(
+                                        browseId = directAlbumId,
+                                        title = albumStat.albumName,
+                                        subtitle = albumStat.artistName,
+                                        thumbnailUrl = albumStat.artworkUrl,
+                                        type = BrowseType.ALBUM,
+                                    )
+                                } else {
+                                    coroutineScope.launch {
+                                        val query = "${albumStat.albumName} ${albumStat.artistName}".trim()
+                                        val hit = runCatching { MusicBackend.searchAllCategories(query) }
+                                            .getOrNull()
+                                            ?.albums
+                                            ?.let { albums ->
+                                                albums.firstOrNull { it.title.equals(albumStat.albumName, ignoreCase = true) }
+                                                    ?: albums.firstOrNull()
+                                            }
+                                        if (hit != null && hit.id.isNotBlank()) {
+                                            controller?.openDetail(
+                                                browseId = hit.id,
+                                                title = albumStat.albumName,
+                                                subtitle = albumStat.artistName,
+                                                thumbnailUrl = hit.thumbnailUrl ?: albumStat.artworkUrl,
+                                                type = BrowseType.ALBUM,
+                                            )
+                                        }
+                                    }
+                                }
                             },
                             onMenuClick = {
                                 controller?.openCollectionMenu(
                                     SavedCollectionEntry(
-                                        browseId = albumStat.albumName,
+                                        browseId = albumStat.albumId.orEmpty(),
                                         title = albumStat.albumName,
                                         subtitle = albumStat.artistName,
                                         thumbnailUrl = albumStat.artworkUrl,
