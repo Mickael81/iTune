@@ -46,6 +46,7 @@ object TimeTravelPlaybackTracker {
 
     fun onTrackStarted(context: Context, track: MusicTrack, playlistContext: String? = null) {
         TimeTravelRepository.ensureInit(context)
+        com.darkxvenom.itune.data.wrap.WrapRepository.ensureInit(context)
         // Flush previous session if any
         flushCurrentSession(completed = false)
 

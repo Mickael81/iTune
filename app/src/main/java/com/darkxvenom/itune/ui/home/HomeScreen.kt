@@ -90,6 +90,10 @@ import com.darkxvenom.itune.data.library.LibraryStore
 import com.darkxvenom.itune.data.library.ListeningProfileStore
 import com.darkxvenom.itune.data.model.HomeFeedItem
 import com.darkxvenom.itune.data.spotify.SpotifyHomeRepository
+import com.darkxvenom.itune.data.wrap.WrapReleaseSchedule
+import com.darkxvenom.itune.data.wrap.WrapRepository
+import com.darkxvenom.itune.ui.wrap.WrapDiscoveryCard
+import com.darkxvenom.itune.ui.wrap.WrapExperienceDialog
 import com.darkxvenom.itune.data.model.HomeFeedShelf
 import com.darkxvenom.itune.data.model.HomeHeroCard
 import com.darkxvenom.itune.data.model.HomeItemKind
@@ -448,6 +452,8 @@ fun HomeScreen(
     var showHomeGoogleLogin by remember { mutableStateOf(false) }
     var showIRecognition by remember { mutableStateOf(false) }
     var showDeveloperNewsScreen by remember { mutableStateOf(false) }
+    var showWrapExperience by remember { mutableStateOf(false) }
+    val wrapData by WrapRepository.wrapData.collectAsStateWithLifecycle()
 
     val view = LocalView.current
     val accountsList by MultiAccountManager.accounts.collectAsStateWithLifecycle()
@@ -494,12 +500,17 @@ fun HomeScreen(
         com.darkxvenom.itune.data.sources.PlaybackSources.ensureInit(context)
         OnlineRadioController.ensureInit(context)
         OnlineRadioController.ensureCatalogLoaded()
+        WrapRepository.ensureInit(context)
     }
 
-    LaunchedEffect(deferStartupPrompts) {
+    LaunchedEffect(deferStartupPrompts, wrapData) {
         if (!deferStartupPrompts) {
             DeveloperNewsManager.checkOnAppOpen()
             com.darkxvenom.itune.data.festival.FestivalManager.refresh()
+            if (WrapRepository.shouldAutoOpenOnLaunch(context)) {
+                WrapRepository.markAutoShown(context)
+                showWrapExperience = true
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) {
@@ -659,6 +670,21 @@ fun HomeScreen(
                             ),
                             onClick = { showHomeGoogleLogin = true },
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+
+                // Your 2026 iTune Wrap Showcase Card
+                wrapData?.takeIf { !it.isEmpty && WrapReleaseSchedule.isWrapAvailable() }?.let { wrap ->
+                    item(key = "home_2026_wrap_banner") {
+                        WrapDiscoveryCard(
+                            data = wrap,
+                            displayName = settingsState.displayName,
+                            onClick = {
+                                WrapRepository.refreshWrap(context)
+                                showWrapExperience = true
+                            },
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                         )
                     }
                 }
@@ -920,7 +946,11 @@ fun HomeScreen(
                     onProfileLongClick = handleProfileLongClick,
                     onOpenIRecognition = {
                         showIRecognition = true
-                    }
+                    },
+                    onOpenWrap = {
+                        WrapRepository.refreshWrap(context)
+                        showWrapExperience = true
+                    },
                 )
             }
         }
@@ -1555,6 +1585,15 @@ fun HomeScreen(
                     switchingTargetAccount = null
                     switchingSourceBounds = null
                 },
+            )
+        }
+
+        val activeWrap = wrapData
+        if (showWrapExperience && activeWrap != null) {
+            WrapExperienceDialog(
+                data = activeWrap,
+                displayName = settingsState.displayName,
+                onDismiss = { showWrapExperience = false },
             )
         }
     }

@@ -108,12 +108,15 @@ import com.darkxvenom.itune.data.repository.MusicRepository
 import com.darkxvenom.itune.data.spotify.SpotifyDetail
 import com.darkxvenom.itune.data.spotify.SpotifyHomeRepository
 import com.darkxvenom.itune.data.spotify.SpotifySearch
+import com.darkxvenom.itune.data.wrap.WrapReleaseSchedule
+import com.darkxvenom.itune.data.wrap.WrapRepository
 import com.darkxvenom.itune.ui.components.AppleMemojiAvatar
 import com.darkxvenom.itune.ui.components.TopSpringLoadingBar
 import com.darkxvenom.itune.ui.components.springOverscroll
 import com.darkxvenom.itune.ui.theme.AppleOledBlack
 import com.darkxvenom.itune.ui.theme.AppleTextPrimary
 import com.darkxvenom.itune.ui.theme.AppleTextSecondary
+import com.darkxvenom.itune.ui.wrap.WrapDiscoveryCard
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -137,6 +140,7 @@ fun SearchScreen(
     onProfileClick: () -> Unit = {},
     onProfileLongClick: (() -> Unit)? = null,
     onOpenIRecognition: () -> Unit = {},
+    onOpenWrap: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -148,7 +152,10 @@ fun SearchScreen(
     LaunchedEffect(Unit) {
         SearchHistoryStore.ensureInit(context)
         ArtistStateStore.ensureInit(context)
+        WrapRepository.ensureInit(context)
     }
+
+    val wrapData by WrapRepository.wrapData.collectAsState()
 
     var searchInput by remember { mutableStateOf(TextFieldValue("")) }
     val searchQuery = searchInput.text
@@ -472,6 +479,21 @@ fun SearchScreen(
             ) {
                 when (uiMode) {
                     SearchUiMode.EXPLORE -> {
+                        wrapData?.takeIf { !it.isEmpty && WrapReleaseSchedule.isWrapAvailable() }?.let { wrap ->
+                            item(span = { GridItemSpan(2) }, key = "search_explore_wrap_card") {
+                                WrapDiscoveryCard(
+                                    data = wrap,
+                                    displayName = settingsState.displayName,
+                                    compact = true,
+                                    onClick = {
+                                        focusManager.clearFocus(force = true)
+                                        keyboardController?.hide()
+                                        onOpenWrap()
+                                    },
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
                         item(span = { GridItemSpan(2) }, key = "explore_categories_header") {
                             Text(
                                 text = stringResource(R.string.ui_explore_categories),
@@ -551,6 +573,26 @@ fun SearchScreen(
                     }
 
                     SearchUiMode.SUGGESTIONS -> {
+                        val matchingWrap = wrapData?.takeIf {
+                            !it.isEmpty &&
+                                WrapReleaseSchedule.isWrapAvailable() &&
+                                WrapRepository.matchesWrapSearchQuery(searchQuery)
+                        }
+                        if (matchingWrap != null) {
+                            item(span = { GridItemSpan(2) }, key = "suggestion_wrap_banner") {
+                                WrapDiscoveryCard(
+                                    data = matchingWrap,
+                                    displayName = settingsState.displayName,
+                                    compact = true,
+                                    onClick = {
+                                        focusManager.clearFocus(force = true)
+                                        keyboardController?.hide()
+                                        onOpenWrap()
+                                    },
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
                         if (mergedSuggestions.isEmpty()) {
                             item(span = { GridItemSpan(2) }, key = "suggestion_direct_search") {
                                 SearchQuerySuggestionRow(
@@ -581,11 +623,33 @@ fun SearchScreen(
                     }
 
                     SearchUiMode.RESULTS -> {
+                        val wrapMatch = wrapData?.takeIf {
+                            !it.isEmpty &&
+                                WrapReleaseSchedule.isWrapAvailable() &&
+                                WrapRepository.matchesWrapSearchQuery(submittedQuery)
+                        }
+                        if (wrapMatch != null) {
+                            item(span = { GridItemSpan(2) }, key = "search_result_wrap_hero") {
+                                Column {
+                                    SearchSectionHeader(title = "Made for You")
+                                    WrapDiscoveryCard(
+                                        data = wrapMatch,
+                                        displayName = settingsState.displayName,
+                                        onClick = {
+                                            focusManager.clearFocus(force = true)
+                                            keyboardController?.hide()
+                                            onOpenWrap()
+                                        },
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
                         if (isSearching && visibleResults.isEmpty) {
                             item(span = { GridItemSpan(2) }, key = "search_results_skeleton") {
                                 SearchResultsSkeletonBlock()
                             }
-                        } else if (!isSearching && visibleResults.isEmpty) {
+                        } else if (!isSearching && visibleResults.isEmpty && wrapMatch == null) {
                             item(span = { GridItemSpan(2) }, key = "search_empty") {
                                 Box(
                                     modifier = Modifier

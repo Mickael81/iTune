@@ -1,0 +1,133 @@
+/*
+ * Copyright (C) 2026 DxV Studio ~~ Dark
+ *
+ * Originally created by DxV Studio ~~ Dark.
+ * Credits: DxV Studio, AirBeats, and Dark.
+ *
+ * This file is part of iTune and is licensed under the GNU General Public License v3.0 (GPL-3.0).
+ * Any copying, modification, or redistribution of this code must strictly comply with the
+ * terms of the project LICENSE file and retain full author credit.
+ */
+
+package com.darkxvenom.itune.data.wrap
+
+import android.content.Context
+import android.util.Log
+import com.darkxvenom.itune.data.timetravel.TimeTravelDatabaseHelper
+import com.darkxvenom.itune.data.timetravel.TimeTravelRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.util.Calendar
+
+object WrapRepository {
+
+    private const val TAG = "WrapRepository"
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    @Volatile
+    private var appContext: Context? = null
+
+    private val _wrapData = MutableStateFlow<YearWrapData?>(null)
+    val wrapData: StateFlow<YearWrapData?> = _wrapData.asStateFlow()
+
+    private val _storedYears = MutableStateFlow<List<Int>>(listOf(WrapReleaseSchedule.ACTIVE_WRAP_YEAR))
+    val storedYears: StateFlow<List<Int>> = _storedYears.asStateFlow()
+
+    private val _selectedTheme = MutableStateFlow(WrapThemePreset.CRIMSON_NOIR)
+    val selectedTheme: StateFlow<WrapThemePreset> = _selectedTheme.asStateFlow()
+
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
+    fun ensureInit(context: Context) {
+        val ctx = context.applicationContext
+        if (appContext != null) return
+        synchronized(this) {
+            if (appContext != null) return
+            appContext = ctx
+            _selectedTheme.value = WrapStorage.loadThemePreset(ctx)
+            TimeTravelRepository.ensureInit(ctx)
+
+            scope.launch {
+                val cached = WrapStorage.loadWrap(ctx, WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
+                if (cached != null) {
+                    _wrapData.value = cached
+                }
+                _storedYears.value = (WrapStorage.listStoredYears(ctx) + WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
+                    .distinct()
+                    .sortedDescending()
+                refreshWrapInternal(ctx, WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
+            }
+        }
+    }
+
+    fun refreshWrap(context: Context? = appContext, year: Int = WrapReleaseSchedule.ACTIVE_WRAP_YEAR) {
+        val ctx = (context ?: appContext)?.applicationContext ?: return
+        appContext = ctx
+        TimeTravelRepository.ensureInit(ctx)
+        scope.launch {
+            refreshWrapInternal(ctx, year)
+        }
+    }
+
+    fun onPlaybackRecorded() {
+        val ctx = appContext ?: return
+        scope.launch {
+            refreshWrapInternal(ctx, WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
+        }
+    }
+
+    private suspend fun refreshWrapInternal(ctx: Context, year: Int) {
+        _isRefreshing.value = true
+        try {
+            val db = TimeTravelDatabaseHelper.getInstance(ctx)
+            db.bootstrapExistingDataIfEmpty(ctx)
+            val computed = db.getYearWrapData(year)
+            WrapStorage.saveWrap(ctx, computed)
+            if (year == WrapReleaseSchedule.ACTIVE_WRAP_YEAR) {
+                _wrapData.value = computed
+            }
+            _storedYears.value = (WrapStorage.listStoredYears(ctx) + year).distinct().sortedDescending()
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to compute and persist $year Wrap", e)
+        } finally {
+            _isRefreshing.value = false
+        }
+    }
+
+    fun setThemePreset(context: Context, preset: WrapThemePreset) {
+        _selectedTheme.value = preset
+        WrapStorage.saveThemePreset(context, preset)
+    }
+
+    fun shouldAutoOpenOnLaunch(context: Context): Boolean {
+        val cal = Calendar.getInstance()
+        val month1Based = cal.get(Calendar.MONTH) + 1
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        val year = WrapReleaseSchedule.ACTIVE_WRAP_YEAR
+        if (!WrapReleaseSchedule.isAutoLaunchDate(month1Based, day)) return false
+        if (WrapStorage.hasAutoShownYear(context, year)) return false
+        return _wrapData.value?.isEmpty == false
+    }
+
+    fun markAutoShown(context: Context, year: Int = WrapReleaseSchedule.ACTIVE_WRAP_YEAR) {
+        WrapStorage.markAutoShownYear(context, year)
+    }
+
+    fun matchesWrapSearchQuery(rawQuery: String): Boolean {
+        val q = rawQuery.trim().lowercase()
+        if (q.length < 2) return false
+        val keywords = listOf(
+            "wrap", "wrapped", "wrape", "itune wrap", "2026 wrap", "my wrap",
+            "replay", "recap", "time travel", "year in music", "2026",
+        )
+        return keywords.any { kw ->
+            kw.contains(q) && q.length >= 3 || q.contains(kw)
+        } || q == "2026"
+    }
+}

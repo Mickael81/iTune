@@ -83,6 +83,10 @@ import com.darkxvenom.itune.data.timetravel.TimeTravelStats
 import com.darkxvenom.itune.data.timetravel.TopAlbumStat
 import com.darkxvenom.itune.data.timetravel.TopArtistStat
 import com.darkxvenom.itune.data.timetravel.TopSongStat
+import com.darkxvenom.itune.data.wrap.WrapReleaseSchedule
+import com.darkxvenom.itune.data.wrap.WrapRepository
+import com.darkxvenom.itune.ui.wrap.WrapDiscoveryCard
+import com.darkxvenom.itune.ui.wrap.WrapExperienceDialog
 import com.darkxvenom.itune.ui.artist.components.FrostedTopBar
 import com.darkxvenom.itune.ui.artist.components.FrostedTopBarTitlePill
 import com.darkxvenom.itune.ui.artist.components.longPressMenuClickable
@@ -114,10 +118,14 @@ fun TimeTravelScreen(
 
     var storyStartPage by remember { mutableStateOf<ReplayStoryPage?>(null) }
     var showShareSheet by remember { mutableStateOf(false) }
+    var showFullWrap by remember { mutableStateOf(false) }
+    val wrapData by WrapRepository.wrapData.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         TimeTravelRepository.ensureInit(context)
         TimeTravelRepository.refresh()
+        WrapRepository.ensureInit(context)
+        WrapRepository.refreshWrap(context)
     }
 
     val leadArtwork = stats.topSongs.firstOrNull()?.artworkUrl
@@ -242,12 +250,28 @@ fun TimeTravelScreen(
                     )
                 }
 
-                // Play Replay Action Row
+                // Play Full 2026 Wrap / Replay Action Row
+                wrapData?.takeIf { !it.isEmpty && WrapReleaseSchedule.isWrapAvailable() }?.let { wrap ->
+                    item("wrap_2026_banner") {
+                        WrapDiscoveryCard(
+                            data = wrap,
+                            displayName = userDisplayName,
+                            onClick = { showFullWrap = true },
+                            modifier = Modifier.padding(horizontal = PAGE_GUTTER),
+                        )
+                    }
+                }
                 item("play_replay") {
                     ReplayActionRow(
                         icon = Icons.Rounded.PlayArrow,
-                        label = "Play your Replay",
-                        onClick = { storyStartPage = ReplayStoryPage.INTRO },
+                        label = "Play your 2026 Wrap",
+                        onClick = {
+                            if (wrapData?.isEmpty == false && WrapReleaseSchedule.isWrapAvailable()) {
+                                showFullWrap = true
+                            } else {
+                                storyStartPage = ReplayStoryPage.INTRO
+                            }
+                        },
                     )
                 }
 
@@ -402,7 +426,17 @@ fun TimeTravelScreen(
             },
         )
 
-        // Stories Dialog
+        // Full 2026 iTune Wrap Experience
+        val activeWrap = wrapData
+        if (showFullWrap && activeWrap != null) {
+            WrapExperienceDialog(
+                data = activeWrap,
+                displayName = userDisplayName,
+                onDismiss = { showFullWrap = false },
+            )
+        }
+
+        // Stories Dialog (fallback)
         storyStartPage?.let { page ->
             TimeTravelStoriesDialog(
                 stats = stats,

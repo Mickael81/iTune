@@ -84,6 +84,7 @@ object TimeTravelRepository {
                 if (record.timestamp >= startTime) {
                     refresh()
                 }
+                com.darkxvenom.itune.data.wrap.WrapRepository.onPlaybackRecorded()
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to record playback in TimeTravel", e)
             }

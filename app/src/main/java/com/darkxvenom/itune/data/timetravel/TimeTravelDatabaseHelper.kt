@@ -18,10 +18,21 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.util.Log
 import com.darkxvenom.itune.data.library.LibraryStore
 import com.darkxvenom.itune.data.library.ListeningProfileStore
+import com.darkxvenom.itune.data.wrap.MonthlyWrapStat
+import com.darkxvenom.itune.data.wrap.PeakDayWrapStat
+import com.darkxvenom.itune.data.wrap.WrapArtistStat
+import com.darkxvenom.itune.data.wrap.WrapAura
+import com.darkxvenom.itune.data.wrap.WrapBingeRecord
+import com.darkxvenom.itune.data.wrap.YearWrapData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.DateFormatSymbols
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 class TimeTravelDatabaseHelper private constructor(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
@@ -510,6 +521,449 @@ class TimeTravelDatabaseHelper private constructor(context: Context) :
                 timeline = timeline,
             )
         }
+
+    suspend fun getYearWrapData(year: Int): YearWrapData = withContext(Dispatchers.IO) {
+        val startCal = Calendar.getInstance().apply {
+            set(year, Calendar.JANUARY, 1, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val endCal = Calendar.getInstance().apply {
+            set(year, Calendar.DECEMBER, 31, 23, 59, 59)
+            set(Calendar.MILLISECOND, 999)
+        }
+        val startMs = startCal.timeInMillis
+        val endMs = endCal.timeInMillis
+
+        val db = readableDatabase
+        val yearCount = db.rawQuery(
+            "SELECT COUNT(*) FROM $TABLE_PLAYBACK WHERE $COL_TIMESTAMP >= ? AND $COL_TIMESTAMP <= ?",
+            arrayOf(startMs.toString(), endMs.toString()),
+        ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+
+        val usesAllTimeFallback = yearCount == 0
+        val whereClause = if (!usesAllTimeFallback) "$COL_TIMESTAMP >= ? AND $COL_TIMESTAMP <= ?" else "1 = 1"
+        val whereArgs = if (!usesAllTimeFallback) arrayOf(startMs.toString(), endMs.toString()) else null
+
+        var totalListeningSec = 0L
+        var totalPlays = 0
+        var completedPlays = 0
+
+        data class SongAgg(
+            val songId: String,
+            var title: String,
+            var artist: String,
+            var artistId: String?,
+            var album: String?,
+            var albumId: String?,
+            var artworkUrl: String?,
+            var plays: Int = 0,
+            var durationSec: Long = 0L,
+        )
+
+        data class ArtistAgg(
+            val artistName: String,
+            var artistId: String?,
+            var artworkUrl: String?,
+            var plays: Int = 0,
+            var durationSec: Long = 0L,
+            val songIds: HashSet<String> = HashSet(),
+        )
+
+        data class AlbumAgg(
+            val albumName: String,
+            var artistName: String,
+            var albumId: String?,
+            var artworkUrl: String?,
+            var plays: Int = 0,
+            var durationSec: Long = 0L,
+        )
+
+        data class PlaylistAgg(
+            val name: String,
+            var artworkUrl: String?,
+            var plays: Int = 0,
+            var durationSec: Long = 0L,
+        )
+
+        data class DayAgg(
+            val dateKey: String,
+            val dayEpoch: Long,
+            var plays: Int = 0,
+            var durationSec: Long = 0L,
+            val songPlays: MutableMap<String, Int> = HashMap(),
+            val songDur: MutableMap<String, Long> = HashMap(),
+        )
+
+        data class MonthAgg(
+            val monthIndex: Int,
+            var plays: Int = 0,
+            var durationSec: Long = 0L,
+            val songPlays: MutableMap<String, Int> = HashMap(),
+            val artistPlays: MutableMap<String, Int> = HashMap(),
+        )
+
+        val songMap = HashMap<String, SongAgg>()
+        val artistMap = HashMap<String, ArtistAgg>()
+        val albumMap = HashMap<String, AlbumAgg>()
+        val playlistMap = HashMap<String, PlaylistAgg>()
+        val monthMap = (0..11).associateWith { MonthAgg(it) }
+        val dayMap = HashMap<String, DayAgg>()
+        val hourlyCounts = HashMap<Int, Int>()
+        val hourlyDur = HashMap<Int, Long>()
+        val dailyCounts = HashMap<Int, Int>()
+        val dailyDur = HashMap<Int, Long>()
+
+        val cal = Calendar.getInstance()
+        val keyFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+
+        val columns = arrayOf(
+            COL_SONG_ID, COL_SONG_TITLE, COL_ARTIST_NAME, COL_ARTIST_ID,
+            COL_ALBUM_NAME, COL_ALBUM_ID, COL_PLAYLIST_NAME, COL_ARTWORK_URL,
+            COL_TIMESTAMP, COL_DURATION_SEC, COL_COMPLETED,
+        )
+
+        db.query(TABLE_PLAYBACK, columns, whereClause, whereArgs, null, null, "$COL_TIMESTAMP ASC").use { c ->
+            while (c.moveToNext()) {
+                val songId = c.getString(0) ?: continue
+                val title = c.getString(1)?.takeIf { it.isNotBlank() } ?: "Unknown Title"
+                val artist = c.getString(2)?.takeIf { it.isNotBlank() } ?: "Unknown Artist"
+                val artistId = c.getString(3)?.takeIf { it.isNotBlank() }
+                val (cleanAlbum, cleanAlbumId) = AlbumMetadataSanitizer.sanitize(c.getString(4), c.getString(5))
+                val playlist = c.getString(6)?.takeIf { it.isNotBlank() }
+                val art = c.getString(7)?.takeIf { it.isNotBlank() }
+                val ts = c.getLong(8)
+                val dur = c.getLong(9).coerceAtLeast(1L)
+                val completed = c.getInt(10) != 0
+
+                totalPlays++
+                totalListeningSec += dur
+                if (completed) completedPlays++
+
+                val sAgg = songMap.getOrPut(songId) {
+                    SongAgg(songId, title, artist, artistId, cleanAlbum, cleanAlbumId, art)
+                }
+                sAgg.plays++
+                sAgg.durationSec += dur
+                if (sAgg.artworkUrl.isNullOrBlank() && art != null) sAgg.artworkUrl = art
+                if (sAgg.album.isNullOrBlank() && cleanAlbum != null) {
+                    sAgg.album = cleanAlbum
+                    sAgg.albumId = cleanAlbumId
+                }
+
+                val aAgg = artistMap.getOrPut(artist) { ArtistAgg(artist, artistId, art) }
+                aAgg.plays++
+                aAgg.durationSec += dur
+                aAgg.songIds.add(songId)
+                if (aAgg.artworkUrl.isNullOrBlank() && art != null) aAgg.artworkUrl = art
+                if (aAgg.artistId.isNullOrBlank() && artistId != null) aAgg.artistId = artistId
+
+                if (cleanAlbum != null) {
+                    val alAgg = albumMap.getOrPut(cleanAlbum) { AlbumAgg(cleanAlbum, artist, cleanAlbumId, art) }
+                    alAgg.plays++
+                    alAgg.durationSec += dur
+                    if (alAgg.albumId.isNullOrBlank() && cleanAlbumId != null) alAgg.albumId = cleanAlbumId
+                    if (alAgg.artworkUrl.isNullOrBlank() && art != null) alAgg.artworkUrl = art
+                }
+
+                if (playlist != null) {
+                    val pAgg = playlistMap.getOrPut(playlist) { PlaylistAgg(playlist, art) }
+                    pAgg.plays++
+                    pAgg.durationSec += dur
+                    if (pAgg.artworkUrl.isNullOrBlank() && art != null) pAgg.artworkUrl = art
+                }
+
+                cal.timeInMillis = ts
+                val monthIdx = cal.get(Calendar.MONTH).coerceIn(0, 11)
+                val hr = cal.get(Calendar.HOUR_OF_DAY).coerceIn(0, 23)
+                val dow = (cal.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY).coerceIn(0, 6)
+                val dayKey = keyFmt.format(Date(ts))
+                val dayEpoch = ts / 86_400_000L
+
+                monthMap[monthIdx]?.let { m ->
+                    m.plays++
+                    m.durationSec += dur
+                    m.songPlays[songId] = (m.songPlays[songId] ?: 0) + 1
+                    m.artistPlays[artist] = (m.artistPlays[artist] ?: 0) + 1
+                }
+
+                val dAgg = dayMap.getOrPut(dayKey) { DayAgg(dayKey, dayEpoch) }
+                dAgg.plays++
+                dAgg.durationSec += dur
+                dAgg.songPlays[songId] = (dAgg.songPlays[songId] ?: 0) + 1
+                dAgg.songDur[songId] = (dAgg.songDur[songId] ?: 0L) + dur
+
+                hourlyCounts[hr] = (hourlyCounts[hr] ?: 0) + 1
+                hourlyDur[hr] = (hourlyDur[hr] ?: 0L) + dur
+                dailyCounts[dow] = (dailyCounts[dow] ?: 0) + 1
+                dailyDur[dow] = (dailyDur[dow] ?: 0L) + dur
+            }
+        }
+
+        val topSongs = songMap.values
+            .sortedWith(compareByDescending<SongAgg> { it.plays }.thenByDescending { it.durationSec })
+            .take(10)
+            .mapIndexed { idx, s ->
+                TopSongStat(
+                    rank = idx + 1,
+                    songId = s.songId,
+                    title = s.title,
+                    artist = s.artist,
+                    artistId = s.artistId,
+                    album = s.album,
+                    albumId = s.albumId,
+                    artworkUrl = s.artworkUrl,
+                    playCount = s.plays,
+                    durationSec = s.durationSec,
+                )
+            }
+
+        val topArtists = artistMap.values
+            .sortedWith(compareByDescending<ArtistAgg> { it.plays }.thenByDescending { it.durationSec })
+            .take(10)
+            .mapIndexed { idx, a ->
+                val share = if (totalPlays > 0) ((a.plays * 100f) / totalPlays).toInt().coerceIn(1, 100) else 0
+                WrapArtistStat(
+                    rank = idx + 1,
+                    artistName = a.artistName,
+                    artistId = a.artistId,
+                    artworkUrl = a.artworkUrl,
+                    playCount = a.plays,
+                    durationSec = a.durationSec,
+                    uniqueSongCount = a.songIds.size,
+                    sharePercent = share,
+                )
+            }
+
+        val topAlbums = albumMap.values
+            .sortedWith(compareByDescending<AlbumAgg> { it.plays }.thenByDescending { it.durationSec })
+            .take(10)
+            .mapIndexed { idx, al ->
+                TopAlbumStat(
+                    rank = idx + 1,
+                    albumName = al.albumName,
+                    artistName = al.artistName,
+                    albumId = al.albumId,
+                    artworkUrl = al.artworkUrl,
+                    playCount = al.plays,
+                    durationSec = al.durationSec,
+                )
+            }
+
+        val topPlaylists = playlistMap.values
+            .sortedWith(compareByDescending<PlaylistAgg> { it.plays }.thenByDescending { it.durationSec })
+            .take(5)
+            .mapIndexed { idx, p ->
+                TopPlaylistStat(
+                    rank = idx + 1,
+                    playlistName = p.name,
+                    artworkUrl = p.artworkUrl,
+                    playCount = p.plays,
+                    durationSec = p.durationSec,
+                )
+            }
+
+        val monthSymbols = DateFormatSymbols.getInstance(Locale.ENGLISH)
+        val fullMonths = monthSymbols.months
+        val shortMonths = monthSymbols.shortMonths
+        val monthlyStats = (0..11).map { idx ->
+            val m = monthMap.getValue(idx)
+            val mTopSongId = m.songPlays.maxByOrNull { it.value }?.key
+            val mTopSong = mTopSongId?.let { songMap[it] }
+            val mTopArtistName = m.artistPlays.maxByOrNull { it.value }?.key
+            val mTopArtist = mTopArtistName?.let { artistMap[it] }
+            MonthlyWrapStat(
+                monthIndex = idx,
+                monthName = fullMonths.getOrElse(idx) { "Month ${idx + 1}" },
+                shortName = shortMonths.getOrElse(idx) { "M${idx + 1}" },
+                playCount = m.plays,
+                durationSec = m.durationSec,
+                topSongTitle = mTopSong?.title,
+                topSongArtist = mTopSong?.artist,
+                topSongArtwork = mTopSong?.artworkUrl,
+                topArtistName = mTopArtist?.artistName,
+                topArtistArtwork = mTopArtist?.artworkUrl,
+            )
+        }
+
+        val peakMonth = monthlyStats
+            .filter { it.playCount > 0 || it.durationSec > 0L }
+            .maxWithOrNull(compareBy<MonthlyWrapStat> { it.durationSec }.thenBy { it.playCount })
+
+        val displayFmt = SimpleDateFormat("MMMM d, yyyy", Locale.ENGLISH)
+        val bestDayAgg = dayMap.values.maxWithOrNull(compareBy<DayAgg> { it.durationSec }.thenBy { it.plays })
+        val peakDay = bestDayAgg?.let { d ->
+            val parsedDate = runCatching { keyFmt.parse(d.dateKey) }.getOrNull()
+            val dTopSong = d.songPlays.maxByOrNull { it.value }?.key?.let { songMap[it] }
+            PeakDayWrapStat(
+                dateKey = d.dateKey,
+                displayDate = parsedDate?.let { displayFmt.format(it) } ?: d.dateKey,
+                playCount = d.plays,
+                durationSec = d.durationSec,
+                topSongTitle = dTopSong?.title,
+                topSongArtist = dTopSong?.artist,
+                topSongArtwork = dTopSong?.artworkUrl,
+            )
+        }
+
+        val sortedEpochs = dayMap.values.map { it.dayEpoch }.distinct().sorted()
+        var longestStreak = if (sortedEpochs.isNotEmpty()) 1 else 0
+        var curStreak = if (sortedEpochs.isNotEmpty()) 1 else 0
+        for (i in 1 until sortedEpochs.size) {
+            if (sortedEpochs[i] == sortedEpochs[i - 1] + 1L) {
+                curStreak++
+                if (curStreak > longestStreak) longestStreak = curStreak
+            } else {
+                curStreak = 1
+            }
+        }
+
+        var bingeRecord: WrapBingeRecord? = null
+        var bestBingePlays = 0
+        var bestBingeDur = 0L
+        for (d in dayMap.values) {
+            for ((sid, cnt) in d.songPlays) {
+                val sdur = d.songDur[sid] ?: 0L
+                if (cnt > bestBingePlays || (cnt == bestBingePlays && sdur > bestBingeDur)) {
+                    bestBingePlays = cnt
+                    bestBingeDur = sdur
+                    val s = songMap[sid] ?: continue
+                    val parsedDate = runCatching { keyFmt.parse(d.dateKey) }.getOrNull()
+                    bingeRecord = WrapBingeRecord(
+                        songId = sid,
+                        songTitle = s.title,
+                        artistName = s.artist,
+                        artworkUrl = s.artworkUrl,
+                        dayDisplay = parsedDate?.let { displayFmt.format(it) } ?: d.dateKey,
+                        playsInDay = cnt,
+                        durationSecInDay = sdur,
+                    )
+                }
+            }
+        }
+
+        val peakHour = hourlyCounts.maxWithOrNull(
+            compareBy<Map.Entry<Int, Int>> { it.value }.thenBy { hourlyDur[it.key] ?: 0L },
+        )?.key ?: 16
+
+        val dayNames = arrayOf("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
+        val bestDow = dailyDur.maxWithOrNull(
+            compareBy<Map.Entry<Int, Long>> { it.value }.thenBy { dailyCounts[it.key] ?: 0 },
+        )?.key ?: 6
+
+        val topArtistRatio = if (totalPlays > 0 && topArtists.isNotEmpty()) {
+            topArtists.first().playCount.toFloat() / totalPlays
+        } else 0f
+
+        val personality = calculatePersonality(
+            totalPlays = totalPlays,
+            uniqueArtists = artistMap.size,
+            topArtistRatio = topArtistRatio,
+            mostActiveHour = peakHour,
+        )
+
+        val aura = calculateWrapAura(
+            peakHour = peakHour,
+            topArtistRatio = topArtistRatio,
+            uniqueArtists = artistMap.size,
+            uniqueAlbums = albumMap.size,
+            completionRate = if (totalPlays > 0) (completedPlays * 100) / totalPlays else 0,
+            longestStreak = longestStreak,
+        )
+
+        YearWrapData(
+            year = year,
+            generatedAtMs = System.currentTimeMillis(),
+            usesAllTimeFallback = usesAllTimeFallback,
+            totalListeningSec = totalListeningSec,
+            totalPlays = totalPlays,
+            completedPlays = completedPlays,
+            averageTrackSec = if (totalPlays > 0) totalListeningSec / totalPlays else 0L,
+            uniqueSongsCount = songMap.size,
+            uniqueArtistsCount = artistMap.size,
+            uniqueAlbumsCount = albumMap.size,
+            activeDaysCount = dayMap.size,
+            longestStreakDays = longestStreak,
+            peakHour = peakHour,
+            busiestDayName = dayNames.getOrElse(bestDow) { "Saturday" },
+            busiestDayMinutes = (dailyDur[bestDow] ?: 0L) / 60L,
+            peakMonth = peakMonth,
+            monthlyStats = monthlyStats,
+            peakDay = peakDay,
+            bingeRecord = bingeRecord,
+            hourlyActivity = hourlyCounts,
+            hourlyDurationSec = hourlyDur,
+            dailyActivity = dailyCounts,
+            dailyDurationSec = dailyDur,
+            topSongs = topSongs,
+            topArtists = topArtists,
+            topAlbums = topAlbums,
+            topPlaylists = topPlaylists,
+            personality = personality,
+            aura = aura,
+        )
+    }
+
+    private fun calculateWrapAura(
+        peakHour: Int,
+        topArtistRatio: Float,
+        uniqueArtists: Int,
+        uniqueAlbums: Int,
+        completionRate: Int,
+        longestStreak: Int,
+    ): WrapAura {
+        val timeTrait = when (peakHour) {
+            in 22..23, in 0..4 -> "After-Hours Dreamer"
+            in 5..11 -> "Morning Energizer"
+            in 12..17 -> "Golden-Hour Cruiser"
+            else -> "Evening Echoes"
+        }
+        val depthTrait = when {
+            topArtistRatio >= 0.35f -> "Devoted Loyalist"
+            uniqueArtists >= 15 -> "Genre Wanderer"
+            else -> "Curated Tastemaker"
+        }
+        val habitTrait = when {
+            completionRate >= 70 -> "Full-Track Purist"
+            longestStreak >= 5 -> "$longestStreak-Day Streak Holder"
+            uniqueAlbums >= 5 -> "Album Immersionist"
+            else -> "Vibe Chaser"
+        }
+
+        return when {
+            peakHour in 22..23 || peakHour in 0..4 -> WrapAura(
+                title = "Ultraviolet Echo & Midnight Gold",
+                subtitle = "Your sound lives where late-night focus meets atmospheric depth.",
+                primaryHex = 0xFF8A2BE2,
+                secondaryHex = 0xFFFC3C44,
+                accentHex = 0xFF00DFD8,
+                traits = listOf(timeTrait, depthTrait, habitTrait),
+            )
+            topArtistRatio >= 0.35f -> WrapAura(
+                title = "Crimson Pulse & Electric Rose",
+                subtitle = "Fiercely loyal to your core artists — when a sound clicks, you lock in.",
+                primaryHex = 0xFFFC3C44,
+                secondaryHex = 0xFFFF2D55,
+                accentHex = 0xFFFF9F0A,
+                traits = listOf(timeTrait, depthTrait, habitTrait),
+            )
+            uniqueArtists >= 15 -> WrapAura(
+                title = "Aurora Mint & Solar Cyan",
+                subtitle = "Boundless curiosity — you surfed seamlessly across artists, albums, and moods.",
+                primaryHex = 0xFF1ED760,
+                secondaryHex = 0xFF00B4D8,
+                accentHex = 0xFFB86BFF,
+                traits = listOf(timeTrait, depthTrait, habitTrait),
+            )
+            else -> WrapAura(
+                title = "Solar Amber & Velvet Flame",
+                subtitle = "Balanced energy — equal parts iconic anthems and rich album deep dives.",
+                primaryHex = 0xFFFF9F0A,
+                secondaryHex = 0xFFFC3C44,
+                accentHex = 0xFF5E5CE6,
+                traits = listOf(timeTrait, depthTrait, habitTrait),
+            )
+        }
+    }
 
     private fun calculatePersonality(
         totalPlays: Int,
