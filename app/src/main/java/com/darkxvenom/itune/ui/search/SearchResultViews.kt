@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -68,6 +69,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -543,6 +545,13 @@ internal fun AppleSearchMorePopup(
                                 when (target) {
                                     is SearchMoreTarget.Song -> {
                                         val isFav = MusicPlayerState.isFavorite(target.track.id)
+                                        val dlRev by AudioDownloader.downloadRevision.collectAsState()
+                                        val isDownloaded by produceState(initialValue = false, target.track.id, dlRev) {
+                                            value = withContext(Dispatchers.IO) {
+                                                AudioDownloader.isTrackDownloaded(context, target.track)
+                                            }
+                                        }
+                                        val isDownloadingNow = AudioDownloader.isTrackDownloading(target.track.id)
                                         MorePopupVectorOptionRow(
                                             icon = Icons.Rounded.PlayArrow,
                                             title = stringResource(R.string.play_next),
@@ -575,8 +584,13 @@ internal fun AppleSearchMorePopup(
                                         )
                                         PopupMenuDivider()
                                         MorePopupVectorOptionRow(
-                                            icon = Icons.Rounded.Download,
-                                            title = if (startingDownload) stringResource(R.string.preparing_download) else stringResource(R.string.download),
+                                            icon = if (isDownloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                                            title = when {
+                                                startingDownload -> stringResource(R.string.preparing_download)
+                                                isDownloadingNow -> stringResource(R.string.downloading)
+                                                isDownloaded -> stringResource(R.string.downloaded)
+                                                else -> stringResource(R.string.download)
+                                            },
                                             onClick = {
                                                 if (startingDownload) return@MorePopupVectorOptionRow
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)

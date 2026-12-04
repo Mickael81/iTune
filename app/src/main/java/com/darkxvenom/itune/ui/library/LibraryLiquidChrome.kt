@@ -67,12 +67,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -1236,11 +1238,17 @@ fun LibraryScreenOverlayPopups(
                     payload = songPayload,
                     onCloseMenu = { controller.clearMenus() },
                 ) { onOpenAddToPlaylist, _, _ ->
+                    val dlRev by AudioDownloader.downloadRevision.collectAsState()
+                    val isDownloaded by produceState(initialValue = false, song.videoId, dlRev) {
+                        value = withContext(Dispatchers.IO) {
+                            AudioDownloader.isTrackDownloaded(controller.context, song.toMusicTrack())
+                        }
+                    }
                     ArtistSongActionsMenu(
                         song = song,
                         likeStatus = if (isLiked) LikeStatus.LIKE else LikeStatus.INDIFFERENT,
-                        downloading = isDownloading,
-                        downloaded = false,
+                        downloading = isDownloading || AudioDownloader.isTrackDownloading(song.videoId),
+                        downloaded = isDownloaded,
                         onToggleLike = {
                             MusicPlayerState.toggleFavorite(song.toMusicTrack())
                             controller.clearMenus()

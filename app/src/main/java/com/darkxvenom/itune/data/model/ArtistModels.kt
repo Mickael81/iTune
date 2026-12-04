@@ -321,4 +321,5 @@ data class PendingArtistNav(
     val subtitle: String = "",
     val thumbnailUrl: String? = null,
     val initialType: BrowseType = BrowseType.ARTIST,
+    val preloadedSongs: List<com.darkxvenom.itune.backend.MusicTrack> = emptyList(),
 )

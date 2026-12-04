@@ -81,10 +81,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -617,6 +619,12 @@ fun AppleMoreOptionsPopup(
     var artistProfiles by remember(track.id) { mutableStateOf<Map<String, MusicArtist>>(emptyMap()) }
     var showPlayerToolsDialog by remember { mutableStateOf(false) }
     var playerToolMode by remember { mutableStateOf(PlayerToolMode.RINGTONE) }
+    val dlRev by AudioDownloader.downloadRevision.collectAsState()
+    val isDownloaded by produceState(initialValue = false, track.id, dlRev) {
+        value = withContext(Dispatchers.IO) {
+            AudioDownloader.isTrackDownloaded(context, track)
+        }
+    }
 
     if (showPlayerToolsDialog) {
         PlayerToolsDialog(
@@ -741,7 +749,11 @@ fun AppleMoreOptionsPopup(
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         MorePopupOptionRow(
                                             iconRes = R.drawable.ic_menu_download,
-                                            title = "Download",
+                                            title = when {
+                                                AudioDownloader.isTrackDownloading(track.id) -> stringResource(R.string.downloading)
+                                                isDownloaded -> stringResource(R.string.downloaded)
+                                                else -> stringResource(R.string.download)
+                                            },
                                             onClick = {
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 activePage = MorePopupPage.DOWNLOAD

@@ -173,12 +173,8 @@ fun ArtistSongActionsMenu(
             }
             ActionRow(
                 icon = if (downloaded) SfIcons.Downloaded else SfIcons.Download,
-                label = stringResource(R.string.download),
-                value = when {
-                    downloading -> stringResource(R.string.downloading)
-                    downloaded -> stringResource(R.string.downloaded)
-                    else -> null
-                },
+                label = if (downloaded) stringResource(R.string.downloaded) else stringResource(R.string.download),
+                value = if (downloading) stringResource(R.string.downloading) else null,
                 accent = palette.accent,
                 onClick = onDownload,
             )

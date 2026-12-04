@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -229,6 +230,20 @@ class ArtistHostController internal constructor(
     fun openFromNav(request: PendingArtistNav) {
         ArtistStateStore.ensureInit(context)
         val rawId = request.browseId?.takeIf { it.isNotBlank() }
+        if (request.preloadedSongs.isNotEmpty()) {
+            val resolvedId = rawId ?: "home_shelf:${request.name.trim()}"
+            val mappedSongs = request.preloadedSongs.map { it.toArtistSong() }
+            detailStack.removeAll { it.browseId == resolvedId }
+            detailStack += DetailPage(
+                browseId = resolvedId,
+                title = request.name,
+                subtitle = request.subtitle.ifBlank { "${mappedSongs.size} songs" },
+                thumbnailUrl = request.thumbnailUrl ?: mappedSongs.firstOrNull()?.thumbnailUrl,
+                songs = UiState.Success(mappedSongs),
+                type = BrowseType.PLAYLIST,
+            )
+            return
+        }
         if (rawId != null) {
             openDetail(
                 browseId = rawId,
@@ -1065,11 +1080,17 @@ fun ArtistScreenOverlayPopups(
                     payload = songPayload,
                     onCloseMenu = { controller.clearMenus() },
                 ) { onOpenAddToPlaylist, _, _ ->
+                    val dlRev by AudioDownloader.downloadRevision.collectAsStateWithLifecycle()
+                    val isDownloaded by produceState(initialValue = false, song.videoId, dlRev) {
+                        value = withContext(Dispatchers.IO) {
+                            AudioDownloader.isTrackDownloaded(controller.context, song.toMusicTrack())
+                        }
+                    }
                     ArtistSongActionsMenu(
                         song = song,
                         likeStatus = if (isLiked) LikeStatus.LIKE else LikeStatus.INDIFFERENT,
-                        downloading = isDownloading,
-                        downloaded = false,
+                        downloading = isDownloading || AudioDownloader.isTrackDownloading(song.videoId),
+                        downloaded = isDownloaded,
                         onToggleLike = {
                             MusicPlayerState.toggleFavorite(song.toMusicTrack())
                             controller.clearMenus()

@@ -1719,7 +1719,18 @@ private fun HomeFeedShelfRow(
                 songColumns = emptyList(),
                 personalizedTracks = tracks,
                 sectionTitle = title,
-                onSeeAllClick = { tracks.firstOrNull()?.let { MusicPlayerState.play(it, tracks) } },
+                onSeeAllClick = {
+                    if (tracks.isNotEmpty()) {
+                        MusicPlayerState.pendingArtistNav = PendingArtistNav(
+                            browseId = "home_shelf:${shelf.key}",
+                            name = title,
+                            subtitle = "${tracks.size} songs",
+                            thumbnailUrl = tracks.firstOrNull()?.thumbnailUrl,
+                            initialType = BrowseType.PLAYLIST,
+                            preloadedSongs = tracks,
+                        )
+                    }
+                },
                 onPersonalizedTrackClick = { t -> MusicPlayerState.play(t, tracks) },
                 onPersonalizedTrackMenuWithOffsetClick = { t, offset ->
                     val feedItem = shelf.items.firstOrNull { it.videoId == t.id }

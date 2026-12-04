@@ -52,6 +52,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -125,6 +128,126 @@ object AudioDownloader {
     private val totalQueuedCount = AtomicInteger(0)
     private val completedCount = AtomicInteger(0)
     @Volatile private var lastFinishedTitle: String? = null
+
+    private val _downloadRevision = MutableStateFlow(0)
+    val downloadRevision: StateFlow<Int> = _downloadRevision.asStateFlow()
+
+    @Volatile private var cachedDirNames: Set<String> = emptySet()
+    @Volatile private var cachedDirPathKey: String = ""
+    @Volatile private var cachedDirAtMs: Long = 0L
+
+    fun invalidateDownloadCache() {
+        cachedDirAtMs = 0L
+        _downloadRevision.value = _downloadRevision.value + 1
+    }
+
+    fun isTrackDownloading(trackId: String): Boolean {
+        if (trackId.isBlank()) return false
+        return activeTask?.track?.id == trackId || downloadQueue.any { it.track.id == trackId }
+    }
+
+    fun sanitizeDownloadPrefix(track: MusicTrack): String {
+        return "${track.title} - ${track.artists}"
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .trim()
+            .take(90)
+    }
+
+    /**
+     * Checks the user's currently selected download folder (custom SAF URI if configured,
+     * otherwise MediaStore Downloads/iTune & public Downloads/iTune) for an audio file
+     * matching [track]. Safe to call from Dispatchers.IO.
+     */
+    fun isTrackDownloaded(context: Context, track: MusicTrack): Boolean {
+        if (track.title.isBlank()) return false
+        val prefix = sanitizeDownloadPrefix(track).lowercase(Locale.ROOT)
+        if (prefix.isBlank()) return false
+        val titleOnly = track.title
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .trim()
+            .lowercase(Locale.ROOT)
+
+        val names = getDownloadedFileNames(context.applicationContext)
+        return names.any { rawName ->
+            val lower = rawName.lowercase(Locale.ROOT)
+            val isAudio = lower.endsWith(".m4a") || lower.endsWith(".ogg") || lower.endsWith(".opus") ||
+                lower.endsWith(".mp3") || lower.endsWith(".webm") || lower.endsWith(".flac") ||
+                lower.endsWith(".wav") || lower.endsWith(".aac")
+            isAudio && (
+                lower.startsWith("$prefix [") ||
+                    lower.startsWith("$prefix.") ||
+                    (titleOnly.length >= 3 && lower.startsWith("$titleOnly - ") && lower.contains("kbps]"))
+                )
+        }
+    }
+
+    private fun getDownloadedFileNames(appContext: Context): Set<String> {
+        val customUri = SettingsStore.state.value.downloadedSongsPathUri.orEmpty()
+        val now = System.currentTimeMillis()
+        if (cachedDirPathKey == customUri && now - cachedDirAtMs < 5_000L && cachedDirNames.isNotEmpty()) {
+            return cachedDirNames
+        }
+
+        val collected = HashSet<String>()
+        if (customUri.isNotBlank()) {
+            runCatching {
+                val treeUri = Uri.parse(customUri)
+                val targetDir = DocumentFile.fromTreeUri(appContext, treeUri)
+                if (targetDir != null && targetDir.isDirectory) {
+                    targetDir.listFiles().forEach { doc ->
+                        val n = doc.name
+                        if (!n.isNullOrBlank() && doc.length() > 0L) {
+                            collected.add(n)
+                        }
+                    }
+                }
+            }
+        } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                runCatching {
+                    val projection = arrayOf(
+                        MediaStore.Downloads.DISPLAY_NAME,
+                        MediaStore.Downloads.RELATIVE_PATH,
+                        MediaStore.Downloads.SIZE,
+                    )
+                    val selection = "${MediaStore.Downloads.IS_PENDING} = 0 AND ${MediaStore.Downloads.RELATIVE_PATH} LIKE ?"
+                    appContext.contentResolver.query(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        projection,
+                        selection,
+                        arrayOf("%iTune%"),
+                        null,
+                    )?.use { cursor ->
+                        val nameIdx = cursor.getColumnIndex(MediaStore.Downloads.DISPLAY_NAME)
+                        val sizeIdx = cursor.getColumnIndex(MediaStore.Downloads.SIZE)
+                        while (cursor.moveToNext()) {
+                            val n = if (nameIdx >= 0) cursor.getString(nameIdx) else null
+                            val sz = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 1L
+                            if (!n.isNullOrBlank() && sz > 0L) {
+                                collected.add(n)
+                            }
+                        }
+                    }
+                }
+            }
+            @Suppress("DEPRECATION")
+            runCatching {
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "iTune")
+                if (dir.exists() && dir.isDirectory) {
+                    dir.listFiles()?.forEach { f ->
+                        if (f.isFile && f.length() > 0L) {
+                            collected.add(f.name)
+                        }
+                    }
+                }
+            }
+        }
+
+        cachedDirPathKey = customUri
+        cachedDirNames = collected
+        cachedDirAtMs = now
+        return collected
+    }
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -482,6 +605,7 @@ object AudioDownloader {
 
             saveToDownloads(context, sourceToSave, finalFileName, actualMime, task.track)
                 ?: throw IOException("Could not save audio to Downloads")
+            invalidateDownloadCache()
         } finally {
             runCatching { tempFile.delete() }
             runCatching { remuxedFile?.delete() }
