@@ -58,6 +58,9 @@ object WrapRepository {
     private val _orbRevealed = MutableStateFlow(false)
     val orbRevealed: StateFlow<Boolean> = _orbRevealed.asStateFlow()
 
+    private val _archivedWraps = MutableStateFlow<List<YearWrapData>>(emptyList())
+    val archivedWraps: StateFlow<List<YearWrapData>> = _archivedWraps.asStateFlow()
+
     fun ensureInit(context: Context) {
         val ctx = context.applicationContext
         if (appContext != null) return
@@ -85,6 +88,7 @@ object WrapRepository {
                 _storedYears.value = (WrapStorage.listStoredYears(ctx) + WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
                     .distinct()
                     .sortedDescending()
+                _archivedWraps.value = WrapStorage.loadArchivedWraps(ctx)
                 refreshWrapInternal(ctx, WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
             }
         }
@@ -107,6 +111,7 @@ object WrapRepository {
         _storedYears.value = (WrapStorage.listStoredYears(ctx) + WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
             .distinct()
             .sortedDescending()
+        _archivedWraps.value = WrapStorage.loadArchivedWraps(ctx)
         TimeTravelRepository.ensureInit(ctx)
         val accountId = MultiAccountManager.getActiveAccount()?.id
         scope.launch {
@@ -154,6 +159,7 @@ object WrapRepository {
                 schedulePreloadAssets(ctx, computed)
             }
             _storedYears.value = (WrapStorage.listStoredYears(ctx) + year).distinct().sortedDescending()
+            _archivedWraps.value = WrapStorage.loadArchivedWraps(ctx)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to compute and persist $year Wrap", e)
         } finally {
@@ -248,6 +254,7 @@ object WrapRepository {
         if (year == WrapReleaseSchedule.ACTIVE_WRAP_YEAR) {
             _orbRevealed.value = true
         }
+        _archivedWraps.value = WrapStorage.loadArchivedWraps(context)
     }
 
     fun matchesWrapSearchQuery(rawQuery: String): Boolean {

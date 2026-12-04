@@ -567,6 +567,9 @@ object MultiAccountManager {
 
         // Restore preferences and history from accountData
         restoreFromJsonObject(app, accountData)
+        if (accountData.has("wraps")) {
+            WrapStorage.importAccountWrapsJson(app, current.id, accountData.optJSONObject("wraps"))
+        }
 
         // Update active account metadata if profile provided
         if (profile != null) {

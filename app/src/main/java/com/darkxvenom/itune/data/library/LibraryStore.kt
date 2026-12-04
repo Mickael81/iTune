@@ -48,6 +48,7 @@ enum class LibraryDestination {
     NEW_RELEASES,
     CACHED_SONGS,
     TIME_TRAVEL,
+    WRAPPERS,
 }
 
 @Immutable

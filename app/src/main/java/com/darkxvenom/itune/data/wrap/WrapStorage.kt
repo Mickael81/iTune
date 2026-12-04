@@ -179,6 +179,23 @@ object WrapStorage {
         prefs.edit().putStringSet(KEY_ORB_REVEALED_YEARS, cur).apply()
     }
 
+    fun listRevealedYears(context: Context): Set<Int> {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getStringSet(KEY_ORB_REVEALED_YEARS, emptySet())
+            .orEmpty()
+            .mapNotNull { it.toIntOrNull() }
+            .toSet()
+    }
+
+    fun loadArchivedWraps(context: Context): List<YearWrapData> {
+        val revealed = listRevealedYears(context)
+        if (revealed.isEmpty()) return emptyList()
+        return listStoredYears(context)
+            .filter { it in revealed }
+            .mapNotNull { year -> loadWrap(context, year)?.takeIf { !it.isEmpty } }
+            .sortedByDescending { it.year }
+    }
+
     fun loadThemePreset(context: Context): WrapThemePreset {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val id = prefs.getString(KEY_SELECTED_THEME, null)

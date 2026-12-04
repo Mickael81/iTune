@@ -23,6 +23,8 @@ import com.darkxvenom.itune.data.library.ListeningProfileStore
 import com.darkxvenom.itune.data.library.SearchHistoryStore
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.timetravel.TimeTravelDatabaseHelper
+import com.darkxvenom.itune.data.wrap.WrapRepository
+import com.darkxvenom.itune.data.wrap.WrapStorage
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -54,7 +56,7 @@ object BackupRestoreManager {
         "itune_settings_prefs", "itune_audio_engine_prefs", "itune_audio_output_prefs",
         "itune_library_metadata", "itune_listening_profile", "itune_search_history_prefs", "itune_playback_session",
         "itune_lyrics_overrides", "itune_artist_store", "itune_dynamic_island_prefs", "itune_favorites",
-        "music_cache_settings", "itune_online_radio_store", "itune_developer_news",
+        "music_cache_settings", "itune_online_radio_store", "itune_developer_news", "itune_wrap_prefs",
     )
 
     data class ScannedBackup(
@@ -96,6 +98,11 @@ object BackupRestoreManager {
                 }
                 if (category == CATEGORY_LIBRARY) {
                     data.put("playbackHistory", TimeTravelDatabaseHelper.getInstance(context).exportPlaybackHistory())
+                    val accId = activeAcc?.id?.takeIf { it.isNotBlank() } ?: "acc_primary"
+                    val wrapsJson = WrapStorage.exportAccountWrapsJson(context, accId)
+                    if (wrapsJson.length() > 0) {
+                        data.put("wraps", wrapsJson)
+                    }
                 }
                 data.put(category, group)
             }
@@ -229,6 +236,12 @@ object BackupRestoreManager {
                 TimeTravelDatabaseHelper.getInstance(app).restorePlaybackHistory(data.optJSONArray("playbackHistory") ?: JSONArray())
                 com.darkxvenom.itune.data.timetravel.TimeTravelRepository.ensureInit(app)
                 com.darkxvenom.itune.data.timetravel.TimeTravelRepository.refresh()
+                if (data.has("wraps")) {
+                    com.darkxvenom.itune.data.account.MultiAccountManager.init(app)
+                    val accId = com.darkxvenom.itune.data.account.MultiAccountManager.getActiveAccount()?.id
+                        ?.takeIf { it.isNotBlank() } ?: "acc_primary"
+                    WrapStorage.importAccountWrapsJson(app, accId, data.optJSONObject("wraps"))
+                }
             }
         }
     }
@@ -263,6 +276,7 @@ object BackupRestoreManager {
             com.darkxvenom.itune.island.DynamicIslandStore.refreshOverlayPermission(app)
             com.darkxvenom.itune.data.artist.ArtistStateStore.reloadBackupState(app)
             com.darkxvenom.itune.backend.MusicCacheManager.init(app)
+            WrapRepository.onAccountChanged(app)
         }
         if (CATEGORY_ACCOUNT in categories) {
             com.darkxvenom.itune.data.repository.AvatarManager.init(app)

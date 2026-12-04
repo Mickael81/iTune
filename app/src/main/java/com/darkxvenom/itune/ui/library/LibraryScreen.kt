@@ -83,6 +83,7 @@ import com.darkxvenom.itune.data.library.LibraryStore
 import com.darkxvenom.itune.data.library.NewReleasesRepository
 import com.darkxvenom.itune.data.library.SavedCollectionEntry
 import com.darkxvenom.itune.data.library.SettingsStore
+import com.darkxvenom.itune.data.wrap.WrapRepository
 import com.darkxvenom.itune.data.model.CARD_ART_PX
 import com.darkxvenom.itune.data.model.LibraryMenuItem
 import com.darkxvenom.itune.data.model.LibraryPinItem
@@ -276,6 +277,7 @@ fun LibraryScreen(
                 ) {
                     val menuItems = MusicRepository.libraryMenuItems
                     val likedSongs by LibraryStore.likedSongs.collectAsStateWithLifecycle()
+                    val archivedWraps by WrapRepository.archivedWraps.collectAsStateWithLifecycle()
                     menuItems.forEachIndexed { index, item ->
                         LibraryMenuRow(
                             item = item,
@@ -319,6 +321,25 @@ fun LibraryScreen(
                             )
                         },
                     )
+                    if (archivedWraps.isNotEmpty()) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 44.dp),
+                            color = Color(0x1FFFFFFF),
+                            thickness = 0.5.dp
+                        )
+                        LibraryWrappersMenuRow(
+                            count = archivedWraps.size,
+                            onClick = {
+                                onMenuItemClick(
+                                    LibraryMenuItem(
+                                        id = "lm_wrappers",
+                                        title = "Wrappers",
+                                        iconRes = R.drawable.ic_itune_waves,
+                                    ),
+                                )
+                            },
+                        )
+                    }
                 }
             }
 
@@ -803,6 +824,55 @@ private fun LibraryMenuRow(
 }
 
 @Composable
+private fun LibraryWrappersMenuRow(
+    count: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { onClick() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(id = R.drawable.ic_itune_waves),
+            contentDescription = "Wrappers",
+            tint = Color(0xFFFA2D48),
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(modifier = Modifier.width(17.dp))
+        Text(
+            text = "Wrappers",
+            color = AppleTextPrimary,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Normal,
+            letterSpacing = (-0.2).sp,
+            modifier = Modifier.weight(1f),
+        )
+        if (count > 0) {
+            Text(
+                text = count.toString(),
+                color = Color(0x99FFFFFF),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(end = 6.dp),
+            )
+        }
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = stringResource(R.string.open),
+            tint = Color(0x66FFFFFF),
+            modifier = Modifier.size(19.dp),
+        )
+    }
+}
+
+@Composable
 private fun LibraryLikedSongsMenuRow(
     count: Int,
     onClick: () -> Unit,
@@ -851,6 +921,55 @@ private fun LibraryLikedSongsMenuRow(
             contentDescription = stringResource(R.string.open),
             tint = Color(0x66FFFFFF),
             modifier = Modifier.size(19.dp)
+        )
+    }
+}
+
+@Composable
+private fun LibraryWrappersMenuRow(
+    count: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { onClick() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(id = R.drawable.ic_itune_waves),
+            contentDescription = "Wrappers",
+            tint = Color(0xFFFA2D48),
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(modifier = Modifier.width(17.dp))
+        Text(
+            text = "Wrappers",
+            color = AppleTextPrimary,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Normal,
+            letterSpacing = (-0.2).sp,
+            modifier = Modifier.weight(1f),
+        )
+        if (count > 0) {
+            Text(
+                text = count.toString(),
+                color = Color(0x99FFFFFF),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(end = 6.dp),
+            )
+        }
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = stringResource(R.string.open),
+            tint = Color(0x66FFFFFF),
+            modifier = Modifier.size(19.dp),
         )
     }
 }
@@ -905,6 +1024,55 @@ private fun LibraryCachedSongsMenuRow(
             contentDescription = stringResource(R.string.open),
             tint = Color(0x66FFFFFF),
             modifier = Modifier.size(19.dp)
+        )
+    }
+}
+
+@Composable
+private fun LibraryWrappersMenuRow(
+    count: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { onClick() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(id = R.drawable.ic_itune_waves),
+            contentDescription = "Wrappers",
+            tint = Color(0xFFFA2D48),
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(modifier = Modifier.width(17.dp))
+        Text(
+            text = "Wrappers",
+            color = AppleTextPrimary,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Normal,
+            letterSpacing = (-0.2).sp,
+            modifier = Modifier.weight(1f),
+        )
+        if (count > 0) {
+            Text(
+                text = count.toString(),
+                color = Color(0x99FFFFFF),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(end = 6.dp),
+            )
+        }
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = stringResource(R.string.open),
+            tint = Color(0x66FFFFFF),
+            modifier = Modifier.size(19.dp),
         )
     }
 }

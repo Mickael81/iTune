@@ -16,23 +16,29 @@ import com.darkxvenom.itune.data.timetravel.ListeningPersonality
 import com.darkxvenom.itune.data.timetravel.TopAlbumStat
 import com.darkxvenom.itune.data.timetravel.TopPlaylistStat
 import com.darkxvenom.itune.data.timetravel.TopSongStat
+import java.util.Calendar
 
 /**
  * Release schedule controller for iTune Wrap.
- * Currently configured so 2026 Wrap is available right away; once an annual release
- * month/day is specified, [isAutoLaunchDate] triggers automatic reveal on that exact day.
+ * Appears once per year from December 15 through December 31 (inclusive),
+ * then hides again starting January 1 while unlocked Wraps stay archived in Library -> Wrappers.
  */
 object WrapReleaseSchedule {
-    const val ACTIVE_WRAP_YEAR = 2026
+    val ACTIVE_WRAP_YEAR: Int
+        get() = Calendar.getInstance().get(Calendar.YEAR)
 
-    /** Optional (month 1..12, dayOfMonth 1..31) for automatic yearly Wrap popup. Set by schedule update later. */
-    val AUTO_LAUNCH_MONTH_DAY: Pair<Int, Int>? = null
+    val AUTO_LAUNCH_MONTH_DAY: Pair<Int, Int> = 12 to 15
 
-    fun isWrapAvailable(year: Int = ACTIVE_WRAP_YEAR): Boolean = year == ACTIVE_WRAP_YEAR
+    fun isWrapAvailable(year: Int = ACTIVE_WRAP_YEAR): Boolean {
+        val cal = Calendar.getInstance()
+        val curYear = cal.get(Calendar.YEAR)
+        val month1Based = cal.get(Calendar.MONTH) + 1
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        return year == curYear && month1Based == 12 && day in 15..31
+    }
 
     fun isAutoLaunchDate(month1Based: Int, dayOfMonth: Int): Boolean {
-        val target = AUTO_LAUNCH_MONTH_DAY ?: return false
-        return target.first == month1Based && target.second == dayOfMonth
+        return month1Based == AUTO_LAUNCH_MONTH_DAY.first && dayOfMonth == AUTO_LAUNCH_MONTH_DAY.second
     }
 }
 

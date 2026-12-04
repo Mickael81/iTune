@@ -255,6 +255,7 @@ class LibraryHostController internal constructor(
             "lm4" -> LibraryDestination.HISTORY
             "lm5" -> LibraryDestination.LIKED_SONGS
             "lm_cached" -> LibraryDestination.CACHED_SONGS
+            "lm_wrappers" -> LibraryDestination.WRAPPERS
             else -> return
         }
         openDestination(dest)

@@ -207,6 +207,11 @@ fun LibraryScreenOverlayContent(
                     hasMiniPlayer = hasMiniPlayer,
                     onBack = { controller.pop() },
                 )
+                LibraryDestination.WRAPPERS -> com.darkxvenom.itune.ui.wrap.WrapArchiveScreen(
+                    controller = controller,
+                    hasMiniPlayer = hasMiniPlayer,
+                    onBack = { controller.pop() },
+                )
             }
         }
     }
