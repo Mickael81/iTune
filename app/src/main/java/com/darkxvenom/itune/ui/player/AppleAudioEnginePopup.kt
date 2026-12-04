@@ -305,6 +305,7 @@ fun AppleAudioEnginePopup(
                     outputState = outputState,
                     vizStats = vizStats,
                     onOpenSystemDolby = { AudioEngineManager.openSystemDolbyOrAudioEffects(context) },
+                    onDismiss = onDismiss,
                 )
             }
         }
@@ -323,6 +324,7 @@ internal fun AudioEngineSubpageContent(
     outputState: AudioOutputUiState,
     vizStats: AudioVisualizerStats,
     onOpenSystemDolby: () -> Boolean,
+    onDismiss: () -> Unit = {},
 ) {
     when (page) {
         EnginePopupPage.DOLBY_ATMOS -> DolbyAtmosOptionsPage(
