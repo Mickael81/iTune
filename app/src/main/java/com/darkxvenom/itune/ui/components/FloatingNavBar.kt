@@ -106,6 +106,7 @@ fun FloatingNavBar(
     onTabSelected: (NavTab) -> Unit,
     onSearchClick: () -> Unit,
     liquidGlassBackdrop: Backdrop? = null,
+    includeNavigationBarPadding: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val dockHeight = 58.dp
@@ -196,7 +197,7 @@ fun FloatingNavBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
+            .then(if (includeNavigationBarPadding) Modifier.navigationBarsPadding() else Modifier)
             .padding(bottom = 4.dp)
             .height(containerHeight)
             .padding(horizontal = 14.dp),

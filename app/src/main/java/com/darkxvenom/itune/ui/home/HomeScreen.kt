@@ -29,7 +29,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -43,6 +45,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import kotlinx.coroutines.launch
@@ -60,13 +63,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.darkxvenom.itune.backend.MusicArtist
 import com.darkxvenom.itune.backend.MusicPlayerState
@@ -1037,18 +1043,28 @@ fun HomeScreen(
 
         }
 
-        // Apple Dark Mode Gradient Scrim for Floating Bottom Controls (skipped for liquid glass so content shows through)
-        if (
-            !liquidNav &&
+        val showFloatingNavBar =
             !artistHostController.isOpen &&
             !showSettings &&
+            !showSources &&
             !showIShare &&
             !showDynamicIsland &&
             !showDeveloperNewsScreen &&
             !showHomeGoogleLogin &&
+            !showIRecognition &&
             !(currentScreen == AppScreen.LIBRARY && libraryHostController.isOpen) &&
             !(currentScreen == AppScreen.BROWSE && activeMoodCategory != null)
-        ) {
+        val navReveal by animateFloatAsState(
+            targetValue = if (showFloatingNavBar) 1f else 0f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
+            label = "floatingNavReveal",
+        )
+
+        // Apple Dark Mode Gradient Scrim for Floating Bottom Controls (skipped for liquid glass so content shows through)
+        if (!liquidNav && showFloatingNavBar) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1071,6 +1087,7 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
                 .graphicsLayer {
                     val p = maxOf(sheetMorph.progress.value, radioSheetMorph.progress.value)
                     translationY = p * 160.dp.toPx()
@@ -1151,7 +1168,7 @@ fun HomeScreen(
                     onPlayPause = { OnlineRadioController.togglePlayPause() },
                     onNextStation = { OnlineRadioController.skipNextStation() },
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(lerp(8.dp, 2.dp, navReveal)))
             } else if (realTrack != null) {
                 val view = LocalView.current
                 val miniPlayerDismissY = remember { Animatable(0f) }
@@ -1229,61 +1246,80 @@ fun HomeScreen(
                     }
                 )
 
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(lerp(8.dp, 2.dp, navReveal)))
             }
 
-            FloatingNavBar(
-                liquidGlassBackdrop = if (liquidNav) navBackdrop else null,
-                selectedTab = when (currentScreen) {
-                    AppScreen.HOME -> selectedTab
-                    AppScreen.BROWSE -> NavTab.NEW
-                    AppScreen.RADIO -> NavTab.RADIO
-                    AppScreen.LIBRARY -> NavTab.LIBRARY
-                    AppScreen.SEARCH -> null
-                },
-                isSearchActive = currentScreen == AppScreen.SEARCH && !artistHostController.isOpen && !showSettings && !showIShare && !showDynamicIsland,
-                onTabSelected = { tab ->
-                    val wasLibraryRootTap =
-                        tab == NavTab.LIBRARY &&
-                            currentScreen == AppScreen.LIBRARY &&
-                            !artistHostController.isOpen &&
-                            !showSettings &&
-                            !showIShare &&
-                            !showDynamicIsland
-                    showDynamicIsland = false
-                    showIShare = false
-                    showSettings = false
-                    artistHostController.clearAll()
-                    if (wasLibraryRootTap) {
-                        libraryHostController.clearAll()
-                    }
-                    selectedTab = tab
-                    currentScreen = when (tab) {
-                        NavTab.NEW -> AppScreen.BROWSE
-                        NavTab.RADIO -> AppScreen.RADIO
-                        NavTab.LIBRARY -> AppScreen.LIBRARY
-                        else -> AppScreen.HOME
-                    }
-                },
-                onSearchClick = {
-                    val wasArtistOpen = artistHostController.isOpen
-                    val wasSettingsOpen = showSettings || showIShare || showDynamicIsland
-                    showDynamicIsland = false
-                    showIShare = false
-                    showSettings = false
-                    artistHostController.clearAll()
-                    currentScreen = if (currentScreen == AppScreen.SEARCH && !wasArtistOpen && !wasSettingsOpen) {
-                        when (selectedTab) {
-                            NavTab.NEW -> AppScreen.BROWSE
-                            NavTab.RADIO -> AppScreen.RADIO
-                            NavTab.LIBRARY -> AppScreen.LIBRARY
-                            else -> AppScreen.HOME
+            if (navReveal > 0.001f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clipToBounds()
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val animatedHeight = (placeable.height * navReveal).roundToInt().coerceAtLeast(0)
+                            layout(placeable.width, animatedHeight) {
+                                placeable.placeRelative(0, 0)
+                            }
                         }
-                    } else {
-                        AppScreen.SEARCH
-                    }
+                        .graphicsLayer {
+                            alpha = navReveal.coerceIn(0f, 1f)
+                            translationY = (1f - navReveal) * size.height * 0.65f
+                        }
+                ) {
+                    FloatingNavBar(
+                        liquidGlassBackdrop = if (liquidNav) navBackdrop else null,
+                        includeNavigationBarPadding = false,
+                        selectedTab = when (currentScreen) {
+                            AppScreen.HOME -> selectedTab
+                            AppScreen.BROWSE -> NavTab.NEW
+                            AppScreen.RADIO -> NavTab.RADIO
+                            AppScreen.LIBRARY -> NavTab.LIBRARY
+                            AppScreen.SEARCH -> null
+                        },
+                        isSearchActive = currentScreen == AppScreen.SEARCH && showFloatingNavBar,
+                        onTabSelected = { tab ->
+                            val wasLibraryRootTap =
+                                tab == NavTab.LIBRARY &&
+                                    currentScreen == AppScreen.LIBRARY &&
+                                    showFloatingNavBar
+                            showDynamicIsland = false
+                            showIShare = false
+                            showSettings = false
+                            showSources = false
+                            artistHostController.clearAll()
+                            if (wasLibraryRootTap) {
+                                libraryHostController.clearAll()
+                            }
+                            selectedTab = tab
+                            currentScreen = when (tab) {
+                                NavTab.NEW -> AppScreen.BROWSE
+                                NavTab.RADIO -> AppScreen.RADIO
+                                NavTab.LIBRARY -> AppScreen.LIBRARY
+                                else -> AppScreen.HOME
+                            }
+                        },
+                        onSearchClick = {
+                            val wasArtistOpen = artistHostController.isOpen
+                            val wasSettingsOpen = showSettings || showSources || showIShare || showDynamicIsland
+                            showDynamicIsland = false
+                            showIShare = false
+                            showSettings = false
+                            showSources = false
+                            artistHostController.clearAll()
+                            currentScreen = if (currentScreen == AppScreen.SEARCH && !wasArtistOpen && !wasSettingsOpen) {
+                                when (selectedTab) {
+                                    NavTab.NEW -> AppScreen.BROWSE
+                                    NavTab.RADIO -> AppScreen.RADIO
+                                    NavTab.LIBRARY -> AppScreen.LIBRARY
+                                    else -> AppScreen.HOME
+                                }
+                            } else {
+                                AppScreen.SEARCH
+                            }
+                        }
+                    )
                 }
-            )
+            }
         }
 
         // iTube Frosted Popups (HeldContextMenu & IosMenuPopover) over bottom bars
@@ -1356,7 +1392,8 @@ fun HomeScreen(
 
             val p = sheetMorph.progress.value.coerceIn(0f, 1f)
             if (p > 0.001f) {
-                val fallbackMiniTopPx = screenHeightPx - with(density) { (66.dp + 2.dp + 54.dp).toPx() }
+                val fallbackBottomDp = if (showFloatingNavBar) 66.dp + 2.dp else 8.dp
+                val fallbackMiniTopPx = screenHeightPx - with(density) { (fallbackBottomDp + 54.dp).toPx() }
                 val targetMiniTopPx = if (miniPlayerSlotTopPx > 0f) miniPlayerSlotTopPx else fallbackMiniTopPx
 
                 val curTopPx = lerpFloat(targetMiniTopPx, 0f, p)
@@ -1407,7 +1444,8 @@ fun HomeScreen(
         if (onlineRadioState.hasActiveSession && onlineRadioState.currentStation != null) {
             val rp = radioSheetMorph.progress.value.coerceIn(0f, 1f)
             if (rp > 0.001f) {
-                val fallbackMiniTopPx = screenHeightPx - with(density) { (66.dp + 2.dp + 54.dp).toPx() }
+                val fallbackBottomDp = if (showFloatingNavBar) 66.dp + 2.dp else 8.dp
+                val fallbackMiniTopPx = screenHeightPx - with(density) { (fallbackBottomDp + 54.dp).toPx() }
                 val targetMiniTopPx = if (radioMiniPlayerSlotTopPx > 0f) radioMiniPlayerSlotTopPx else fallbackMiniTopPx
 
                 val curTopPx = lerpFloat(targetMiniTopPx, 0f, rp)
