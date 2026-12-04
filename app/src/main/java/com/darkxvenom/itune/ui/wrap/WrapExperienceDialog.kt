@@ -14,18 +14,12 @@ package com.darkxvenom.itune.ui.wrap
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationEndReason
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,15 +37,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -67,18 +57,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -92,12 +79,9 @@ import com.darkxvenom.itune.data.wrap.WrapSlideId
 import com.darkxvenom.itune.data.wrap.YearWrapData
 import com.darkxvenom.itune.ui.artist.theme.SFProDisplay
 import kotlinx.coroutines.launch
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 
-private const val WRAP_SLIDE_DURATION_MS = 6_500
+private const val WRAP_SLIDE_DURATION_MS = 6_200
 
 @Composable
 fun WrapExperienceDialog(
@@ -124,6 +108,7 @@ fun WrapExperienceDialog(
     val pagerState = rememberPagerState(initialPage = startIdx, pageCount = { pages.size })
     val current by remember { derivedStateOf { pagerState.settledPage.coerceIn(0, pages.lastIndex) } }
     val currentSlide = pages[current]
+    val sceneTheme = sceneThemeFor(currentSlide)
 
     var isAutoPlayPaused by remember { mutableStateOf(false) }
     var isHoldingTouch by remember { mutableStateOf(false) }
@@ -131,7 +116,7 @@ fun WrapExperienceDialog(
 
     val progress = remember { Animatable(0f) }
 
-    // Background Soundtrack: automatically play user's #1 most played song in background
+    // Background Soundtrack: auto-play user's #1 most played song in background
     val anthemStat = remember(data) { data.topSongs.firstOrNull() }
     var wrapStartedTrackId by remember { mutableStateOf<String?>(null) }
 
@@ -182,7 +167,7 @@ fun WrapExperienceDialog(
             scope.launch {
                 pagerState.animateScrollToPage(
                     page = current + 1,
-                    animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing),
+                    animationSpec = tween(durationMillis = 540, easing = FastOutSlowInEasing),
                 )
             }
         }
@@ -193,7 +178,7 @@ fun WrapExperienceDialog(
             scope.launch {
                 pagerState.animateScrollToPage(
                     page = current - 1,
-                    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+                    animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
                 )
             }
         }
@@ -220,25 +205,14 @@ fun WrapExperienceDialog(
             targetValue = 1f,
             animationSpec = tween(durationMillis = remainingMs, easing = LinearEasing),
         )
-        if (result.endReason == androidx.compose.animation.core.AnimationEndReason.Finished && !effectivePaused) {
+        if (result.endReason == AnimationEndReason.Finished && !effectivePaused) {
             advanceSlide()
         }
     }
 
-    val targetPalette = slidePaletteFor(currentSlide)
-    val animBgTop by animateColorAsState(targetPalette.bgTop, tween(650), label = "wrapBgTop")
-    val animBgMid by animateColorAsState(targetPalette.bgMid, tween(650), label = "wrapBgMid")
-    val animBgBot by animateColorAsState(targetPalette.bgBot, tween(650), label = "wrapBgBot")
-    val animAccent by animateColorAsState(targetPalette.accent, tween(650), label = "wrapAccent")
-    val animSecondary by animateColorAsState(targetPalette.secondary, tween(650), label = "wrapSec")
-
-    val inf = rememberInfiniteTransition(label = "wrapBgOrbit")
-    val orbitAngle by inf.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(22_000, easing = LinearEasing), RepeatMode.Restart),
-        label = "wrapOrbitAngle",
-    )
+    val targetChromeInk = if (sceneTheme.isLightBg) Color(0xFF131315) else Color.White
+    val chromeInk by animateColorAsState(targetChromeInk, tween(360), label = "wrapChromeInk")
+    val stageBg by animateColorAsState(sceneTheme.baseBg, tween(450), label = "wrapStageBg")
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -250,7 +224,7 @@ fun WrapExperienceDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(stageBg)
                 .pointerInput(current, pages.size) {
                     detectTapGestures(
                         onPress = {
@@ -259,7 +233,7 @@ fun WrapExperienceDialog(
                             isHoldingTouch = false
                         },
                         onTap = { offset ->
-                            if (offset.x < size.width * 0.32f) {
+                            if (offset.x < size.width * 0.30f) {
                                 rewindSlide()
                             } else if (current < pages.lastIndex) {
                                 advanceSlide()
@@ -268,201 +242,42 @@ fun WrapExperienceDialog(
                     )
                 },
         ) {
-            // Matching Dynamic Gradient + Symmetric Orbital Geometric Backdrop
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawRect(
-                    brush = Brush.verticalGradient(listOf(animBgTop, animBgMid, animBgBot)),
-                )
-                val cx = size.width / 2f
-                val cy = size.height * 0.44f
-                val orbR = size.minDimension * 0.48f
+            // 3D Perspective Cube/Hinge HorizontalPager across all 23 Editorial Slides
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                userScrollEnabled = true,
+            ) { pageIdx ->
+                val slideId = pages[pageIdx]
+                val slideTheme = sceneThemeFor(slideId)
+                val pageOffset = (pagerState.currentPage - pageIdx) + pagerState.currentPageOffsetFraction
+                val absOffset = abs(pageOffset).coerceIn(0f, 1f)
 
-                // Symmetric orbiting luminous accents
-                val ox1 = cx + cos(orbitAngle) * (orbR * 0.45f)
-                val oy1 = cy + sin(orbitAngle) * (orbR * 0.35f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(animAccent.copy(alpha = 0.28f), Color.Transparent),
-                        center = Offset(ox1, oy1),
-                        radius = orbR * 1.15f,
-                    ),
-                    radius = orbR * 1.15f,
-                    center = Offset(ox1, oy1),
-                )
-
-                val ox2 = cx - cos(orbitAngle) * (orbR * 0.45f)
-                val oy2 = cy - sin(orbitAngle) * (orbR * 0.35f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(animSecondary.copy(alpha = 0.22f), Color.Transparent),
-                        center = Offset(ox2, oy2),
-                        radius = orbR * 1.1f,
-                    ),
-                    radius = orbR * 1.1f,
-                    center = Offset(ox2, oy2),
-                )
-
-                // Symmetric subtle hairline rings
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.055f),
-                    radius = size.minDimension * 0.34f,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 1.2.dp.toPx()),
-                )
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.04f),
-                    radius = size.minDimension * 0.52f,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 1.dp.toPx()),
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-            ) {
-                // Multi-page Story Progress Bars (22+ segments)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    pages.indices.forEach { index ->
-                        val segProgress = when {
-                            index < current -> 1f
-                            index == current -> progress.value
-                            else -> 0f
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(Color.White.copy(alpha = 0.24f)),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(segProgress.coerceIn(0f, 1f))
-                                    .background(Color.White),
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                // Top Header: Animated App Icon + Title + Top-Right Play/Pause & Close
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(animAccent.copy(alpha = 0.24f))
-                                .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Image(
-                                painter = painterResource(R.drawable.ic_itune_waves),
-                                contentDescription = null,
-                                colorFilter = ColorFilter.tint(Color.White),
-                                modifier = Modifier.size(19.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "iTUNE ${data.year} WRAP",
-                                color = Color.White,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 1.2.sp,
-                                fontFamily = SFProDisplay,
-                            )
-                            val nowPlayingName = MusicPlayerState.currentTrack?.title ?: anthemStat?.title
-                            if (!nowPlayingName.isNullOrBlank()) {
-                                Text(
-                                    text = if (isAutoPlayPaused) "Paused · $nowPlayingName" else "Playing · $nowPlayingName",
-                                    color = Color.White.copy(alpha = 0.68f),
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            transformOrigin = if (pageOffset < 0f) {
+                                TransformOrigin(1f, 0.5f)
+                            } else {
+                                TransformOrigin(0f, 0.5f)
                             }
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        // Top-Right Play / Pause Icon for Wrap Auto-Play & Background Track
-                        IconButton(
-                            onClick = ::toggleWrapPause,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.14f)),
-                        ) {
-                            Icon(
-                                imageVector = if (isAutoPlayPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                                contentDescription = if (isAutoPlayPaused) "Resume Wrap" else "Pause Wrap",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.14f)),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Close",
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp),
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                // Symmetrically Animated Horizontal Pager across 22+ slides
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    userScrollEnabled = true,
-                ) { pageIdx ->
-                    val slideId = pages[pageIdx]
-                    val pageOffset = (pagerState.currentPage - pageIdx) + pagerState.currentPageOffsetFraction
-                    val absOffset = abs(pageOffset).coerceIn(0f, 1f)
+                            rotationY = pageOffset * -28f
+                            cameraDistance = 14f * density
+                            val s = 1f - 0.08f * absOffset
+                            scaleX = s
+                            scaleY = s
+                            alpha = 1f - 0.40f * absOffset
+                        },
+                ) {
+                    WrapSceneBackdrop(theme = slideTheme)
 
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer {
-                                val s = 1f - 0.10f * absOffset
-                                scaleX = s
-                                scaleY = s
-                                alpha = 1f - 0.55f * absOffset
-                                rotationY = pageOffset * -10f
-                                cameraDistance = 16f * density
-                                translationX = pageOffset * -28f
-                            },
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(top = 62.dp, bottom = 14.dp),
                     ) {
                         WrapSlideBody(
                             slide = slideId,
@@ -477,79 +292,100 @@ fun WrapExperienceDialog(
                                 MusicPlayerState.play(song.toSong().toMusicTrack(), expandPlayer = false)
                             },
                             onSharePoster = { showShareSheet = true },
+                            onReplayFromStart = {
+                                scope.launch {
+                                    isAutoPlayPaused = false
+                                    pagerState.animateScrollToPage(0, animationSpec = tween(550))
+                                }
+                            },
                         )
                     }
                 }
+            }
 
-                Spacer(Modifier.height(12.dp))
-
-                // Bottom Bar: Chapter index + Share Wrap Action + Restart on Final Slide
+            // Minimal Editorial Top Overlay: Top Slider Lines + Bare Clean App Icon + Top-Right Play/Pause & Close
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    if (current == pages.lastIndex) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.14f))
-                                .clickable {
-                                    scope.launch {
-                                        pagerState.animateScrollToPage(0, animationSpec = tween(550))
-                                    }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Replay Wrap", tint = Color.White, modifier = Modifier.size(21.dp))
+                    pages.indices.forEach { index ->
+                        val segProgress = when {
+                            index < current -> 1f
+                            index == current -> progress.value
+                            else -> 0f
                         }
-                    } else {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.12f))
-                                .padding(horizontal = 12.dp, vertical = 13.dp),
+                                .weight(1f)
+                                .height(2.6.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(chromeInk.copy(alpha = 0.22f)),
                         ) {
-                            Text(
-                                text = "${current + 1}/${pages.size}",
-                                color = Color.White.copy(alpha = 0.85f),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(segProgress.coerceIn(0f, 1f))
+                                    .background(chromeInk),
                             )
                         }
                     }
+                }
 
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(animAccent)
-                            .clickable { showShareSheet = true }
-                            .padding(horizontal = 16.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val onAccent = if (animAccent == Color.White) Color.Black else Color.White
-                        Icon(
-                            imageVector = Icons.Rounded.IosShare,
-                            contentDescription = null,
-                            tint = onAccent,
-                            modifier = Modifier.size(18.dp),
+                Spacer(Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_itune_waves),
+                            contentDescription = "iTune",
+                            colorFilter = ColorFilter.tint(chromeInk),
+                            modifier = Modifier.size(22.dp),
                         )
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text(
-                            text = if (current == pages.lastIndex) "Share ${data.year} Wrap" else "Share This Moment",
-                            color = onAccent,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.weight(1f),
+                            text = "${data.year} Wrap",
+                            color = chromeInk,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = SFProDisplay,
                         )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = onAccent.copy(alpha = 0.75f),
-                            modifier = Modifier.size(18.dp),
-                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = ::toggleWrapPause,
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (isAutoPlayPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                contentDescription = if (isAutoPlayPaused) "Play" else "Pause",
+                                tint = chromeInk,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(2.dp))
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Close",
+                                tint = chromeInk,
+                                modifier = Modifier.size(21.dp),
+                            )
+                        }
                     }
                 }
             }
