@@ -14,8 +14,11 @@ package com.darkxvenom.itune.audio
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.AudioProcessorChain
 import androidx.media3.common.audio.BaseAudioProcessor
+import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -179,12 +182,14 @@ class NativeBitPerfectAudioProcessor(
             ),
         )
 
-        onFormatConfigured?.invoke(
-            inputAudioFormat.sampleRate,
-            inputAudioFormat.channelCount,
-            if (want32) 32 else 16,
-            outEnc,
-        )
+        runCatching {
+            onFormatConfigured?.invoke(
+                inputAudioFormat.sampleRate,
+                inputAudioFormat.channelCount,
+                if (want32) 32 else 16,
+                outEnc,
+            )
+        }
 
         return AudioProcessor.AudioFormat(
             inputAudioFormat.sampleRate,
@@ -204,6 +209,7 @@ class NativeBitPerfectAudioProcessor(
             inputBuffer.position(inputBuffer.limit())
             return
         }
+        val bytesToProcess = sampleCount * inBytesPerSample
         val outBytesNeeded = sampleCount * outBytesPerSample
         val outBuf = replaceOutputBuffer(outBytesNeeded)
 
@@ -215,11 +221,12 @@ class NativeBitPerfectAudioProcessor(
                 directIn = inputBuffer
                 inOffset = inputBuffer.position()
             } else {
-                if (directScratchIn.capacity() < remaining) {
-                    directScratchIn = ByteBuffer.allocateDirect(remaining).order(ByteOrder.nativeOrder())
+                if (directScratchIn.capacity() < bytesToProcess) {
+                    directScratchIn = ByteBuffer.allocateDirect(bytesToProcess).order(ByteOrder.nativeOrder())
                 }
                 directScratchIn.clear()
                 val dup = inputBuffer.slice()
+                dup.limit(bytesToProcess)
                 directScratchIn.put(dup)
                 directScratchIn.flip()
                 directIn = directScratchIn
@@ -230,7 +237,7 @@ class NativeBitPerfectAudioProcessor(
                 NativeBitPerfectBridge.nativeProcessToPcm32Float(
                     inBuffer = directIn,
                     inOffset = inOffset,
-                    inBytes = remaining,
+                    inBytes = bytesToProcess,
                     outBuffer = outBuf,
                     sourceEncoding = srcNormalizedEnc,
                 )
@@ -238,15 +245,15 @@ class NativeBitPerfectAudioProcessor(
                 NativeBitPerfectBridge.nativeProcessToPcm16(
                     inBuffer = directIn,
                     inOffset = inOffset,
-                    inBytes = remaining,
+                    inBytes = bytesToProcess,
                     outBuffer = outBuf,
                     sourceEncoding = srcNormalizedEnc,
                     applyDither = applyDitherFor16Bit,
                 )
             }
-            inputBuffer.position(inputBuffer.limit())
+            inputBuffer.position(inputBuffer.position() + bytesToProcess)
         } else {
-            written = kotlinFallbackProcess(inputBuffer, outBuf, remaining)
+            written = kotlinFallbackProcess(inputBuffer, outBuf, bytesToProcess)
         }
 
         outBuf.position(0)
@@ -283,9 +290,20 @@ class NativeBitPerfectAudioProcessor(
             }
             return n * 4
         }
+        if (srcNormalizedEnc == NativeBitPerfectBridge.ENC_PCM_FLOAT &&
+            dstNormalizedEnc == NativeBitPerfectBridge.ENC_PCM_16BIT
+        ) {
+            val n = remaining / 4
+            while (inBuf.remaining() >= 4) {
+                val sample = (inBuf.float.coerceIn(-1f, 1f) * 32767.0f).toInt().coerceIn(-32768, 32767)
+                outBuf.putShort(sample.toShort())
+            }
+            return n * 2
+        }
         val dup = inBuf.slice()
+        dup.limit(remaining)
         outBuf.put(dup)
-        inBuf.position(inBuf.limit())
+        inBuf.position(inBuf.position() + remaining)
         return remaining
     }
 
@@ -299,4 +317,94 @@ class NativeBitPerfectAudioProcessor(
         processedFrames = 0L
         diagTick = 0
     }
+}
+
+/**
+ * Wraps Media3's [SonicAudioProcessor] so speed/pitch stretching works for 16-bit PCM while
+ * cleanly bypassing (`AudioFormat.NOT_SET`) on 24-bit/32-bit/float streams instead of throwing
+ * `UnhandledAudioFormatException`.
+ */
+@UnstableApi
+class SafeSonicAudioProcessor : AudioProcessor {
+    private val sonic = SonicAudioProcessor()
+
+    @Volatile
+    private var configuredFor16Bit = false
+
+    fun setSpeed(speed: Float) = sonic.setSpeed(speed)
+    fun setPitch(pitch: Float) = sonic.setPitch(pitch)
+    fun getMediaDuration(playoutDuration: Long): Long =
+        if (configuredFor16Bit && sonic.isActive()) sonic.getMediaDuration(playoutDuration) else playoutDuration
+
+    override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) {
+            configuredFor16Bit = false
+            return AudioProcessor.AudioFormat.NOT_SET
+        }
+        return runCatching {
+            sonic.configure(inputAudioFormat).also { configuredFor16Bit = true }
+        }.getOrElse {
+            configuredFor16Bit = false
+            AudioProcessor.AudioFormat.NOT_SET
+        }
+    }
+
+    override fun isActive(): Boolean = configuredFor16Bit && sonic.isActive()
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        if (configuredFor16Bit) sonic.queueInput(inputBuffer)
+    }
+
+    override fun queueEndOfStream() {
+        if (configuredFor16Bit) sonic.queueEndOfStream()
+    }
+
+    override fun getOutput(): ByteBuffer =
+        if (configuredFor16Bit) sonic.getOutput() else AudioProcessor.EMPTY_BUFFER
+
+    override fun isEnded(): Boolean = !configuredFor16Bit || sonic.isEnded()
+
+    override fun flush() {
+        if (configuredFor16Bit) sonic.flush()
+    }
+
+    override fun reset() {
+        configuredFor16Bit = false
+        sonic.reset()
+    }
+}
+
+/**
+ * Custom [AudioProcessorChain] placing [NativeBitPerfectAudioProcessor] AFTER DSP effects and
+ * [SafeSonicAudioProcessor]. This prevents Media3's default `SilenceSkippingAudioProcessor` /
+ * `SonicAudioProcessor` tail from throwing `UnhandledAudioFormatException` on `ENCODING_PCM_FLOAT`.
+ */
+@UnstableApi
+class BitPerfectAudioProcessorChain(
+    upstreamProcessors: Array<AudioProcessor>,
+    private val bitPerfectProcessor: NativeBitPerfectAudioProcessor,
+    private val postProcessors: Array<AudioProcessor> = emptyArray(),
+) : AudioProcessorChain {
+
+    private val sonic = SafeSonicAudioProcessor()
+    private val chain: Array<AudioProcessor> = arrayOf(
+        *upstreamProcessors,
+        sonic,
+        bitPerfectProcessor,
+        *postProcessors,
+    )
+
+    override fun getAudioProcessors(): Array<AudioProcessor> = chain
+
+    override fun applyPlaybackParameters(playbackParameters: PlaybackParameters): PlaybackParameters {
+        sonic.setSpeed(playbackParameters.speed)
+        sonic.setPitch(playbackParameters.pitch)
+        return playbackParameters
+    }
+
+    override fun applySkipSilenceEnabled(skipSilenceEnabled: Boolean): Boolean = false
+
+    override fun getMediaDuration(playoutDuration: Long): Long = sonic.getMediaDuration(playoutDuration)
+
+    override fun getSkippedOutputFrameCount(): Long = 0L
 }

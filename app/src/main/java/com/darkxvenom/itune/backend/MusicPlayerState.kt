@@ -378,15 +378,17 @@ object MusicPlayerState : Player.Listener {
             ): AudioSink = DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(floatOutput)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                .setAudioProcessors(
-                    arrayOf(
-                        TransitionEngine.probe,
-                        AudioEngineManager.djProcessor,
-                        AudioEngineManager.spatialProcessor,
-                        AudioEngineManager.eightDProcessor,
-                        AudioEngineManager.lowPassProcessor,
-                        bitPerfectProc,
-                        dualProc,
+                .setAudioProcessorChain(
+                    com.darkxvenom.itune.audio.BitPerfectAudioProcessorChain(
+                        upstreamProcessors = arrayOf(
+                            TransitionEngine.probe,
+                            AudioEngineManager.djProcessor,
+                            AudioEngineManager.spatialProcessor,
+                            AudioEngineManager.eightDProcessor,
+                            AudioEngineManager.lowPassProcessor,
+                        ),
+                        bitPerfectProcessor = bitPerfectProc,
+                        postProcessors = arrayOf(dualProc),
                     ),
                 )
                 .build()

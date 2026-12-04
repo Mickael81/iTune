@@ -13,11 +13,15 @@ package com.darkxvenom.itune.data.wrap
 
 import android.content.Context
 import android.util.Log
+import com.darkxvenom.itune.backend.MusicCacheManager
+import com.darkxvenom.itune.data.library.SettingsStore
+import com.darkxvenom.itune.data.model.toMusicTrack
 import com.darkxvenom.itune.data.timetravel.TimeTravelDatabaseHelper
 import com.darkxvenom.itune.data.timetravel.TimeTravelRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +35,9 @@ object WrapRepository {
 
     @Volatile
     private var appContext: Context? = null
+
+    @Volatile
+    private var preCachingAnthemId: String? = null
 
     private val _wrapData = MutableStateFlow<YearWrapData?>(null)
     val wrapData: StateFlow<YearWrapData?> = _wrapData.asStateFlow()
@@ -54,9 +61,12 @@ object WrapRepository {
             TimeTravelRepository.ensureInit(ctx)
 
             scope.launch {
+                MusicCacheManager.ensureInit(ctx)
                 val cached = WrapStorage.loadWrap(ctx, WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
                 if (cached != null) {
                     _wrapData.value = cached
+                    delay(300)
+                    preCacheAnthemIfNeeded(ctx, cached)
                 }
                 _storedYears.value = (WrapStorage.listStoredYears(ctx) + WrapReleaseSchedule.ACTIVE_WRAP_YEAR)
                     .distinct()
@@ -91,6 +101,7 @@ object WrapRepository {
             WrapStorage.saveWrap(ctx, computed)
             if (year == WrapReleaseSchedule.ACTIVE_WRAP_YEAR) {
                 _wrapData.value = computed
+                preCacheAnthemIfNeeded(ctx, computed)
             }
             _storedYears.value = (WrapStorage.listStoredYears(ctx) + year).distinct().sortedDescending()
         } catch (e: Exception) {
@@ -98,6 +109,34 @@ object WrapRepository {
         } finally {
             _isRefreshing.value = false
         }
+    }
+
+    /**
+     * Pre-caches the user's #1 most-played Wrap song ahead of time so opening Wrap starts
+     * background playback immediately from local storage instead of waiting on stream resolution.
+     */
+    private fun preCacheAnthemIfNeeded(ctx: Context, wrap: YearWrapData) {
+        if (!WrapReleaseSchedule.isWrapAvailable(wrap.year) || wrap.isEmpty) return
+        if (SettingsStore.state.value.offlineMode) return
+        val topSong = wrap.topSongs.firstOrNull() ?: return
+        val track = topSong.toSong().toMusicTrack()
+        if (track.id.isBlank()) return
+        MusicCacheManager.ensureInit(ctx)
+        if (MusicCacheManager.isTrackCached(track.id)) return
+        if (preCachingAnthemId == track.id) return
+        preCachingAnthemId = track.id
+        MusicCacheManager.cacheTrackOnDemand(
+            track = track,
+            force = true,
+            onComplete = { ok ->
+                if (preCachingAnthemId == track.id) {
+                    preCachingAnthemId = null
+                }
+                if (ok) {
+                    Log.d(TAG, "Pre-cached ${wrap.year} Wrap anthem '${track.title}' for instant playback")
+                }
+            },
+        )
     }
 
     fun setThemePreset(context: Context, preset: WrapThemePreset) {

@@ -11,8 +11,11 @@
 
 package com.darkxvenom.itune.ui.wrap
 
+import android.app.Activity
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -209,26 +212,46 @@ object WrapShareManager {
         bitmap
     }
 
-    suspend fun shareBitmap(context: Context, bitmap: Bitmap, year: Int) = withContext(Dispatchers.IO) {
-        try {
-            val cacheDir = File(context.cacheDir, "wrap_shares").apply { mkdirs() }
-            val file = File(cacheDir, "itune_wrap_${year}_${System.currentTimeMillis()}.png")
-            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 95, it) }
-            val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "image/png"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_TEXT, "My $year iTune Wrap!")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(
-                Intent.createChooser(intent, "Share $year Wrap").apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                },
-            )
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to share Wrap poster", e)
+    suspend fun shareBitmap(context: Context, bitmap: Bitmap, year: Int): Boolean {
+        val uri = withContext(Dispatchers.IO) {
+            runCatching {
+                val cacheDir = File(context.cacheDir, "wrap_shares").apply { mkdirs() }
+                val file = File(cacheDir, "itune_wrap_${year}_${System.currentTimeMillis()}.png")
+                FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 95, it) }
+                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            }.onFailure { e ->
+                Log.e(TAG, "Failed to prepare Wrap poster file", e)
+            }.getOrNull()
+        } ?: return false
+
+        return withContext(Dispatchers.Main) {
+            runCatching {
+                val activity = context.findActivity()
+                val launchContext = activity ?: context.applicationContext
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_TEXT, "My $year iTune Wrap!")
+                    clipData = ClipData.newRawUri("iTune Wrap", uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (activity == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                val chooser = Intent.createChooser(intent, "Share $year Wrap").apply {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (activity == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                launchContext.startActivity(chooser)
+                true
+            }.onFailure { e ->
+                Log.e(TAG, "Failed to share Wrap poster", e)
+            }.getOrDefault(false)
         }
+    }
+
+    private tailrec fun Context.findActivity(): Activity? = when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
     }
 
     suspend fun saveBitmapToGallery(context: Context, bitmap: Bitmap, year: Int): Boolean =

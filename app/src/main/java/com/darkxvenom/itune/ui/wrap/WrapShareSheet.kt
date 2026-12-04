@@ -235,7 +235,10 @@ fun WrapShareSheet(
                         .clickable(enabled = poster != null && !rendering) {
                             val bmp = poster ?: return@clickable
                             scope.launch {
-                                WrapShareManager.shareBitmap(context, bmp, data.year)
+                                val shared = WrapShareManager.shareBitmap(context, bmp, data.year)
+                                if (!shared) {
+                                    Toast.makeText(context, "Unable to open share sheet", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }
                         .padding(vertical = 13.dp),

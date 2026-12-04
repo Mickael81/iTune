@@ -60,6 +60,9 @@
 # C++ resolves this image preprocessing entry point by its JNI symbol name.
 -keep class com.darkxvenom.itune.ui.player.DynamicArtworkProcessor { *; }
 
+# Keep C++ bit-perfect audio JNI bridge symbol names un-obfuscated.
+-keep class com.darkxvenom.itune.audio.NativeBitPerfectBridge { *; }
+
 # Keep all player composables and synthetic lambdas from being incorrectly merged or stripped by R8.
 -keep class com.darkxvenom.itune.ui.player.** { *; }
 -keepclassmembers class com.darkxvenom.itune.ui.player.** { *; }

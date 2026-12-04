@@ -143,6 +143,14 @@ object MusicCacheManager {
     private const val CHUNK_SIZE = 2L * 1024L * 1024L // 2MB ranged chunks: completely bypasses YouTube CDN rate limiter
     private const val PARALLEL_WORKERS = 3 // 3 concurrent streams for maximum bandwidth
 
+    fun ensureInit(context: Context) {
+        if (appContext != null) return
+        synchronized(this) {
+            if (appContext != null) return
+            init(context)
+        }
+    }
+
     fun init(context: Context) {
         val app = context.applicationContext
         appContext = app
@@ -305,11 +313,12 @@ object MusicCacheManager {
         url: String,
         source: String = "Lossless",
         replaceExisting: Boolean = false,
+        force: Boolean = false,
         onDone: ((Boolean) -> Unit)? = null,
     ) {
         val existing = cachedTracks.firstOrNull { it.id == track.id }
         if (existing?.source == source && getCachedAudioFile(track.id) != null) { onDone?.invoke(true); return }
-        if (existing == null && !cachingEnabled.value) { onDone?.invoke(false); return }
+        if (existing == null && !cachingEnabled.value && !force) { onDone?.invoke(false); return }
         if (existing != null && !replaceExisting) { onDone?.invoke(false); return }
         if (streamCacheJobs.containsKey(track.id)) return
         streamCacheJobs[track.id] = scope.launch {
@@ -427,7 +436,7 @@ object MusicCacheManager {
         val isYt = source == "yt" || source == "YouTube" || source == "YouTube Music" || playbackStreamUrl.contains("googlevideo.com")
         // Playing a non-YouTube stream (Tidal, Hi-Res direct, JioSaavn, Addons, etc.): cache THAT exact stream!
         if (!isYt) {
-            cacheStream(track, playbackStreamUrl, source = source, replaceExisting = false)
+            cacheStream(track, playbackStreamUrl, source = source, replaceExisting = false, force = force)
             return
         }
 
