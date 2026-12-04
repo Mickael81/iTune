@@ -211,7 +211,7 @@ def upload_to_single_chat(base_url, chat_id, thread_id, apk_file, file_basename,
 def main():
     bot_token = os.environ.get("BOT_TOKEN")
     chat_ids_raw = os.environ.get("CHAT_IDS") or os.environ.get("ADMIN_CHAT_IDS") or os.environ.get("CHAT_ID", "")
-    target_chat_ids = [c.strip() for c in chat_ids_raw.replace(";", ",").split(",") if c.strip()]
+    target_chat_ids = list(dict.fromkeys(c.strip() for c in chat_ids_raw.replace(";", ",").split(",") if c.strip()))
     raw_thread_id = os.environ.get("THREAD_ID")
     default_thread_id = raw_thread_id if raw_thread_id and raw_thread_id.strip() not in ("", "0", "none", "null") else None
     apk_file = os.environ.get("APK_FILE")
