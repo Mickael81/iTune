@@ -101,7 +101,7 @@ fun WrapArchiveScreen(
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = topBarContentPadding().calculateTopPadding() + 8.dp,
+                top = topBarContentPadding() + 8.dp,
                 bottom = if (hasMiniPlayer) 184.dp else 124.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -145,7 +145,16 @@ fun WrapArchiveScreen(
                 .align(Alignment.TopCenter)
                 .statusBarsPadding(),
             centerContent = {
-                FrostedTopBarTitlePill(text = "Wrappers")
+                FrostedTopBarTitlePill(hazeState = controller.hazeState) {
+                    Text(
+                        text = "Wrappers",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             },
         )
     }
