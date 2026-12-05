@@ -613,7 +613,9 @@ fun HomeScreen(
         val screenWidthPx = with(density) { screenWidthDp.toPx() }
         val screenHeightPx = with(density) { screenHeightDp.toPx() }
 
-        val sheetMorph = rememberSheetMorph { expanded ->
+        val sheetMorph = rememberSheetMorph(
+            gentleSpring = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP,
+        ) { expanded ->
             MusicPlayerState.expanded = expanded
         }
         val radioSheetMorph = rememberSheetMorph { expanded ->
@@ -1336,12 +1338,15 @@ fun HomeScreen(
                         }
                     )
 
+                val sheetStarted by remember(sheetMorph) {
+                    derivedStateOf { sheetMorph.progress.value > 0.001f }
+                }
                 if (settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP) {
                     FlagshipMiniPlayerBar(
                         track = realTrack,
                         isPlaying = MusicPlayerState.isPlaying,
                         isLoading = MusicPlayerState.isLoading,
-                        showEmptyPlaceholder = sheetMorph.progress.value > 0.001f,
+                        showEmptyPlaceholder = sheetStarted,
                         onPlayPauseClick = {
                             MusicPlayerState.togglePlayPause()
                         },
@@ -1362,7 +1367,7 @@ fun HomeScreen(
                         realTrack = realTrack,
                         isPlaying = MusicPlayerState.isPlaying,
                         isLoading = MusicPlayerState.isLoading,
-                        showEmptyPlaceholder = sheetMorph.progress.value > 0.001f,
+                        showEmptyPlaceholder = sheetStarted,
                         onPlayPauseClick = {
                             MusicPlayerState.togglePlayPause()
                         },
@@ -1518,7 +1523,10 @@ fun HomeScreen(
         // ── Full Player Sheet with Continuous Morphing Bounds & 1:1 Tip-of-Finger Physics ──
         val realTrack = MusicPlayerState.currentTrack
         if (realTrack != null) {
-            BackHandler(enabled = MusicPlayerState.expanded || sheetMorph.progress.value > 0.05f) {
+            val backHandlerEnabled by remember(sheetMorph) {
+                derivedStateOf { MusicPlayerState.expanded || sheetMorph.progress.value > 0.05f }
+            }
+            BackHandler(enabled = backHandlerEnabled) {
                 if (MusicPlayerState.queueOpen) {
                     MusicPlayerState.queueOpen = false
                 } else if (MusicPlayerState.lyricsOpen) {
@@ -1528,15 +1536,25 @@ fun HomeScreen(
                 }
             }
 
-            val p = sheetMorph.progress.value.coerceIn(0f, 1f)
-            if (p > 0.001f) {
-                val isFlagshipPlayer = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP
-                val fallbackBottomDp = if (showFloatingNavBar) 66.dp + 2.dp else 8.dp
-                val fallbackBarH = if (isFlagshipPlayer) FlagshipMiniHeight else 54.dp
-                val fallbackMiniTopPx = screenHeightPx - with(density) { (fallbackBottomDp + fallbackBarH).toPx() }
-                val targetMiniTopPx = if (miniPlayerSlotTopPx > 0f) miniPlayerSlotTopPx else fallbackMiniTopPx
+            val isFlagshipPlayer = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP
+            val fallbackBottomDp = if (showFloatingNavBar) 66.dp + 2.dp else 8.dp
+            val fallbackBarH = if (isFlagshipPlayer) FlagshipMiniHeight else 54.dp
+            val fallbackMiniTopPx = screenHeightPx - with(density) { (fallbackBottomDp + fallbackBarH).toPx() }
+            val targetMiniTopPx = if (miniPlayerSlotTopPx > 0f) miniPlayerSlotTopPx else fallbackMiniTopPx
 
-                if (isFlagshipPlayer) {
+            if (isFlagshipPlayer) {
+                // Keep Flagship composed & warm once a song loads so opening from MiniPlayer has zero frame hitch
+                var flagshipWarmed by remember { mutableStateOf(false) }
+                LaunchedEffect(realTrack.id) {
+                    if (!flagshipWarmed) {
+                        delay(120L)
+                        flagshipWarmed = true
+                    }
+                }
+                val sheetComposed by remember(sheetMorph) {
+                    derivedStateOf { flagshipWarmed || sheetMorph.progress.value > 0.0005f }
+                }
+                if (sheetComposed) {
                     val fallbackLeftPx = with(density) { FlagshipMiniHorizontalMargin.toPx() }
                     val fallbackWidthPx = (screenWidthPx - fallbackLeftPx * 2f).coerceAtLeast(1f)
                     val fallbackHeightPx = with(density) { FlagshipMiniHeight.toPx() }
@@ -1552,10 +1570,28 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .sheetMorphDrag(sheetMorph),
+                            .layout { measurable, constraints ->
+                                val placeable = measurable.measure(constraints)
+                                val visible = sheetMorph.progress.value > 0.0005f
+                                if (visible) {
+                                    layout(placeable.width, placeable.height) {
+                                        placeable.place(0, 0)
+                                    }
+                                } else {
+                                    layout(0, 0) { }
+                                }
+                            }
+                            .graphicsLayer {
+                                alpha = if (sheetMorph.progress.value > 0.0005f) 1f else 0f
+                            }
+                            .sheetMorphDrag(
+                                morph = sheetMorph,
+                                enabled = { sheetMorph.progress.value > 0.0005f },
+                            ),
                     ) {
                         ITuneMusicPlayer(
-                            sheetProgress = p,
+                            sheetProgress = 1f,
+                            sheetProgressProvider = { sheetMorph.progress.value },
                             miniPlayerRectPx = miniRect,
                             onCollapse = {
                                 MusicPlayerState.expanded = false
@@ -1567,7 +1603,10 @@ fun HomeScreen(
                             },
                         )
                     }
-                } else {
+                }
+            } else {
+                val p = sheetMorph.progress.value.coerceIn(0f, 1f)
+                if (p > 0.001f) {
                     val curTopPx = lerpFloat(targetMiniTopPx, 0f, p)
                     val curLeftPx = lerpFloat(with(density) { 14.dp.toPx() }, 0f, p)
                     val curWidthPx = lerpFloat(with(density) { (screenWidthDp - 28.dp).toPx() }, screenWidthPx, p)

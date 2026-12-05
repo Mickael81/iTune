@@ -484,13 +484,14 @@ internal fun Modifier.toggleCanvasControlsOnTap(
 @Composable
 fun ITuneMusicPlayer(
     sheetProgress: Float = 1f,
+    sheetProgressProvider: (() -> Float)? = null,
     miniPlayerRectPx: Rect? = null,
     onCollapse: () -> Unit = { MusicPlayerState.expanded = false },
     onOpenIShare: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val track = MusicPlayerState.currentTrack ?: return
-    val sp = sheetProgress.coerceIn(0f, 1f)
+    val liveProgressProvider: () -> Float = sheetProgressProvider ?: { sheetProgress }
     val context = LocalContext.current
     val view = LocalView.current
     val density = LocalDensity.current
@@ -508,8 +509,9 @@ fun ITuneMusicPlayer(
     val translationsBySong by LyricsTranslationHelper.currentSongTranslations.collectAsStateWithLifecycle()
     val isStaticPlayer = settingsState.playerType == "Static"
     val isSecondaryStyle = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_SECONDARY
-    val isSecondaryExpanded = isSecondaryStyle && sp >= 0.5f
     val isFlagshipStyle = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP
+    val sp = if (isFlagshipStyle) 1f else liveProgressProvider().coerceIn(0f, 1f)
+    val isSecondaryExpanded = isSecondaryStyle && sp >= 0.5f
     val isAlternateStyle = settingsState.playerStyle != SettingsStore.PLAYER_STYLE_PRIMARY &&
         settingsState.playerStyle != SettingsStore.PLAYER_STYLE_SECONDARY &&
         !isFlagshipStyle
@@ -780,7 +782,7 @@ fun ITuneMusicPlayer(
             .onGloballyPositioned { rootBoxCoords = it }
             .holdAnywhereToOpenSelector(
                 enabled = {
-                    sp >= 0.92f &&
+                    liveProgressProvider() >= 0.92f &&
                         !isPanelOpen &&
                         !isMoreMenuOpen &&
                         !isISharePopupOpen &&
@@ -2298,7 +2300,8 @@ fun ITuneMusicPlayer(
         if (isFlagshipStyle) {
             FlagshipPlayerScreen(
                 track = track,
-                sheetProgress = sp,
+                sheetProgress = 1f,
+                sheetProgressProvider = liveProgressProvider,
                 miniPlayerRectPx = miniPlayerRectPx,
                 anyPopupOpen = isMoreMenuOpen || isISharePopupOpen || isAudioOutputPopupOpen || isAudioEnginePopupOpen,
                 onCollapse = onCollapse,

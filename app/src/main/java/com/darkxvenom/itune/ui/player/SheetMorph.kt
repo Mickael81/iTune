@@ -19,11 +19,13 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -42,6 +44,7 @@ import kotlin.math.abs
 @Stable
 class SheetMorph(
     private val scope: CoroutineScope,
+    var gentleSpring: Boolean = false,
     private val onSettled: (expanded: Boolean) -> Unit
 ) {
     val progress = Animatable(0f, visibilityThreshold = 0.0005f)
@@ -90,11 +93,21 @@ class SheetMorph(
         }
 
         val target = if (expand) 1f else 0f
+        val velocityNorm = -velocityY / safeTravel
+        val releaseSpec = if (gentleSpring) {
+            val dist = abs(target - p).coerceAtLeast(0.01f)
+            val toward = if (target > p) velocityNorm else -velocityNorm
+            val omega = maxOf(GENTLE_SETTLE_OMEGA, if (toward > 0f) toward / dist else 0f)
+                .coerceAtMost(GENTLE_MAX_OMEGA)
+            spring(dampingRatio = 1f, stiffness = omega * omega, visibilityThreshold = 0.0005f)
+        } else {
+            if (expand) settleSpec else closeSpec
+        }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             progress.animateTo(
                 targetValue = target,
-                animationSpec = if (expand) settleSpec else closeSpec,
-                initialVelocity = -velocityY / safeTravel
+                animationSpec = releaseSpec,
+                initialVelocity = velocityNorm
             )
         }
         onSettled(expand)
@@ -104,9 +117,14 @@ class SheetMorph(
         if (dragging) return
         val target = if (expanded) 1f else 0f
         if (progress.targetValue == target && (progress.isRunning || progress.value == target)) return
+        val spec = when {
+            gentleSpring -> gentleTapSpec
+            expanded -> settleSpec
+            else -> closeSpec
+        }
         progress.animateTo(
             targetValue = target,
-            animationSpec = if (expanded) settleSpec else closeSpec
+            animationSpec = spec
         )
     }
 
@@ -114,38 +132,51 @@ class SheetMorph(
         const val FLING_PX_PER_S = 350f
         const val DISMISS_FROM_FULL = 0.15f
         const val EXPAND_FROM_MINI = 0.15f
+        private const val GENTLE_SETTLE_OMEGA = 8.94f
+        private const val GENTLE_MAX_OMEGA = 42f
         val settleSpec = spring<Float>(dampingRatio = 0.86f, stiffness = 650f, visibilityThreshold = 0.0005f)
         val closeSpec = spring<Float>(dampingRatio = 1f, stiffness = 650f, visibilityThreshold = 0.0005f)
+        val gentleTapSpec = spring<Float>(dampingRatio = 0.96f, stiffness = 85f, visibilityThreshold = 0.0005f)
     }
 }
 
 @Composable
 fun rememberSheetMorph(
+    gentleSpring: Boolean = false,
     onSettled: (expanded: Boolean) -> Unit
 ): SheetMorph {
     val scope = rememberCoroutineScope()
-    return remember { SheetMorph(scope, onSettled) }
+    val morph = remember { SheetMorph(scope, gentleSpring, onSettled) }
+    SideEffect { morph.gentleSpring = gentleSpring }
+    return morph
 }
 
 /**
  * Modifier to bind vertical touch drag gestures to the SheetMorph with 1:1 tip-of-finger tracking.
  */
-fun Modifier.sheetMorphDrag(morph: SheetMorph): Modifier = this.pointerInput(morph) {
+fun Modifier.sheetMorphDrag(
+    morph: SheetMorph,
+    enabled: () -> Boolean = { true },
+): Modifier = this.pointerInput(morph) {
     val velocityTracker = VelocityTracker()
     detectVerticalDragGestures(
         onDragStart = {
+            if (!enabled()) return@detectVerticalDragGestures
             velocityTracker.resetTracking()
         },
         onVerticalDrag = { change, dragAmount ->
+            if (!enabled()) return@detectVerticalDragGestures
             velocityTracker.addPointerInputChange(change)
             morph.dragBy(dragAmount)
             change.consume()
         },
         onDragCancel = {
+            if (!enabled()) return@detectVerticalDragGestures
             velocityTracker.resetTracking()
             morph.settle(0f)
         },
         onDragEnd = {
+            if (!enabled()) return@detectVerticalDragGestures
             val velocityY = velocityTracker.calculateVelocity().y
             velocityTracker.resetTracking()
             morph.settle(velocityY)

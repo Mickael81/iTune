@@ -48,6 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,16 +59,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -76,8 +83,11 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -102,6 +112,7 @@ import com.darkxvenom.itune.ui.player.toggleCanvasControlsOnTap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -117,17 +128,31 @@ private fun smoothstep(x: Float): Float {
 
 private fun lerpF(start: Float, stop: Float, t: Float): Float = start + (stop - start) * t
 
+private class MutableCornerShape : Shape {
+    var cornerPx = 0f
+
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val c = cornerPx.coerceAtLeast(0f)
+        return if (c <= 0.5f) {
+            Outline.Rectangle(Rect(0f, 0f, size.width, size.height))
+        } else {
+            Outline.Rounded(RoundRect(0f, 0f, size.width, size.height, CornerRadius(c, c)))
+        }
+    }
+}
+
 /**
  * Full-fidelity Flagship Player orchestrating:
- * - Full-lifecycle SheetPillGlass -> SheetBackdrop morph (0..1 sheetProgress)
- * - Exact Layer Stack: SheetBackdrop + CoverReflection(steady=true) + CoverVeil + CoverBox(Blurred + Crisp 13% quintic fade) -> 40dp Progressive CoverFrost + Glare-aware ControlsShade
- * - Exact Flagship widgets: TransportIcons (Three / 10s / Queue), Rubber-Band SeekBar (no center pill, no thumb), SongInfoRow (Heart + Chevron -> Staggered Menu), BottomBar (Volume + OutputPill + PagesPill) / CardDeck
+ * - Zero-recomposition SheetPillGlass -> SheetBackdrop morph (0..1 sheetProgress)
+ * - Exact Layer Stack: SheetBackdrop + CoverReflection(steady=true) + CoverVeil + CoverBox(Blurred + Crisp 22% quintic fade + SongCarousel swipe) -> 40dp Progressive CoverFrost + Glare-aware ControlsShade
+ * - Exact Flagship widgets: TransportIcons (Three / 10s / Queue), Rubber-Band SeekBar, SongInfoRow, VolumeRow / CardDeck
  * - Exact Segmented Pill-Morphing Lyrics & Queue screens sharing a 60.dp flying artwork header & MorphingSongInfo
  */
 @Composable
 fun FlagshipPlayerScreen(
     track: MusicTrack,
     sheetProgress: Float,
+    sheetProgressProvider: () -> Float = { sheetProgress },
     miniPlayerRectPx: Rect?,
     anyPopupOpen: Boolean = false,
     onCollapse: () -> Unit,
@@ -144,7 +169,17 @@ fun FlagshipPlayerScreen(
     val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
     val audioOutputState by AudioOutputManager.state.collectAsStateWithLifecycle()
 
-    val sp = sheetProgress.coerceIn(0f, 1f)
+    val spOver02 by remember { derivedStateOf { sheetProgressProvider() > 0.02f } }
+    val spOver12 by remember { derivedStateOf { sheetProgressProvider() > 0.12f } }
+    val spOver20 by remember { derivedStateOf { sheetProgressProvider() > 0.20f } }
+    val spOver35 by remember { derivedStateOf { sheetProgressProvider() > 0.35f } }
+    val spOver45 by remember { derivedStateOf { sheetProgressProvider() > 0.45f } }
+    val spBelow50 by remember { derivedStateOf { sheetProgressProvider() < 0.50f } }
+    val spOver72 by remember { derivedStateOf { sheetProgressProvider() > 0.72f } }
+    val spOver78 by remember { derivedStateOf { sheetProgressProvider() > 0.78f } }
+    val spOver85 by remember { derivedStateOf { sheetProgressProvider() > 0.85f } }
+    val spSettled by remember { derivedStateOf { sheetProgressProvider() > 0.92f } }
+
     val isPlaying = MusicPlayerState.isPlaying
     val isLoading = MusicPlayerState.isLoading
     val playbackState = MusicPlayerState.playbackState
@@ -165,6 +200,7 @@ fun FlagshipPlayerScreen(
     val artUrl = track.thumbnailUrl?.highQualityThumbnail() ?: track.thumbnailUrl
     val ambient = rememberFlagshipAmbientColors()
     FollowArtworkAmbient(ambient, artUrl)
+    val carousel = rememberFlagshipSongCarousel()
 
     val edgeToEdge = settingsState.flagshipCoverStyle != SettingsStore.FLAGSHIP_COVER_SQUARED
     val backdropMode = settingsState.flagshipBackdrop
@@ -199,8 +235,8 @@ fun FlagshipPlayerScreen(
     val isSpotifyCanvas = canvas?.source == CanvasSource.SPOTIFY
     val isPortraitCanvas = !isSpotifyCanvas && canvas != null && canvasAspect > 0f && canvasAspect < 0.92f
     val hasRenderedCanvas = canvas != null && canvasRendered
-    val canvasPresentation = hasRenderedCanvas && !isPageOpen && sp > 0.85f
-    val canMinimizePlayer = !isPageOpen && sp > 0.85f && !anyPopupOpen
+    val canvasPresentation = hasRenderedCanvas && !isPageOpen && spOver85
+    val canMinimizePlayer = !isPageOpen && spOver85 && !anyPopupOpen
 
     // Extract live colorful ambient grid from Canvas video frames continuously
     LaunchedEffect(liveCanvasFrame, hasRenderedCanvas) {
@@ -231,8 +267,8 @@ fun FlagshipPlayerScreen(
         controlsMinimized = true
     }
 
-    LaunchedEffect(isPageOpen, sp < 0.85f) {
-        if (isPageOpen || sp < 0.85f) {
+    LaunchedEffect(isPageOpen, !spOver85) {
+        if (isPageOpen || !spOver85) {
             controlsMinimized = false
         }
     }
@@ -270,7 +306,7 @@ fun FlagshipPlayerScreen(
     )
 
     val activeClock = rememberFlagshipAmbientClock(
-        running = sp > 0.02f && (backdropMode == SettingsStore.FLAGSHIP_BACKDROP_AMBIENT || (ambient.isLive && isPageOpen)),
+        running = spOver02 && (backdropMode == SettingsStore.FLAGSHIP_BACKDROP_AMBIENT || (ambient.isLive && isPageOpen)),
     )
     val glassState = rememberFlagshipGlassState()
 
@@ -287,6 +323,9 @@ fun FlagshipPlayerScreen(
     var lowerDeckHeightPx by remember { mutableFloatStateOf(0f) }
     val deck = rememberFlagshipDeckState()
     val useCardDeck = barMode != SettingsStore.FLAGSHIP_BAR_VOLUME
+
+    val sheetClipShape = remember { MutableCornerShape() }
+    val artClipShape = remember { MutableCornerShape() }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val fullWidthDp = maxWidth
@@ -309,13 +348,6 @@ fun FlagshipPlayerScreen(
         val miniWidthPx = miniPlayerRectPx?.width?.takeIf { it > 1f } ?: miniDefaultWidthPx
         val miniHeightActualPx = miniPlayerRectPx?.height?.takeIf { it > 1f } ?: miniHeightPx
 
-        // Outer expanding shell bounds
-        val sheetLeft = lerpF(miniLeftPx, 0f, sp)
-        val sheetTop = lerpF(miniTopPx, 0f, sp)
-        val sheetWidth = lerpF(miniWidthPx, fullWidthPx, sp)
-        val sheetHeight = lerpF(miniHeightActualPx, fullHeightPx, sp)
-        val sheetCornerDp = lerp(FlagshipMiniCornerRadius, 0.dp, smoothstep((sp / 0.85f).coerceIn(0f, 1f)))
-
         // Artwork 3-way endpoint geometry: Mini (48.dp) -> Player (EdgeToEdge or Squared) -> Header (60.dp)
         val miniArtSizePx = with(density) { FlagshipMiniArtSize.toPx() }
         val miniArtX = miniLeftPx + with(density) { FlagshipMiniArtInset.toPx() }
@@ -330,62 +362,57 @@ fun FlagshipPlayerScreen(
         val headerArtX = with(density) { FlagshipHeaderArtX.toPx() }
         val headerArtY = statusTopPx + with(density) { FlagshipHeaderArtTopFromStatus.toPx() }
 
-        val openCoverLeft = lerpF(miniArtX, playerArtLeft, smoothstep(sp))
-        val openCoverTop = lerpF(miniArtY, playerArtTop, smoothstep(sp))
-        val openCoverW = lerpF(miniArtSizePx, playerArtW, smoothstep(sp))
-        val openCoverH = lerpF(miniArtSizePx, playerArtH, smoothstep(sp))
-
         val pageEased = smoothstep(pageProgress)
-        val artLeft = lerpF(openCoverLeft, headerArtX, pageEased) - sheetLeft
-        val artTop = lerpF(openCoverTop, headerArtY, pageEased) - sheetTop
-        val artW = lerpF(openCoverW, headerArtSizePx, pageEased)
-        val artH = lerpF(openCoverH, headerArtSizePx, pageEased)
-
-        val artCornerDp = when {
-            sp < 0.99f -> lerp(
-                FlagshipMiniArtRadius,
-                if (edgeToEdge) 0.dp else 14.dp,
-                smoothstep((sp / 0.85f).coerceIn(0f, 1f)),
-            )
-            else -> lerp(if (edgeToEdge) 0.dp else 14.dp, 12.dp, pageEased)
+        val edgeWeight: () -> Float = {
+            if (edgeToEdge) smoothstep(sheetProgressProvider().coerceIn(0f, 1f)) * (1f - pageEased) else 0f
         }
-
-        val edgeWeight = if (edgeToEdge) smoothstep(sp) * (1f - pageEased) else 0f
-        val midFlightMorph = if (edgeToEdge) {
-            val spFlight = sin((sp * PI).toFloat()).coerceIn(0f, 1f) * (1f - pageEased)
-            val pgFlight = sin((pageEased * PI).toFloat()).coerceIn(0f, 1f) * sp
-            maxOf(spFlight, pgFlight)
-        } else {
-            0f
+        val midFlightMorph: () -> Float = {
+            if (edgeToEdge) {
+                val sp = sheetProgressProvider().coerceIn(0f, 1f)
+                val spFlight = sin((sp * PI).toFloat()).coerceIn(0f, 1f) * (1f - pageEased)
+                val pgFlight = sin((pageEased * PI).toFloat()).coerceIn(0f, 1f) * sp
+                maxOf(spFlight, pgFlight)
+            } else 0f
         }
-        val sideFadeFraction = CoverSideFadeFraction * midFlightMorph
-        val bottomFadeFraction = FrostedEdgeFadeFraction * edgeWeight
-
-        val backdropAlpha = smoothstep((sp / BackdropSolidAt).coerceIn(0f, 1f))
-        val miniChromeAlpha = (1f - sp / 0.08f).coerceIn(0f, 1f)
-        val frostAlpha = smoothstep(((sp - 0.16f) / 0.42f).coerceIn(0f, 1f)) * (1f - pageEased)
+        val sideFadeFraction: () -> Float = { CoverSideFadeFraction * midFlightMorph() }
+        val bottomFadeFraction: () -> Float = { FrostedEdgeFadeFraction * edgeWeight() }
 
         Box(
             modifier = Modifier
-                .offset { IntOffset(sheetLeft.roundToInt(), sheetTop.roundToInt()) }
-                .requiredSize(
-                    width = with(density) { sheetWidth.toDp() },
-                    height = with(density) { sheetHeight.toDp() },
-                )
-                .clip(RoundedCornerShape(sheetCornerDp))
+                .layout { measurable, constraints ->
+                    val sp = sheetProgressProvider().coerceIn(0f, 1f)
+                    val w = lerpF(miniWidthPx, fullWidthPx, sp).roundToInt().coerceAtLeast(1)
+                    val h = lerpF(miniHeightActualPx, fullHeightPx, sp).roundToInt().coerceAtLeast(1)
+                    val x = lerpF(miniLeftPx, 0f, sp).roundToInt()
+                    val y = lerpF(miniTopPx, 0f, sp).roundToInt()
+                    val placeable = measurable.measure(Constraints.fixed(w, h))
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        placeable.place(x, y)
+                    }
+                }
+                .graphicsLayer {
+                    val sp = sheetProgressProvider().coerceIn(0f, 1f)
+                    val cornerPx = lerp(FlagshipMiniCornerRadius, 0.dp, smoothstep((sp / 0.85f).coerceIn(0f, 1f))).toPx()
+                    sheetClipShape.cornerPx = cornerPx
+                    shape = sheetClipShape
+                    clip = cornerPx > 0.5f
+                }
                 .toggleCanvasControlsOnTap(
                     enabled = canMinimizePlayer,
                     onToggle = { controlsMinimized = !controlsMinimized },
                 ),
         ) {
-            // ── Layer 1: Mini pill glass shell during sp <= 0.18f handover ──
-            if (miniChromeAlpha > 0.005f) {
+            // ── Layer 1: Mini pill glass shell during sp <= 0.14f handover ──
+            if (spBelow50) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer { alpha = miniChromeAlpha }
+                        .graphicsLayer {
+                            val sp = sheetProgressProvider().coerceIn(0f, 1f)
+                            alpha = (1f - sp / 0.14f).coerceIn(0f, 1f)
+                        }
                         .flagshipFrostedChromeGlass(
-                            shape = RoundedCornerShape(sheetCornerDp),
+                            shape = RoundedCornerShape(FlagshipMiniCornerRadius),
                             tintColor = Color(0xFF131313),
                             tintAlpha = 0.78f,
                             outlineAlpha = 0.05f,
@@ -395,11 +422,14 @@ fun FlagshipPlayerScreen(
                 )
             }
 
-            // ── Layer 2: Captured Optical Stack (Backdrop + Continuous Canvas + Reflection + Veil + CoverBox) ──
+            // ── Layer 2: Captured Optical Stack (Backdrop + Reflection + Veil + CoverBox w/ Carousel Swipe) ──
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = backdropAlpha }
+                    .graphicsLayer {
+                        val sp = sheetProgressProvider().coerceIn(0f, 1f)
+                        alpha = smoothstep((sp / BackdropSolidAt).coerceIn(0f, 1f))
+                    }
                     .flagshipGlassBackdropCapture(glassState),
             ) {
                 FlagshipSheetBackdrop(
@@ -423,12 +453,12 @@ fun FlagshipPlayerScreen(
                     )
                 }
 
-                if (edgeToEdge && edgeWeight > 0.005f && !artUrl.isNullOrBlank()) {
+                if (edgeToEdge && spOver02 && !artUrl.isNullOrBlank()) {
                     FlagshipCoverReflection(
                         url = artUrl,
                         coverHeight = { playerArtH },
                         magnify = { 1f },
-                        alpha = { edgeWeight },
+                        alpha = edgeWeight,
                         steady = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -437,7 +467,7 @@ fun FlagshipPlayerScreen(
                     )
                     FlagshipCoverVeil(
                         colors = ambient,
-                        alpha = { edgeWeight },
+                        alpha = edgeWeight,
                         modifier = Modifier
                             .fillMaxWidth()
                             .offset { IntOffset(0, playerArtH.roundToInt()) }
@@ -445,29 +475,65 @@ fun FlagshipPlayerScreen(
                     )
                 }
 
-                // CoverBox (Blurred backing behind Crisp artwork with quintic DST_OUT fade + side feather)
+                // CoverBox (Carousel swipe left/right + Blurred backing + Crisp artwork + Heart burst + 1-tap minimize)
+                val coverSwipeGap = if (edgeToEdge) 0.dp else 12.dp
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .offset { IntOffset(artLeft.roundToInt(), artTop.roundToInt()) }
-                        .requiredSize(
-                            width = with(density) { artW.coerceAtLeast(1f).toDp() },
-                            height = with(density) { artH.coerceAtLeast(1f).toDp() },
-                        )
-                        .clip(RoundedCornerShape(artCornerDp))
+                        .layout { measurable, _ ->
+                            val sp = sheetProgressProvider().coerceIn(0f, 1f)
+                            val sLeft = lerpF(miniLeftPx, 0f, sp)
+                            val sTop = lerpF(miniTopPx, 0f, sp)
+                            val openL = lerpF(miniArtX, playerArtLeft, smoothstep(sp))
+                            val openT = lerpF(miniArtY, playerArtTop, smoothstep(sp))
+                            val openW = lerpF(miniArtSizePx, playerArtW, smoothstep(sp))
+                            val openH = lerpF(miniArtSizePx, playerArtH, smoothstep(sp))
+                            val aL = lerpF(openL, headerArtX, pageEased) - sLeft
+                            val aT = lerpF(openT, headerArtY, pageEased) - sTop
+                            val aW = lerpF(openW, headerArtSizePx, pageEased).roundToInt().coerceAtLeast(1)
+                            val aH = lerpF(openH, headerArtSizePx, pageEased).roundToInt().coerceAtLeast(1)
+                            val placeable = measurable.measure(Constraints.fixed(aW, aH))
+                            layout(aW, aH) {
+                                placeable.place(aL.roundToInt(), aT.roundToInt())
+                            }
+                        }
+                        .graphicsLayer {
+                            val sp = sheetProgressProvider().coerceIn(0f, 1f)
+                            val cornerDp = if (sp < 0.99f) {
+                                lerp(
+                                    FlagshipMiniArtRadius,
+                                    if (edgeToEdge) 0.dp else 14.dp,
+                                    smoothstep((sp / 0.85f).coerceIn(0f, 1f)),
+                                )
+                            } else {
+                                lerp(if (edgeToEdge) 0.dp else 14.dp, 12.dp, pageEased)
+                            }
+                            artClipShape.cornerPx = cornerDp.toPx()
+                            shape = artClipShape
+                            clip = true
+                        }
                         .background(Color.White.copy(alpha = 0.06f))
-                        .pointerInput(track.id, isPageOpen, sp, anyPopupOpen) {
+                        .flagshipCoverSwipe(
+                            carousel = carousel,
+                            enabled = { !isPageOpen && spOver85 && !anyPopupOpen },
+                            cardGap = coverSwipeGap,
+                            hasPrevious = { MusicPlayerState.hasPreviousTrack() },
+                            hasNext = { MusicPlayerState.hasNextTrack() },
+                            onSkipNext = { MusicPlayerState.skipNext() },
+                            onSkipPrevious = { MusicPlayerState.skipPrevious(forcePrevious = true) },
+                        )
+                        .pointerInput(track.id, isPageOpen, anyPopupOpen) {
                             detectTapGestures(
                                 onTap = {
                                     if (isPageOpen) {
                                         MusicPlayerState.lyricsOpen = false
                                         MusicPlayerState.queueOpen = false
-                                    } else if (sp > 0.85f && !anyPopupOpen) {
+                                    } else if (sheetProgressProvider() > 0.85f && !anyPopupOpen) {
                                         controlsMinimized = !controlsMinimized
                                     }
                                 },
                                 onDoubleTap = { tapOffset ->
-                                    if (sp > 0.85f && !isPageOpen) {
+                                    if (sheetProgressProvider() > 0.85f && !isPageOpen) {
                                         heartBurstOffset = tapOffset
                                         if (!isFavorite) MusicPlayerState.toggleFavorite(track)
                                         view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
@@ -482,35 +548,60 @@ fun FlagshipPlayerScreen(
                             )
                         },
                 ) {
-                    if (!artUrl.isNullOrBlank()) {
-                        if (edgeToEdge && edgeWeight > 0.01f) {
-                            FlagshipBlurredCoverPicture(
-                                url = artUrl,
-                                alpha = { edgeWeight },
+                    if (!artUrl.isNullOrBlank() || carousel.slots.isNotEmpty()) {
+                        if (edgeToEdge && spOver02) {
+                            FlagshipCarouselPictures(
+                                carousel = carousel,
+                                fallbackUrl = artUrl,
+                                parallax = 0.3f,
                                 modifier = Modifier.fillMaxSize(),
-                            )
+                            ) { slotUrl, picModifier ->
+                                FlagshipBlurredCoverPicture(
+                                    url = slotUrl,
+                                    alpha = edgeWeight,
+                                    modifier = picModifier,
+                                )
+                            }
                         }
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
-                                .data(artUrl)
-                                .size(CoilSize(1024, 1024))
-                                .crossfade(true)
-                                .build(),
-                            contentDescription = track.title,
-                            contentScale = ContentScale.Crop,
+                        Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .then(
-                                    if (bottomFadeFraction > 0.002f || sideFadeFraction > 0.002f) {
-                                        Modifier.flagshipCoverMorphFade(
-                                            bottomShare = { bottomFadeFraction },
-                                            sideShare = { sideFadeFraction },
-                                        )
-                                    } else {
-                                        Modifier
-                                    },
+                                .flagshipCoverMorphFade(
+                                    bottomShare = bottomFadeFraction,
+                                    sideShare = sideFadeFraction,
                                 ),
-                        )
+                        ) {
+                            FlagshipCarouselPictures(
+                                carousel = carousel,
+                                fallbackUrl = artUrl,
+                                parallax = if (edgeToEdge) 0.3f else 0f,
+                                cardShape = if (edgeToEdge) null else artClipShape,
+                                cardGap = coverSwipeGap,
+                                modifier = Modifier.fillMaxSize(),
+                            ) { slotUrl, picModifier ->
+                                if (!slotUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(context)
+                                            .data(slotUrl)
+                                            .size(CoilSize(1024, 1024))
+                                            .crossfade(true)
+                                            .build(),
+                                        contentDescription = track.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = picModifier,
+                                    )
+                                } else {
+                                    Box(contentAlignment = Alignment.Center, modifier = picModifier) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_itune_waves),
+                                            contentDescription = null,
+                                            tint = Color.White.copy(alpha = 0.52f),
+                                            modifier = Modifier.size(56.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     } else {
                         Icon(
                             painter = painterResource(R.drawable.ic_itune_waves),
@@ -543,8 +634,8 @@ fun FlagshipPlayerScreen(
                     }
                 }
 
-                // Live Canvas Video Player (keeps playing smoothly behind Lyrics & Queue so captured frames drive continuous backdrop)
-                if (canvas != null && sp > 0.12f) {
+                // Live Canvas Video Player (keeps playing smoothly behind Lyrics & Queue so captured frames drive colorful ambient blur)
+                if (canvas != null && spOver12) {
                     val sheetBoundsInt = IntSize(
                         fullWidthPx.roundToInt().coerceAtLeast(1),
                         fullHeightPx.roundToInt().coerceAtLeast(1),
@@ -569,14 +660,16 @@ fun FlagshipPlayerScreen(
                         onAspectRatioChanged = { canvasAspect = it },
                         portraitRevealBounds = sheetBoundsInt,
                         presentationAlpha = {
-                            ((sp - 0.15f) / 0.85f).coerceIn(0f, 1f) * (1f - pageEased)
+                            ((sheetProgressProvider().coerceIn(0f, 1f) - 0.15f) / 0.85f).coerceIn(0f, 1f) *
+                                (1f - pageEased) *
+                                (1f - (abs(carousel.playingOffset) * 2f).coerceIn(0f, 1f))
                         },
-                        pausedForTransition = sp < 0.90f || (anyPopupOpen && !isSpotifyCanvas && !isPageOpen),
+                        pausedForTransition = !spSettled || (anyPopupOpen && !isSpotifyCanvas && !isPageOpen),
                         resumeDelayMs = if (isSpotifyCanvas) 1_000L else 0L,
                         onRenderedChanged = { canvasRendered = it },
                         onCoverChanged = { canvasCover.floatValue = it },
                         frameCapturePx = 32,
-                        refreshFrameEveryMs = if (hasRenderedCanvas && isPlaying && sp > 0.85f) 320L else null,
+                        refreshFrameEveryMs = if (hasRenderedCanvas && isPlaying && spOver85) 320L else null,
                         onFrameCaptured = { liveCanvasFrame = it },
                         bottomFade = when {
                             isSpotifyCanvas -> 0f
@@ -607,23 +700,26 @@ fun FlagshipPlayerScreen(
             }
 
             // Full-screen Canvas dim & progressive lower legibility gradient
-            if (hasRenderedCanvas && sp > 0.2f && pageEased < 0.99f) {
-                val canvasLayerFade = ((sp - 0.2f) / 0.8f).coerceIn(0f, 1f) * (1f - pageEased) * canvasCover.floatValue
-                if (canvasDimAlpha > 0.002f && canvasLayerFade > 0.002f) {
+            if (hasRenderedCanvas && spOver20 && pageEased < 0.99f) {
+                val canvasFadeProvider: () -> Float = {
+                    val sp = sheetProgressProvider().coerceIn(0f, 1f)
+                    ((sp - 0.2f) / 0.8f).coerceIn(0f, 1f) * (1f - pageEased) * canvasCover.floatValue
+                }
+                if (canvasDimAlpha > 0.002f) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer { alpha = canvasDimAlpha * canvasLayerFade }
+                            .graphicsLayer { alpha = canvasDimAlpha * canvasFadeProvider() }
                             .background(Color.Black),
                     )
                 }
-                if ((isSpotifyCanvas || isPortraitCanvas) && canvasLayerFade > 0.002f) {
+                if (isSpotifyCanvas || isPortraitCanvas) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .fillMaxHeight(lerpF(0.56f, 0.36f, canvasMinimizeProgress))
-                            .graphicsLayer { alpha = canvasLayerFade }
+                            .graphicsLayer { alpha = canvasFadeProvider() }
                             .background(
                                 Brush.verticalGradient(
                                     0.00f to Color.Transparent,
@@ -636,21 +732,25 @@ fun FlagshipPlayerScreen(
             }
 
             // ── Layer 3: Progressive 40dp CoverFrost & Glare-Aware ControlsShade ──
-            val fullCanvasSuppressFrost = if (hasRenderedCanvas && (isSpotifyCanvas || isPortraitCanvas)) {
-                (1f - canvasCover.floatValue * 0.85f).coerceIn(0f, 1f)
-            } else 1f
-            if (edgeToEdge && frostAlpha * fullCanvasSuppressFrost > 0.004f) {
+            if (edgeToEdge && spOver20) {
+                val fullCanvasSuppressFrost = if (hasRenderedCanvas && (isSpotifyCanvas || isPortraitCanvas)) {
+                    (1f - canvasCover.floatValue * 0.85f).coerceIn(0f, 1f)
+                } else 1f
                 FlagshipCoverFrost(
                     glassState = glassState,
                     url = artUrl,
                     colors = ambient,
-                    alpha = { frostAlpha * fullCanvasSuppressFrost * (1f - canvasMinimizeProgress * 0.65f) },
+                    alpha = {
+                        val sp = sheetProgressProvider().coerceIn(0f, 1f)
+                        val fa = smoothstep(((sp - 0.16f) / 0.42f).coerceIn(0f, 1f)) * (1f - pageEased)
+                        fa * fullCanvasSuppressFrost * (1f - canvasMinimizeProgress * 0.65f)
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            if (edgeToEdge && sp > 0.45f && !(hasRenderedCanvas && (isSpotifyCanvas || isPortraitCanvas))) {
+            if (edgeToEdge && spOver45 && !(hasRenderedCanvas && (isSpotifyCanvas || isPortraitCanvas))) {
                 FlagshipControlsShade(
-                    progressProvider = { sp },
+                    progressProvider = { sheetProgressProvider().coerceIn(0f, 1f) },
                     maxHeight = fullHeightDp,
                     fadeProvider = { (1f - pageEased) * (1f - canvasMinimizeProgress * 0.5f) },
                     glareProvider = ambient::glare,
@@ -658,11 +758,7 @@ fun FlagshipPlayerScreen(
             }
 
             // Kinetic Synced Lyrics Over Minimized Canvas (shown above minimized bottom controls)
-            val effectiveCanvasLyricsAlpha = canvasKineticLyricsAlpha *
-                ((canvasMinimizeProgress - 0.35f) / 0.65f).coerceIn(0f, 1f) *
-                (1f - pageEased) *
-                ((sp - 0.2f) / 0.8f).coerceIn(0f, 1f)
-            if (settingsState.showSyncedLyricsOverCanvas && effectiveCanvasLyricsAlpha > 0.005f) {
+            if (settingsState.showSyncedLyricsOverCanvas && showCanvasKineticLyrics && spOver20) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -679,28 +775,37 @@ fun FlagshipPlayerScreen(
                         durationMs = durationMs.coerceAtLeast(1L),
                         isPlaying = isPlaying,
                         visible = showCanvasKineticLyrics,
-                        overlayAlpha = effectiveCanvasLyricsAlpha,
+                        overlayAlpha = canvasKineticLyricsAlpha *
+                            ((canvasMinimizeProgress - 0.35f) / 0.65f).coerceIn(0f, 1f) *
+                            (1f - pageEased),
                         translatedLyrics = null,
                     )
                 }
             }
 
             // ── Layer 4: Mini Chrome Crossfade (0..0.50 sheetProgress) ──
-            if (sp < 0.50f) {
-                val miniContentAlpha = (1f - sp / 0.50f).coerceIn(0f, 1f)
-                val infoLeft = (miniArtX + miniArtSizePx + with(density) { 12.dp.toPx() }) - sheetLeft
+            if (spBelow50) {
                 val trailingMargin = with(density) { 12.dp.toPx() }
                 val rowWidthPx = (miniWidthPx - (miniArtSizePx + with(density) { 20.dp.toPx() })).coerceAtLeast(40f)
-                val topInSheet = miniTopPx - sheetTop
+                val infoLeftBase = miniArtX + miniArtSizePx + with(density) { 12.dp.toPx() }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .offset { IntOffset(infoLeft.roundToInt(), topInSheet.roundToInt()) }
-                        .size(
-                            width = with(density) { (rowWidthPx - trailingMargin).coerceAtLeast(40f).toDp() },
-                            height = with(density) { miniHeightActualPx.toDp() },
-                        )
-                        .graphicsLayer { alpha = miniContentAlpha },
+                        .layout { measurable, _ ->
+                            val sp = sheetProgressProvider().coerceIn(0f, 1f)
+                            val sLeft = lerpF(miniLeftPx, 0f, sp)
+                            val sTop = lerpF(miniTopPx, 0f, sp)
+                            val w = (rowWidthPx - trailingMargin).roundToInt().coerceAtLeast(40)
+                            val h = miniHeightActualPx.roundToInt().coerceAtLeast(1)
+                            val placeable = measurable.measure(Constraints.fixed(w, h))
+                            layout(w, h) {
+                                placeable.place((infoLeftBase - sLeft).roundToInt(), (miniTopPx - sTop).roundToInt())
+                            }
+                        }
+                        .graphicsLayer {
+                            val sp = sheetProgressProvider().coerceIn(0f, 1f)
+                            alpha = (1f - sp / 0.50f).coerceIn(0f, 1f)
+                        },
                 ) {
                     Column(
                         verticalArrangement = Arrangement.Center,
@@ -768,7 +873,7 @@ fun FlagshipPlayerScreen(
                 else -> lyricsPillBounds
             }
 
-            if (useCardDeck && pageProgress > 0.002f && sp > 0.35f) {
+            if (useCardDeck && pageProgress > 0.002f && spOver35) {
                 FlagshipExpandingCardSurface(
                     sourceRect = activeSourceRect,
                     progress = pageEased,
@@ -776,7 +881,7 @@ fun FlagshipPlayerScreen(
                 )
             }
 
-            if (pageProgress > 0.002f && sp > 0.35f) {
+            if (pageProgress > 0.002f && spOver35) {
                 FlagshipPillMorphSurface(
                     sourceRect = activeSourceRect,
                     containerWidthPx = fullWidthPx,
@@ -829,9 +934,8 @@ fun FlagshipPlayerScreen(
             }
 
             // ── Layer 6: Shared Bottom Player Controls Chrome ──
-            // Prev | Play/Pause | Next sits centered vertically between SeekBar & Bottom Card Deck;
+            // Prev | Play/Pause | Next sits centered vertically between SeekBar & Volume Bar;
             // controls + floating page buttons slide/fade smoothly during immersive scrolling on Lyrics & Queue.
-            val baseChromeAlpha = ((sp - 0.35f) / 0.55f).coerceIn(0f, 1f)
             val pageImmersive = (activePageKind == 1 && isLyricsOpen && lyricsImmersive) ||
                 (activePageKind == 2 && isQueueOpen && queueImmersive)
             val controlsHidden by animateFloatAsState(
@@ -839,7 +943,6 @@ fun FlagshipPlayerScreen(
                 animationSpec = tween(durationMillis = 420, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)),
                 label = "flagshipChromeImmersive",
             )
-            val controlsAlpha = baseChromeAlpha * (1f - controlsHidden)
             val playerOnlyAlpha = (1f - pageEased * 2.2f).coerceIn(0f, 1f)
             val pageButtonsAlpha = ((pageEased - 0.15f) / 0.70f).coerceIn(0f, 1f)
             val effectiveCanvasMin = canvasMinimizeProgress * (1f - pageEased)
@@ -848,9 +951,8 @@ fun FlagshipPlayerScreen(
                 if (lowerDeckHeightPx > 1f) lowerDeckHeightPx else with(density) { 120.dp.toPx() }
                 ) * effectiveCanvasMin
 
-            if (baseChromeAlpha > 0.005f) {
-                val dockScrimAlpha = pageEased * controlsAlpha
-                if (dockScrimAlpha > 0.004f) {
+            if (spOver35) {
+                if (pageEased > 0.004f) {
                     val dockH = contentBottomInsetDp + 56.dp
                     Box(
                         modifier = Modifier
@@ -858,7 +960,9 @@ fun FlagshipPlayerScreen(
                             .fillMaxWidth()
                             .height(dockH)
                             .graphicsLayer {
-                                alpha = dockScrimAlpha
+                                val sp = sheetProgressProvider().coerceIn(0f, 1f)
+                                val base = ((sp - 0.35f) / 0.55f).coerceIn(0f, 1f)
+                                alpha = pageEased * base * (1f - controlsHidden)
                                 translationY = controlsHidden * with(density) { 48.dp.toPx() }
                             }
                             .background(
@@ -877,7 +981,9 @@ fun FlagshipPlayerScreen(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .graphicsLayer {
-                            alpha = controlsAlpha
+                            val sp = sheetProgressProvider().coerceIn(0f, 1f)
+                            val base = ((sp - 0.35f) / 0.55f).coerceIn(0f, 1f)
+                            alpha = base * (1f - controlsHidden)
                             translationY = controlsHidden * with(density) { 48.dp.toPx() } + canvasSlideDownPx
                             letTouchesThroughWhenHidden()
                         },
@@ -927,8 +1033,16 @@ fun FlagshipPlayerScreen(
                                 repeatMode = repeatMode,
                                 queueOpen = isQueueOpen,
                                 onPlayPause = { MusicPlayerState.togglePlayPause() },
-                                onPrevious = { MusicPlayerState.skipPrevious(forcePrevious = false) },
-                                onNext = { MusicPlayerState.skipNext() },
+                                onPrevious = {
+                                    carousel.skipWithGlide(forward = false, hasTrack = MusicPlayerState.hasPreviousTrack()) {
+                                        MusicPlayerState.skipPrevious(forcePrevious = false)
+                                    }
+                                },
+                                onNext = {
+                                    carousel.skipWithGlide(forward = true, hasTrack = MusicPlayerState.hasNextTrack()) {
+                                        MusicPlayerState.skipNext()
+                                    }
+                                },
                                 onSeekByMs = { delta ->
                                     MusicPlayerState.seekTo((positionMs + delta).coerceIn(0L, durationMs.coerceAtLeast(1L)))
                                 },
@@ -1091,11 +1205,11 @@ fun FlagshipPlayerScreen(
             }
 
             // ── Layer 7: Top Bending Pull-Down Handle ──
-            if (sp > 0.72f) {
+            if (spOver72) {
                 FlagshipPlayerHandle(
-                    sheetProgress = sp,
+                    isSettledExpanded = spSettled,
                     statusTop = statusTopDp,
-                    enabled = sp > 0.78f,
+                    enabled = spOver78,
                     isDarkPageOpen = isPageOpen,
                     onCollapse = {
                         if (isPageOpen) {

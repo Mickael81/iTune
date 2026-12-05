@@ -2457,7 +2457,7 @@ private val HandleBendSpring = spring<Float>(dampingRatio = 0.70f, stiffness = 4
 
 @Composable
 internal fun FlagshipPlayerHandle(
-    sheetProgress: Float,
+    isSettledExpanded: Boolean,
     statusTop: Dp,
     enabled: Boolean,
     isDarkPageOpen: Boolean,
@@ -2471,8 +2471,8 @@ internal fun FlagshipPlayerHandle(
         label = "flagshipHandleBend",
     )
     var idleDim by remember { mutableStateOf(false) }
-    LaunchedEffect(sheetProgress, pressed) {
-        if (sheetProgress > 0.9f && !pressed) {
+    LaunchedEffect(isSettledExpanded, pressed) {
+        if (isSettledExpanded && !pressed) {
             idleDim = false
             delay(2_600L)
             idleDim = true
@@ -2497,8 +2497,8 @@ internal fun FlagshipPlayerHandle(
     val targetBounds = remember { FloatArray(4) }
     var onLight by remember { mutableStateOf(false) }
 
-    LaunchedEffect(sheetProgress, isDarkPageOpen, view) {
-        if (isDarkPageOpen || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+    LaunchedEffect(isSettledExpanded, isDarkPageOpen, view) {
+        if (!isSettledExpanded || isDarkPageOpen || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             onLight = false
             return@LaunchedEffect
         }
@@ -2511,7 +2511,7 @@ internal fun FlagshipPlayerHandle(
         val height = with(density) { 8.dp.toPx() }
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                if (sheetProgress > 0.95f && !isDarkPageOpen) {
+                if (isSettledExpanded && !isDarkPageOpen) {
                     val cx = (targetBounds[0] + targetBounds[2]) / 2f
                     val cy = (targetBounds[1] + targetBounds[3]) / 2f
                     val rect = android.graphics.Rect(
