@@ -183,6 +183,7 @@ class ArtistHostController internal constructor(
     internal val songSortByPage = mutableStateMapOf<String, SongSort>()
     internal var searchingPageId by mutableStateOf<String?>(null)
     internal val zoomOrigins = mutableStateMapOf<String, CardZoomOrigin>()
+    internal val enteredPageIds = mutableSetOf<String>()
     internal var closingPageId by mutableStateOf<String?>(null)
 
     internal var songActions by mutableStateOf<Song?>(null)
@@ -210,6 +211,9 @@ class ArtistHostController internal constructor(
         activeShelfByPage.clear()
         detailStack.clear()
         listStates.clear()
+        zoomOrigins.clear()
+        enteredPageIds.clear()
+        closingPageId = null
     }
 
     fun clearMenus() {
@@ -257,6 +261,7 @@ class ArtistHostController internal constructor(
         songSortByPage.remove(browseId)
         listStates.remove(browseId)
         zoomOrigins.remove(browseId)
+        enteredPageIds.remove(browseId)
         val idx = detailStack.indexOfLast { it.browseId == browseId }
         if (idx >= 0) {
             detailStack.removeAt(idx)
@@ -789,7 +794,7 @@ fun ArtistScreenOverlayContent(
     modifier: Modifier = Modifier,
 ) {
     val stack = controller.detailStack
-    if (stack.isEmpty()) return
+    val topPage = stack.lastOrNull() ?: return
     val glassActive = isGlassSupported()
 
     BackHandler(enabled = controller.isOpen) {
@@ -807,24 +812,21 @@ fun ArtistScreenOverlayContent(
     val isPlaying = MusicPlayerState.isPlaying
 
     Box(modifier.fillMaxSize()) {
-        stack.forEachIndexed { index, page ->
-            val isTopLayer = index == stack.lastIndex
-            key("${page.browseId}_$index") {
-                ArtistDetailStackLayer(
-                    page = page,
-                    isRootLayer = index == 0,
-                    isTopLayer = isTopLayer,
-                    controller = controller,
-                    hasMiniPlayer = hasMiniPlayer,
-                    glassActive = glassActive,
-                    subscribedArtists = subscribedArtists,
-                    savedReleases = savedReleases,
-                    appleArtVersion = appleArtVersion,
-                    contentPadding = contentPadding,
-                    currentArtistSong = currentArtistSong,
-                    isPlaying = isPlaying,
-                )
-            }
+        key(topPage.browseId) {
+            ArtistDetailStackLayer(
+                page = topPage,
+                isRootLayer = stack.size == 1,
+                isTopLayer = true,
+                controller = controller,
+                hasMiniPlayer = hasMiniPlayer,
+                glassActive = glassActive,
+                subscribedArtists = subscribedArtists,
+                savedReleases = savedReleases,
+                appleArtVersion = appleArtVersion,
+                contentPadding = contentPadding,
+                currentArtistSong = currentArtistSong,
+                isPlaying = isPlaying,
+            )
         }
     }
 }
@@ -879,8 +881,14 @@ private fun ArtistDetailStackLayer(
         val isRelease = !isArtist
 
         val zoomOrigin = if (isRootLayer) controller.zoomOrigins[effectivePage.browseId] else null
-        val openAnim = remember(effectivePage.browseId) { Animatable(if (zoomOrigin != null) 0f else 1f) }
+        val alreadyEntered = effectivePage.browseId in controller.enteredPageIds
+        val openAnim = remember(effectivePage.browseId) {
+            Animatable(if (zoomOrigin != null && !alreadyEntered) 0f else 1f)
+        }
         val isClosing = isTopLayer && controller.closingPageId == effectivePage.browseId
+        LaunchedEffect(effectivePage.browseId) {
+            controller.enteredPageIds.add(effectivePage.browseId)
+        }
         LaunchedEffect(effectivePage.browseId, isClosing) {
             if (isClosing) {
                 openAnim.animateTo(
