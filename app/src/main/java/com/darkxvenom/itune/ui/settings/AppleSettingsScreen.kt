@@ -3727,7 +3727,7 @@ private fun buildSettingsSections(
                     SettingsStore.PLAYER_STYLE_FLAGSHIP -> "Flagship • Ambient frost backdrop, own morphing mini player, lyrics & queue"
                     SettingsStore.PLAYER_STYLE_TURNTABLE -> "Turntable • Spinning vinyl platter & draggable tonearm"
                     SettingsStore.PLAYER_STYLE_IPOD -> "iPod • Interactive metallic shell & click wheel"
-                    SettingsStore.PLAYER_STYLE_STANDBY -> "Standby • Dual-tile bedside display with clock & live lyrics"
+                    SettingsStore.PLAYER_STYLE_STANDBY -> "Standby • Dual-tile ambient display with clock & live lyrics"
                     SettingsStore.PLAYER_STYLE_STANDBY_CLOCK -> "Big Clock • Full-screen StandBy clocks & Always-On display"
                     SettingsStore.PLAYER_STYLE_POSTER -> "Poster • Editorial vinyl rim, progress ring & live word stage"
                     SettingsStore.PLAYER_STYLE_TIMELINE -> "Timeline • Playhead-split timestamps & minimalist transport"

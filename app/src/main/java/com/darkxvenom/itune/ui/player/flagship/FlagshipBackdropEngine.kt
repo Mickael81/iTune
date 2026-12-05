@@ -13,7 +13,10 @@ package com.darkxvenom.itune.ui.player.flagship
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Matrix
 import android.graphics.RuntimeShader
+import android.graphics.Shader
 import android.os.Build
 import android.util.LruCache
 import androidx.annotation.RequiresApi
@@ -339,6 +342,35 @@ private fun fastBoxBlur(bitmap: Bitmap, w: Int, h: Int, radius: Int) {
     bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
 }
 
+private const val BackdropZoom = 1.6f
+
+private const val DirectWarpShaderSource = """
+uniform float2 resolution;
+uniform float time;
+uniform float zoom;
+uniform shader image;
+
+half4 main(float2 fragCoord) {
+    float2 centre = resolution * 0.5;
+    float2 p = centre + (fragCoord - centre) / zoom;
+    float2 uv = p / resolution;
+    float t = time * 0.5;
+
+    float2 warpOffset = float2(
+        sin(uv.y * 3.0 + t) * 0.05 + cos(uv.x * 2.0 - t * 0.6) * 0.04,
+        cos(uv.x * 3.0 + t * 0.7) * 0.05 + sin(uv.y * 2.5 + t * 0.9) * 0.04
+    );
+
+    return image.eval(p + warpOffset * resolution);
+}
+"""
+
+private val sharedWarpShader: Any? by lazy {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        runCatching { RuntimeShader(DirectWarpShaderSource) }.getOrNull()
+    } else null
+}
+
 @Composable
 internal fun FlagshipCoverGradientBackdrop(
     url: String?,
@@ -346,41 +378,112 @@ internal fun FlagshipCoverGradientBackdrop(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val blurred by produceState<Bitmap?>(null, url) {
-        value = if (!url.isNullOrBlank()) loadBlurredCoverBitmap(context, url, samplePx = 112, blurRadius = 11) else null
+    val ownTime = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(url) {
+        var lastNs = 0L
+        while (isActive) {
+            withInfiniteAnimationFrameNanos { nanos ->
+                if (lastNs != 0L) {
+                    val dt = ((nanos - lastNs) / 1_000_000_000f).coerceIn(0f, 0.1f)
+                    ownTime.floatValue = (ownTime.floatValue + dt) % LoopSeconds
+                }
+                lastNs = nanos
+            }
+            delay(ClockTickMs)
+        }
     }
-    Spacer(
-        modifier = modifier
-            .fillMaxSize()
-            .drawWithCache {
-                val deep = fallbackColors.tone(ToneDeep)
-                val accent = fallbackColors.tone(ToneAccent)
-                val bgBrush = Brush.verticalGradient(
-                    listOf(accent.copy(alpha = 0.85f), deep, Color(0xFF0A0A0D)),
-                )
-                val paint = android.graphics.Paint().apply {
-                    isFilterBitmap = true
-                    alpha = 215
-                }
-                val dstRect = android.graphics.RectF()
-                onDrawBehind {
-                    drawRect(bgBrush)
+    val step by remember { derivedStateOf { floor(ownTime.floatValue * StepsPerSecond) } }
+    val blurred by produceState<Bitmap?>(null, url) {
+        value = if (!url.isNullOrBlank()) loadBlurredCoverBitmap(context, url, samplePx = 48, blurRadius = 4) else null
+    }
+    val warpShader = sharedWarpShader
+    if (warpShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Spacer(
+            modifier = modifier
+                .fillMaxSize()
+                .downscaledBackdropLayer()
+                .drawWithCache {
                     val bmp = blurred
-                    if (bmp != null) {
-                        val fit = max(size.width / bmp.width, size.height / bmp.height) * 1.15f
-                        val dw = bmp.width * fit
-                        val dh = bmp.height * fit
-                        val dx = (size.width - dw) * 0.5f
-                        val dy = (size.height - dh) * 0.5f
-                        dstRect.set(dx, dy, dx + dw, dy + dh)
-                        drawIntoCanvas { canvas ->
-                            canvas.nativeCanvas.drawBitmap(bmp, null, dstRect, paint)
+                    val shaderPair = bmp?.let { buildWarpBrushAndInput(warpShader, it, size.width, size.height) }
+                    onDrawBehind {
+                        if (shaderPair != null) {
+                            applyWarpUniforms(warpShader, shaderPair.second, size.width, size.height, step / StepsPerSecond)
+                            drawRect(brush = shaderPair.first)
+                        } else {
+                            drawRect(fallbackColors.tone(ToneDeep))
                         }
-                        drawRect(Color.Black.copy(alpha = 0.28f))
+                        drawRect(Color.Black.copy(alpha = 0.22f))
                     }
-                }
+                },
+        )
+    } else {
+        Spacer(
+            modifier = modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val deep = fallbackColors.tone(ToneDeep)
+                    val accent = fallbackColors.tone(ToneAccent)
+                    val bgBrush = Brush.verticalGradient(
+                        listOf(accent.copy(alpha = 0.85f), deep, Color(0xFF0A0A0D)),
+                    )
+                    val paint = android.graphics.Paint().apply {
+                        isFilterBitmap = true
+                        alpha = 230
+                    }
+                    val dstRect = android.graphics.RectF()
+                    onDrawBehind {
+                        drawRect(bgBrush)
+                        val bmp = blurred
+                        if (bmp != null) {
+                            val fit = max(size.width / bmp.width, size.height / bmp.height) * BackdropZoom
+                            val dw = bmp.width * fit
+                            val dh = bmp.height * fit
+                            val dx = (size.width - dw) * 0.5f
+                            val dy = (size.height - dh) * 0.5f
+                            dstRect.set(dx, dy, dx + dw, dy + dh)
+                            drawIntoCanvas { canvas ->
+                                canvas.nativeCanvas.drawBitmap(bmp, null, dstRect, paint)
+                            }
+                        }
+                        drawRect(Color.Black.copy(alpha = 0.22f))
+                    }
+                },
+        )
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun buildWarpBrushAndInput(
+    shaderObj: Any,
+    bitmap: Bitmap,
+    width: Float,
+    height: Float,
+): Pair<ShaderBrush, BitmapShader> {
+    val shader = shaderObj as RuntimeShader
+    val input = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+        filterMode = BitmapShader.FILTER_MODE_LINEAR
+        setLocalMatrix(
+            Matrix().apply {
+                setScale(width / bitmap.width.coerceAtLeast(1), height / bitmap.height.coerceAtLeast(1))
             },
-    )
+        )
+    }
+    return ShaderBrush(shader) to input
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun applyWarpUniforms(
+    shaderObj: Any,
+    input: BitmapShader,
+    width: Float,
+    height: Float,
+    timeSec: Float,
+) {
+    val shader = shaderObj as RuntimeShader
+    shader.setInputShader("image", input)
+    shader.setFloatUniform("resolution", width.coerceAtLeast(1f), height.coerceAtLeast(1f))
+    shader.setFloatUniform("time", timeSec)
+    shader.setFloatUniform("zoom", BackdropZoom)
 }
 
 /**

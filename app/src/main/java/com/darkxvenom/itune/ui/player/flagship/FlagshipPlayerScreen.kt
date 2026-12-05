@@ -13,11 +13,13 @@ package com.darkxvenom.itune.ui.player.flagship
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -60,6 +62,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -133,6 +137,7 @@ fun FlagshipPlayerScreen(
     val positionMs = MusicPlayerState.positionMs
     val durationMs = MusicPlayerState.durationMs
     val shuffleEnabled = MusicPlayerState.shuffleEnabled
+    val endlessEnabled = MusicPlayerState.endlessQueueEnabled
     val repeatMode = MusicPlayerState.repeatMode
     val isFavorite = MusicPlayerState.isFavorite(track.id)
 
@@ -173,9 +178,13 @@ fun FlagshipPlayerScreen(
     var heartBurstOffset by remember { mutableStateOf(Offset.Zero) }
 
     var titleSourceRect by remember { mutableStateOf(Rect.Zero) }
+    var cardDeckBounds by remember { mutableStateOf(Rect.Zero) }
     var lyricsPillBounds by remember { mutableStateOf(Rect.Zero) }
     var queuePillBounds by remember { mutableStateOf(Rect.Zero) }
+    var chevronBounds by remember { mutableStateOf(Rect.Zero) }
     var controlsHeightPx by remember { mutableIntStateOf(0) }
+    val deck = rememberFlagshipDeckState()
+    val useCardDeck = barMode != SettingsStore.FLAGSHIP_BAR_VOLUME
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val fullWidthDp = maxWidth
@@ -503,26 +512,35 @@ fun FlagshipPlayerScreen(
                 }
             }
 
-            // ── Layer 5: Morphing Pill Pages (Lyrics or Queue growing out of Card / Pill) ──
+            // ── Layer 5: Expanding Card / Morphing Pill Pages (Lyrics & Queue) ──
             val contentBottomInsetDp = with(density) {
                 controlsHeightPx.toDp().coerceAtLeast(150.dp)
-            }
-            val currentLyricPreview = remember(MusicPlayerState.lyrics.size, positionMs) {
-                val lines = MusicPlayerState.lyrics
-                lines.lastOrNull { it.timeMs <= positionMs }?.text ?: lines.firstOrNull()?.text
             }
             val nextQueueTrack = remember(MusicPlayerState.queue.size, MusicPlayerState.queueIndex) {
                 MusicPlayerState.queue.getOrNull(MusicPlayerState.queueIndex + 1)
             }
+            val activeSourceRect = when {
+                useCardDeck -> cardDeckBounds
+                activePageKind == 2 -> queuePillBounds
+                else -> lyricsPillBounds
+            }
+
+            if (useCardDeck && pageProgress > 0.002f && sp > 0.35f) {
+                FlagshipExpandingCardSurface(
+                    sourceRect = activeSourceRect,
+                    progress = pageEased,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
 
             if (pageProgress > 0.002f && sp > 0.35f) {
-                val activeSourceRect = if (activePageKind == 2) queuePillBounds else lyricsPillBounds
                 FlagshipPillMorphSurface(
                     sourceRect = activeSourceRect,
                     containerWidthPx = fullWidthPx,
                     containerHeightPx = fullHeightPx,
                     progress = pageProgress,
                     tintColor = ambient.seam(),
+                    isCardMode = useCardDeck,
                     modifier = Modifier.fillMaxSize(),
                 ) { _ ->
                     if (activePageKind == 2) {
@@ -531,27 +549,25 @@ fun FlagshipPlayerScreen(
                             isPlaying = isPlaying,
                             isFavorite = isFavorite,
                             contentBottomInset = contentBottomInsetDp,
+                            isActivePage = isQueueOpen,
                             onClose = {
                                 MusicPlayerState.lyricsOpen = false
                                 MusicPlayerState.queueOpen = false
                             },
                             onToggleFavorite = { MusicPlayerState.toggleFavorite(track) },
-                            onOpenMoreOptions = { ax, ay -> onOpenMoreMenu(ax, ay) },
                             onImmersiveChange = { queueImmersive = it },
                         )
                     } else {
                         FlagshipLyricsScreen(
                             track = track,
                             isPlaying = isPlaying,
-                            isFavorite = isFavorite,
                             contentBottomInset = contentBottomInsetDp,
                             softLightOnBackdrop = backdropMode != SettingsStore.FLAGSHIP_BACKDROP_BLACK,
+                            isActivePage = isLyricsOpen,
                             onClose = {
                                 MusicPlayerState.lyricsOpen = false
                                 MusicPlayerState.queueOpen = false
                             },
-                            onToggleFavorite = { MusicPlayerState.toggleFavorite(track) },
-                            onOpenMoreOptions = { ax, ay -> onOpenMoreMenu(ax, ay) },
                             onImmersiveChange = { lyricsImmersive = it },
                         )
                     }
@@ -571,95 +587,78 @@ fun FlagshipPlayerScreen(
 
             // ── Layer 6: Shared Bottom Player Controls Chrome ──
             // Prev | Play/Pause | Next sits centered vertically between SeekBar & Bottom Card Deck;
-            // controls hide smoothly during immersive scrolling in both Lyrics & Queue screens.
+            // controls + floating page buttons slide/fade smoothly during immersive scrolling on Lyrics & Queue.
             val baseChromeAlpha = ((sp - 0.35f) / 0.55f).coerceIn(0f, 1f)
-            val pageImmersive = (isLyricsOpen && lyricsImmersive) || (isQueueOpen && queueImmersive)
-            val immersiveAlpha by animateFloatAsState(
-                targetValue = if (pageImmersive) 0f else 1f,
-                animationSpec = tween(250),
+            val pageImmersive = (activePageKind == 1 && isLyricsOpen && lyricsImmersive) ||
+                (activePageKind == 2 && isQueueOpen && queueImmersive)
+            val controlsHidden by animateFloatAsState(
+                targetValue = if (pageImmersive) 1f else 0f,
+                animationSpec = tween(durationMillis = 420, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)),
                 label = "flagshipChromeImmersive",
             )
-            val chromeAlpha = baseChromeAlpha * immersiveAlpha
+            val controlsAlpha = baseChromeAlpha * (1f - controlsHidden)
             val playerOnlyAlpha = (1f - pageEased * 2.2f).coerceIn(0f, 1f)
+            val pageButtonsAlpha = ((pageEased - 0.15f) / 0.70f).coerceIn(0f, 1f)
 
-            if (chromeAlpha > 0.005f) {
-                Column(
+            if (baseChromeAlpha > 0.005f) {
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(bottom = navBottomDp + 10.dp)
                         .graphicsLayer {
-                            alpha = chromeAlpha
-                            translationY = (1f - immersiveAlpha) * with(density) { 40.dp.toPx() }
+                            alpha = controlsAlpha
+                            translationY = controlsHidden * with(density) { 48.dp.toPx() }
+                            letTouchesThroughWhenHidden()
                         },
                 ) {
-                    Box(
-                        modifier = Modifier.graphicsLayer { alpha = playerOnlyAlpha },
-                    ) {
-                        FlagshipSongInfoRow(
-                            track = track,
-                            isFavorite = isFavorite,
-                            menuExpanded = false,
-                            onToggleFavorite = { MusicPlayerState.toggleFavorite(track) },
-                            onToggleMenu = { ax, ay -> onOpenMoreMenu(ax, ay) },
-                            onTitlePositioned = { titleSourceRect = it },
-                        )
-                    }
-
-                    // Inner section measured from SeekBar downward so Lyrics/Queue buttons sit right above SeekBar
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .onSizeChanged { controlsHeightPx = it.height + with(density) { (navBottomDp + 10.dp).roundToPx() } },
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth(),
                     ) {
-                        Spacer(Modifier.height(12.dp))
-                        FlagshipProgressSlider(
-                            positionMs = positionMs,
-                            durationMs = durationMs,
-                            onSeek = { MusicPlayerState.seekTo(it) },
-                        )
-
-                        Spacer(Modifier.height(28.dp))
-
-                        FlagshipTransportRow(
-                            layoutMode = transportMode,
-                            isPlaying = isPlaying,
-                            isLoading = isLoading,
-                            playbackState = playbackState,
-                            repeatMode = repeatMode,
-                            queueOpen = isQueueOpen,
-                            onPlayPause = { MusicPlayerState.togglePlayPause() },
-                            onPrevious = { MusicPlayerState.skipPrevious(forcePrevious = false) },
-                            onNext = { MusicPlayerState.skipNext() },
-                            onSeekByMs = { delta ->
-                                MusicPlayerState.seekTo((positionMs + delta).coerceIn(0L, durationMs.coerceAtLeast(1L)))
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                alpha = playerOnlyAlpha
+                                letTouchesThroughWhenHidden()
                             },
-                            onToggleQueue = {
-                                if (isQueueOpen) {
-                                    MusicPlayerState.queueOpen = false
-                                } else {
-                                    MusicPlayerState.lyricsOpen = false
-                                    MusicPlayerState.queueOpen = true
-                                }
-                            },
-                            onToggleRepeat = { MusicPlayerState.toggleRepeat() },
-                        )
+                        ) {
+                            FlagshipSongInfoRow(
+                                track = track,
+                                isFavorite = isFavorite,
+                                menuExpanded = false,
+                                onToggleFavorite = { MusicPlayerState.toggleFavorite(track) },
+                                onToggleMenu = { ax, ay -> onOpenMoreMenu(ax, ay) },
+                                onTitlePositioned = { titleSourceRect = it },
+                            )
+                        }
 
-                        Spacer(Modifier.height(28.dp))
+                        // Measured from SeekBar downward so Lyrics/Queue viewport & floating buttons sit cleanly above SeekBar
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged { controlsHeightPx = it.height },
+                        ) {
+                            Spacer(Modifier.height(6.dp))
+                            FlagshipProgressSlider(
+                                positionMs = positionMs,
+                                durationMs = durationMs,
+                                onSeek = { MusicPlayerState.seekTo(it) },
+                            )
 
-                        if (barMode == SettingsStore.FLAGSHIP_BAR_VOLUME && !settingsState.hideVolumeBar) {
-                            FlagshipBottomBar(
-                                lyricsOpen = isLyricsOpen,
+                            Spacer(Modifier.height(16.dp))
+
+                            FlagshipTransportRow(
+                                layoutMode = transportMode,
+                                isPlaying = isPlaying,
+                                isLoading = isLoading,
+                                playbackState = playbackState,
+                                repeatMode = repeatMode,
                                 queueOpen = isQueueOpen,
-                                pageProgress = pageProgress,
-                                hideVolumeBar = settingsState.hideVolumeBar,
-                                onToggleLyrics = {
-                                    if (isLyricsOpen) {
-                                        MusicPlayerState.lyricsOpen = false
-                                    } else {
-                                        MusicPlayerState.queueOpen = false
-                                        MusicPlayerState.lyricsOpen = true
-                                    }
+                                onPlayPause = { MusicPlayerState.togglePlayPause() },
+                                onPrevious = { MusicPlayerState.skipPrevious(forcePrevious = false) },
+                                onNext = { MusicPlayerState.skipNext() },
+                                onSeekByMs = { delta ->
+                                    MusicPlayerState.seekTo((positionMs + delta).coerceIn(0L, durationMs.coerceAtLeast(1L)))
                                 },
                                 onToggleQueue = {
                                     if (isQueueOpen) {
@@ -669,34 +668,132 @@ fun FlagshipPlayerScreen(
                                         MusicPlayerState.queueOpen = true
                                     }
                                 },
-                                onLyricsPillBounds = { lyricsPillBounds = it },
-                                onQueuePillBounds = { queuePillBounds = it },
+                                onToggleRepeat = { MusicPlayerState.toggleRepeat() },
                             )
-                        } else {
-                            FlagshipCardDeck(
-                                currentLyricText = currentLyricPreview,
-                                nextTrack = nextQueueTrack,
-                                lyricsOpen = isLyricsOpen,
-                                queueOpen = isQueueOpen,
-                                onToggleLyrics = {
-                                    if (isLyricsOpen) {
-                                        MusicPlayerState.lyricsOpen = false
-                                    } else {
-                                        MusicPlayerState.queueOpen = false
-                                        MusicPlayerState.lyricsOpen = true
-                                    }
+
+                            Spacer(Modifier.height(16.dp))
+
+                            if (!useCardDeck) {
+                                FlagshipBottomBar(
+                                    lyricsOpen = isLyricsOpen,
+                                    queueOpen = isQueueOpen,
+                                    pageProgress = pageProgress,
+                                    hideVolumeBar = settingsState.hideVolumeBar,
+                                    onToggleLyrics = {
+                                        if (isLyricsOpen) {
+                                            MusicPlayerState.lyricsOpen = false
+                                        } else {
+                                            MusicPlayerState.queueOpen = false
+                                            MusicPlayerState.lyricsOpen = true
+                                        }
+                                    },
+                                    onToggleQueue = {
+                                        if (isQueueOpen) {
+                                            MusicPlayerState.queueOpen = false
+                                        } else {
+                                            MusicPlayerState.lyricsOpen = false
+                                            MusicPlayerState.queueOpen = true
+                                        }
+                                    },
+                                    onLyricsPillBounds = { lyricsPillBounds = it },
+                                    onQueuePillBounds = { queuePillBounds = it },
+                                    modifier = Modifier.padding(bottom = navBottomDp + 12.dp),
+                                )
+                            } else {
+                                FlagshipPlayerCardDeck(
+                                    deck = deck,
+                                    lyricsLines = MusicPlayerState.lyrics.toList(),
+                                    positionProvider = { MusicPlayerState.positionMs },
+                                    nextTrack = nextQueueTrack,
+                                    lyricsProgress = if (activePageKind == 1) pageEased else 0f,
+                                    queueProgress = if (activePageKind == 2) pageEased else 0f,
+                                    onOpenLyrics = {
+                                        if (isLyricsOpen) {
+                                            MusicPlayerState.lyricsOpen = false
+                                        } else {
+                                            MusicPlayerState.queueOpen = false
+                                            MusicPlayerState.lyricsOpen = true
+                                        }
+                                    },
+                                    onOpenQueue = {
+                                        if (isQueueOpen) {
+                                            MusicPlayerState.queueOpen = false
+                                        } else {
+                                            MusicPlayerState.lyricsOpen = false
+                                            MusicPlayerState.queueOpen = true
+                                        }
+                                    },
+                                    onCardRect = { cardDeckBounds = it },
+                                    modifier = Modifier.padding(
+                                        start = 26.dp,
+                                        end = 26.dp,
+                                        bottom = (navBottomDp - 14.dp).coerceAtLeast(0.dp),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+
+                    // Stacked floating circular buttons anchored directly above SeekBar on Lyrics & Queue
+                    if (pageButtonsAlpha > 0.005f) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(
+                                    end = FlagshipHorizontalPadding,
+                                    bottom = contentBottomInsetDp + 10.dp,
+                                )
+                                .graphicsLayer {
+                                    alpha = pageButtonsAlpha
+                                    letTouchesThroughWhenHidden()
                                 },
-                                onToggleQueue = {
-                                    if (isQueueOpen) {
-                                        MusicPlayerState.queueOpen = false
-                                    } else {
-                                        MusicPlayerState.lyricsOpen = false
-                                        MusicPlayerState.queueOpen = true
-                                    }
+                        ) {
+                            FlagshipPressScaleButton(
+                                iconRes = R.drawable.flagship_expand_less,
+                                tint = Color.White,
+                                containerColor = Color.White.copy(alpha = 0.14f),
+                                contentDescription = "Track actions",
+                                modifier = Modifier.onGloballyPositioned { chevronBounds = it.boundsInWindow() },
+                                onClick = {
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    onOpenMoreMenu(chevronBounds.center.x, chevronBounds.top)
                                 },
-                                onLyricsCardBounds = { lyricsPillBounds = it },
-                                onQueueCardBounds = { queuePillBounds = it },
                             )
+                            if (activePageKind == 2) {
+                                FlagshipPressScaleButton(
+                                    iconRes = R.drawable.flagship_shuffle,
+                                    tint = if (shuffleEnabled) Color.Black else Color.White,
+                                    containerColor = if (shuffleEnabled) Color.White else Color.White.copy(alpha = 0.14f),
+                                    contentDescription = "Shuffle",
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        MusicPlayerState.toggleShuffle()
+                                    },
+                                )
+                                FlagshipPressScaleButton(
+                                    iconRes = R.drawable.flagship_all_inclusive,
+                                    tint = if (endlessEnabled) Color.Black else Color.White,
+                                    containerColor = if (endlessEnabled) Color.White else Color.White.copy(alpha = 0.14f),
+                                    contentDescription = "Autoplay",
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        MusicPlayerState.toggleEndlessQueue()
+                                    },
+                                )
+                            } else {
+                                FlagshipPressScaleButton(
+                                    iconRes = if (isFavorite) R.drawable.flagship_heart else R.drawable.flagship_heart_outline,
+                                    tint = if (isFavorite) Color(0xFFFF375F) else Color.White,
+                                    containerColor = Color.White.copy(alpha = 0.14f),
+                                    contentDescription = if (isFavorite) "Remove favorite" else "Favorite",
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                        MusicPlayerState.toggleFavorite(track)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -922,24 +1019,37 @@ fun FlagshipSelectorPreviewCard(modifier: Modifier = Modifier) {
                 val previewLyric = MusicPlayerState.lyrics.lastOrNull { it.timeMs <= pos }?.text
                     ?: MusicPlayerState.lyrics.firstOrNull()?.text
                     ?: "Lyrics"
-                Box(
-                    contentAlignment = Alignment.CenterStart,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .padding(horizontal = 12.dp),
-                ) {
-                    Text(
-                        text = previewLyric,
-                        color = Color.White.copy(alpha = 0.88f),
-                        fontFamily = SFProDisplay,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth(0.94f)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.015f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(14.dp)),
                     )
+                    Box(
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.04f))
+                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp),
+                    ) {
+                        Text(
+                            text = previewLyric,
+                            color = Color.White.copy(alpha = 0.90f),
+                            fontFamily = SFProDisplay,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

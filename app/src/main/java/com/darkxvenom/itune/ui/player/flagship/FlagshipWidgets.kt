@@ -59,6 +59,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -68,10 +69,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -104,21 +105,28 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -132,9 +140,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -147,14 +158,15 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Size as CoilSize
 import com.darkxvenom.itune.R
-import com.darkxvenom.itune.audio.AudioDeviceCategory
-import com.darkxvenom.itune.audio.AudioOutputUiState
+import com.darkxvenom.itune.backend.LyricsLine
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.backend.MusicTrack
 import com.darkxvenom.itune.backend.highQualityThumbnail
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.ui.artist.components.ExplicitBadge
+import com.darkxvenom.itune.ui.player.AirBeatsWordTimestamp
 import com.darkxvenom.itune.ui.player.SFProDisplay
+import com.darkxvenom.itune.ui.player.styles.AppleKaraokeSweepText
 import com.darkxvenom.itune.ui.player.styles.makeStyleTimeString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -1717,62 +1729,6 @@ private fun Modifier.volumeRubberStretch(
     }
 
 @Composable
-internal fun FlagshipOutputPill(
-    audioOutputState: AudioOutputUiState,
-    onClick: (anchorX: Float, anchorY: Float) -> Unit,
-) {
-    val source = remember { MutableInteractionSource() }
-    val scale by rememberPressScale(source, pressedScale = 0.92f)
-    var bounds by remember { mutableStateOf(Rect.Zero) }
-
-    val device = audioOutputState.activeDevice
-    val iconRes = when (device?.category) {
-        AudioDeviceCategory.BLUETOOTH_BUDS -> R.drawable.ic_output_bluetooth
-        AudioDeviceCategory.WIRED_OR_USB_HEADPHONE -> R.drawable.ic_headphone
-        AudioDeviceCategory.USB_DAC -> R.drawable.ic_output_usb_dac
-        AudioDeviceCategory.CAST_DEVICE -> R.drawable.ic_cast
-        else -> R.drawable.flagship_output_phone
-    }
-    val labelText = device?.name?.takeIf { it.isNotBlank() } ?: "Phone Speaker"
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-        modifier = Modifier
-            .widthIn(min = 99.dp, max = 180.dp)
-            .height(23.dp)
-            .onGloballyPositioned { bounds = it.boundsInWindow() }
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.10f))
-            .clickable(interactionSource = source, indication = null) {
-                onClick(bounds.center.x, bounds.top)
-            }
-            .padding(horizontal = 10.dp),
-    ) {
-        Image(
-            painter = painterResource(iconRes),
-            contentDescription = labelText,
-            colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.90f)),
-            modifier = Modifier.size(13.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = labelText,
-            color = Color.White.copy(alpha = 0.90f),
-            fontFamily = SFProDisplay,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
 internal fun FlagshipPagesPill(
     lyricsOpen: Boolean,
     queueOpen: Boolean,
@@ -1859,207 +1815,487 @@ internal fun FlagshipPagesPill(
 }
 
 // ---------------------------------------------------------------------------
-// 6. Stacked Cards Bottom Deck (Lyrics <-> Next Song Stack matching Screenshots 3 & 4)
+// 6. Stacked Cards Bottom Deck (Exact PlayerBottomCardStack + MiniLyricsTicker)
 // ---------------------------------------------------------------------------
 
+internal val FlagshipPlayerCardHeight = 46.dp
+internal val FlagshipPlayerCardCorner = 24.dp
+internal val FlagshipPeekOffset = 7.dp
+internal val FlagshipPlayerDeckHeight = FlagshipPlayerCardHeight + FlagshipPeekOffset
+private val FlagshipBottomBleed = 100.dp
+private val FlagshipDeckArtSize = 28.dp
+private val FlagshipDeckArtShape = RoundedCornerShape(FlagshipDeckArtSize * 0.3f)
+private val FlagshipPeekInset = 10.dp
+private const val FlagshipBackCardScale = 0.94f
+private val FlagshipFlipDistance = 70.dp
+private val FlagshipLyricContentStart = 18.dp
+private val FlagshipQueueContentStart = 14.dp
+private val FlagshipTickerFontSize = 17.sp
+private val FlagshipTickerLineHeight = 22.sp
+private const val FlagshipCardFrontFill = 0.025f
+private const val FlagshipCardFrontBorder = 0.08f
+private const val FlagshipCardBackFill = 0.012f
+private const val FlagshipCardBackBorder = 0.04f
+private val FlagshipCardBorderWidth = 1.15.dp
+
+private val NoTouchClipShape = object : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Rectangle(Rect(-2f, -2f, -1f, -1f))
+}
+
+internal fun GraphicsLayerScope.letTouchesThroughWhenHidden() {
+    if (alpha < 0.01f) {
+        shape = NoTouchClipShape
+        clip = true
+    }
+}
+
+internal fun Modifier.flagshipBottomAnchoredSlot(
+    height: () -> Dp,
+    bottomGap: () -> Dp = { 0.dp },
+): Modifier = layout { measurable, constraints ->
+    val slot = height().roundToPx().coerceAtLeast(0)
+    val gap = bottomGap().roundToPx().coerceAtLeast(0)
+    val placeable = measurable.measure(
+        constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
+    )
+    val total = (slot + gap).coerceIn(constraints.minHeight, constraints.maxHeight)
+    layout(placeable.width, total) {
+        placeable.place(0, slot - placeable.height)
+    }
+}
+
 @Composable
-internal fun FlagshipCardDeck(
-    currentLyricText: String?,
+internal fun FlagshipPressScaleButton(
+    @DrawableRes iconRes: Int,
+    tint: Color,
+    containerColor: Color,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 34.dp,
+    rotationZ: Float = 0f,
+) {
+    val source = remember { MutableInteractionSource() }
+    val scale by rememberPressScale(source, pressedScale = 0.86f)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clickable(interactionSource = source, indication = null, onClick = onClick),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clip(CircleShape)
+                .background(containerColor),
+        ) {
+            Image(
+                painter = painterResource(iconRes),
+                contentDescription = contentDescription,
+                colorFilter = ColorFilter.tint(tint),
+                modifier = Modifier
+                    .size(18.dp)
+                    .graphicsLayer { this.rotationZ = rotationZ },
+            )
+        }
+    }
+}
+
+@Stable
+internal class FlagshipDeckState {
+    val flip = Animatable(0f)
+    var frontIndex by mutableIntStateOf(0) // 0 = Lyrics, 1 = Queue
+}
+
+@Composable
+internal fun rememberFlagshipDeckState(): FlagshipDeckState = remember { FlagshipDeckState() }
+
+@Composable
+internal fun FlagshipPlayerCardDeck(
+    deck: FlagshipDeckState,
+    lyricsLines: List<LyricsLine>,
+    positionProvider: () -> Long,
     nextTrack: MusicTrack?,
-    lyricsOpen: Boolean,
-    queueOpen: Boolean,
-    onToggleLyrics: () -> Unit,
-    onToggleQueue: () -> Unit,
-    onLyricsCardBounds: (Rect) -> Unit,
-    onQueueCardBounds: (Rect) -> Unit,
+    lyricsProgress: Float,
+    queueProgress: Float,
+    onOpenLyrics: () -> Unit,
+    onOpenQueue: () -> Unit,
+    onCardRect: (Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val flipDistancePx = with(density) { FlagshipFlipDistance.toPx() }
 
-    // User can horizontally swipe on Main Player to flip between Lyrics (front default) and Next Song
-    var userFlippedToQueue by remember { mutableStateOf(false) }
-    LaunchedEffect(lyricsOpen, queueOpen) {
-        if (lyricsOpen || queueOpen) userFlippedToQueue = false
+    fun queueFrontness(): Float {
+        val lp = lyricsProgress.coerceIn(0f, 1f)
+        val qp = queueProgress.coerceIn(0f, 1f)
+        val flip = deck.flip.value
+        return (flip + (1f - flip) * lp) * (1f - qp)
     }
 
-    // In Lyrics screen, Next Song is on top (Screenshot 3). On Main Player or Queue, Lyrics is on top (Screenshot 4).
-    val nextSongOnFront = when {
-        lyricsOpen -> true
-        queueOpen -> false
-        else -> userFlippedToQueue
-    }
-
-    val frontHeight = 58.dp
-    val peekHeight = 10.dp
-
-    var dragAccum by remember { mutableFloatStateOf(0f) }
+    val queueOnTop by remember { derivedStateOf { queueFrontness() >= 0.5f } }
+    val order = if (queueOnTop) listOf(0, 1) else listOf(1, 0) // 0 = Lyrics, 1 = Queue
 
     Box(
-        contentAlignment = Alignment.TopCenter,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp)
-            .height(frontHeight + peekHeight)
+            .height(FlagshipPlayerDeckHeight)
             .onGloballyPositioned { coords ->
-                val rect = coords.boundsInRoot()
-                onLyricsCardBounds(rect)
-                onQueueCardBounds(rect)
+                val bounds = coords.boundsInRoot()
+                val cardTop = bounds.bottom - with(density) { FlagshipPlayerCardHeight.toPx() }
+                onCardRect(Rect(bounds.left, cardTop, bounds.right, bounds.bottom + with(density) { FlagshipBottomBleed.toPx() }))
             }
-            .pointerInput(lyricsOpen, queueOpen) {
-                detectHorizontalDragGestures(
-                    onDragStart = { dragAccum = 0f },
-                    onHorizontalDrag = { change, dragAmount ->
-                        change.consume()
-                        dragAccum += dragAmount
-                    },
-                    onDragEnd = {
-                        if (abs(dragAccum) > 42f && !lyricsOpen && !queueOpen) {
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            userFlippedToQueue = !userFlippedToQueue
+            .pointerInput(deck) {
+                val slop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var claimed = false
+                    var travelled = 0f
+                    var dragAccum = 0f
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val dy = change.positionChange().y
+                        travelled += dy
+                        if (!claimed) {
+                            if (travelled < -slop) {
+                                claimed = true
+                                dragAccum = 0f
+                            } else if (travelled > slop) {
+                                break
+                            }
                         }
-                        dragAccum = 0f
+                        if (claimed) {
+                            change.consume()
+                            dragAccum += -dy
+                            val frac = (abs(dragAccum) / flipDistancePx).coerceIn(0f, 1f)
+                            val target = if (deck.frontIndex == 0) frac else 1f - frac
+                            scope.launch { deck.flip.snapTo(target) }
+                        }
+                    }
+                    if (claimed) {
+                        if (abs(dragAccum) >= flipDistancePx * 0.4f) {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            deck.frontIndex = 1 - deck.frontIndex
+                        }
+                        scope.launch {
+                            deck.flip.animateTo(
+                                targetValue = deck.frontIndex.toFloat(),
+                                animationSpec = spring(dampingRatio = 0.75f, stiffness = 400f),
+                            )
+                        }
+                    }
+                }
+            }
+            .pointerInput(deck) {
+                detectTapGestures(
+                    onTap = {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        if (queueFrontness() >= 0.5f) onOpenQueue() else onOpenLyrics()
                     },
                 )
             },
     ) {
-        // Back peeking card (sits offset downward with softer scale and clickable peek edge)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(frontHeight)
-                .offset(y = peekHeight)
-                .graphicsLayer {
-                    scaleX = 0.945f
-                    scaleY = 0.96f
-                    alpha = 0.58f
-                }
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color.White.copy(alpha = 0.07f))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
-                .clickable {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    if (nextSongOnFront) onToggleLyrics() else onToggleQueue()
-                },
-        )
-
-        // Front main stacked frosted card
-        val frontSource = remember { MutableInteractionSource() }
-        val frontPressScale by rememberPressScale(frontSource, pressedScale = 0.97f)
-        Box(
-            contentAlignment = Alignment.CenterStart,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(frontHeight)
-                .graphicsLayer {
-                    scaleX = frontPressScale
-                    scaleY = frontPressScale
-                }
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color.White.copy(alpha = 0.10f))
-                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
-                .clickable(interactionSource = frontSource, indication = null) {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    if (nextSongOnFront) onToggleQueue() else onToggleLyrics()
-                }
-                .padding(horizontal = 16.dp),
-        ) {
-            AnimatedContent(
-                targetState = nextSongOnFront,
-                transitionSpec = {
-                    (fadeIn(tween(180)) + slideInVertically { if (targetState) it / 4 else -it / 4 })
-                        .togetherWith(fadeOut(tween(140)) + slideOutVertically { if (targetState) -it / 4 else it / 4 })
-                },
-                label = "flagshipFrontCardSwitch",
-            ) { showNext ->
-                if (showNext) {
-                    // Next Song Card (matching Screenshot 3)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
+        for (page in order) {
+            key(page) {
+                DeckStackCard(
+                    frontnessProvider = {
+                        val q = queueFrontness()
+                        if (page == 1) q else 1f - q
+                    },
+                ) {
+                    if (page == 0) {
+                        FlagshipMiniLyricsTicker(
+                            lines = lyricsLines,
+                            positionProvider = positionProvider,
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color.White.copy(alpha = 0.10f)),
-                        ) {
-                            val nextArt = nextTrack?.thumbnailUrl?.highQualityThumbnail() ?: nextTrack?.thumbnailUrl
-                            if (!nextArt.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(context)
-                                        .data(nextArt)
-                                        .size(CoilSize(128, 128))
-                                        .crossfade(true)
-                                        .build(),
-                                    contentDescription = nextTrack?.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            } else {
-                                Image(
-                                    painter = painterResource(R.drawable.flagship_queue),
-                                    contentDescription = null,
-                                    colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.72f)),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Next Song",
-                                color = Color.White.copy(alpha = 0.62f),
-                                fontFamily = SFProDisplay,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                            )
-                            Text(
-                                text = if (nextTrack != null) {
-                                    if (nextTrack.artists.isNotBlank()) "${nextTrack.title} - ${nextTrack.artists}"
-                                    else nextTrack.title
-                                } else {
-                                    "End of Queue"
-                                },
-                                color = Color.White.copy(alpha = 0.94f),
-                                fontFamily = SFProDisplay,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                } else {
-                    // Lyrics Preview Card (matching Screenshot 4: live/first lyric line)
-                    val displayLine = currentLyricText?.takeIf { it.isNotBlank() } ?: "Lyrics"
-                    AnimatedContent(
-                        targetState = displayLine,
-                        transitionSpec = {
-                            (fadeIn(tween(220)) + slideInVertically { it / 2 })
-                                .togetherWith(fadeOut(tween(160)) + slideOutVertically { -it / 2 })
-                        },
-                        label = "flagshipMiniLyricsLine",
-                    ) { line ->
-                        Text(
-                            text = line,
-                            color = Color.White.copy(alpha = 0.88f),
-                            fontFamily = SFProDisplay,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .flagshipTrailingFade(0.08f),
+                                .fillMaxSize()
+                                .padding(horizontal = FlagshipLyricContentStart),
+                        )
+                    } else {
+                        FlagshipNextSongCardRow(
+                            nextTrack = nextTrack,
+                            context = context,
                         )
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun BoxScope.DeckStackCard(
+    frontnessProvider: () -> Float,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(FlagshipPlayerCardHeight)
+            .align(Alignment.BottomCenter)
+            .graphicsLayer {
+                val f = frontnessProvider().coerceIn(0f, 1f)
+                val scale = FlagshipBackCardScale + (1f - FlagshipBackCardScale) * f
+                scaleX = scale
+                scaleY = scale
+                translationY = -FlagshipPeekOffset.toPx() * (1f - f)
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            }
+            .drawBehind {
+                val f = frontnessProvider().coerceIn(0f, 1f)
+                val inset = FlagshipPeekInset.toPx() * (1f - f)
+                val corner = FlagshipPlayerCardCorner.toPx()
+                val scale = FlagshipBackCardScale + (1f - FlagshipBackCardScale) * f
+                val otherF = 1f - f
+                val otherScale = FlagshipBackCardScale + (1f - FlagshipBackCardScale) * otherF
+                val baseH = FlagshipPlayerCardHeight.toPx()
+                val thisTop = baseH * scale + FlagshipPeekOffset.toPx() * (1f - f)
+                val otherTop = baseH * otherScale + FlagshipPeekOffset.toPx() * (1f - otherF)
+                val exposed = (thisTop - otherTop) / scale
+                val bottom = size.height + FlagshipBottomBleed.toPx()
+                val visibleBottom = if (exposed > 0f) minOf(exposed, bottom) else bottom
+                if (visibleBottom <= 0f) return@drawBehind
+
+                clipRect(bottom = visibleBottom) {
+                    val topLeft = Offset(inset, 0f)
+                    val cardSize = Size(size.width - inset * 2f, bottom)
+                    val cr = CornerRadius(corner, corner)
+                    val fillAlpha = FlagshipCardBackFill + (FlagshipCardFrontFill - FlagshipCardBackFill) * f
+                    val borderAlpha = FlagshipCardBackBorder + (FlagshipCardFrontBorder - FlagshipCardBackBorder) * f
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = fillAlpha),
+                        topLeft = topLeft,
+                        size = cardSize,
+                        cornerRadius = cr,
+                    )
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = borderAlpha),
+                        topLeft = topLeft,
+                        size = cardSize,
+                        cornerRadius = cr,
+                        style = Stroke(width = FlagshipCardBorderWidth.toPx()),
+                    )
+                }
+            },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val f = frontnessProvider().coerceIn(0f, 1f)
+                    alpha = f * f * (3f - 2f * f)
+                },
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun FlagshipMiniLyricsTicker(
+    lines: List<LyricsLine>,
+    positionProvider: () -> Long,
+    modifier: Modifier = Modifier,
+) {
+    val pos = positionProvider()
+    val shownIdx = remember(lines, pos) {
+        if (lines.isEmpty()) -1
+        else {
+            var active = -1
+            for (i in lines.indices) {
+                if (lines[i].timeMs <= pos) active = i else break
+            }
+            if (active >= 0) active else 0
+        }
+    }
+    val entry = lines.getOrNull(shownIdx)
+    val displayText = entry?.text?.takeIf { it.isNotBlank() } ?: "Lyrics"
+
+    Box(
+        contentAlignment = Alignment.CenterStart,
+        modifier = modifier.clip(RoundedCornerShape(10.dp)),
+    ) {
+        AnimatedContent(
+            targetState = displayText,
+            transitionSpec = {
+                (slideInVertically(spring(dampingRatio = 0.86f, stiffness = 180f)) { it } + fadeIn(tween(220)))
+                    .togetherWith(slideOutVertically(spring(dampingRatio = 0.86f, stiffness = 180f)) { -it } + fadeOut(tween(160)))
+            },
+            label = "flagshipMiniLyricsTicker",
+        ) { text ->
+            val words = remember(entry, text) {
+                if (entry != null && entry.words.isNotEmpty() && text == entry.text) {
+                    entry.words.map { w ->
+                        AirBeatsWordTimestamp(
+                            text = w.text,
+                            startTime = w.startMs / 1000.0,
+                            endTime = (w.endMs.coerceAtLeast(w.startMs + 80L)) / 1000.0,
+                        )
+                    }
+                } else null
+            }
+            if (words != null && words.isNotEmpty()) {
+                val activeAmp = remember { { 1f } }
+                val baseColor = remember { ColorProducer { Color.White.copy(alpha = 0.45f) } }
+                AppleKaraokeSweepText(
+                    text = text,
+                    words = words,
+                    positionProvider = positionProvider,
+                    waveAmplitudeProvider = activeAmp,
+                    baseColor = baseColor,
+                    highlightColor = Color.White,
+                    fontSize = FlagshipTickerFontSize,
+                    lineHeight = FlagshipTickerLineHeight,
+                    fontFamily = SFProDisplay,
+                    highBloom = true,
+                    textAlign = TextAlign.Start,
+                    fontWeight = FontWeight.Bold,
+                )
+            } else {
+                Text(
+                    text = text,
+                    color = Color.White,
+                    fontFamily = SFProDisplay,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = FlagshipTickerFontSize,
+                    lineHeight = FlagshipTickerLineHeight,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .flagshipTrailingFade(0.14f)
+                        .basicMarquee(iterations = 1, initialDelayMillis = 1500, velocity = 30.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlagshipNextSongCardRow(
+    nextTrack: MusicTrack?,
+    context: Context,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(FlagshipPlayerCardHeight)
+            .padding(horizontal = FlagshipQueueContentStart),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(FlagshipDeckArtSize)
+                .clip(FlagshipDeckArtShape)
+                .background(Color.White.copy(alpha = 0.10f)),
+        ) {
+            val nextArt = nextTrack?.thumbnailUrl?.highQualityThumbnail() ?: nextTrack?.thumbnailUrl
+            if (!nextArt.isNullOrBlank()) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(nextArt)
+                        .size(CoilSize(128, 128))
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = nextTrack?.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Image(
+                    painter = painterResource(R.drawable.flagship_queue),
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.72f)),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f).flagshipTrailingFade(0.14f)) {
+            Text(
+                text = "Next Song",
+                color = Color.White.copy(alpha = 0.50f),
+                fontFamily = SFProDisplay,
+                fontWeight = FontWeight.Medium,
+                fontSize = 11.sp,
+                lineHeight = 11.sp,
+                maxLines = 1,
+            )
+            Text(
+                text = if (nextTrack != null) {
+                    if (nextTrack.artists.isNotBlank()) "${nextTrack.title} - ${nextTrack.artists}"
+                    else nextTrack.title
+                } else {
+                    "End of Queue"
+                },
+                color = if (nextTrack != null) Color.White else Color.White.copy(alpha = 0.55f),
+                fontFamily = SFProDisplay,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                lineHeight = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun FlagshipExpandingCardSurface(
+    sourceRect: Rect,
+    progress: Float,
+    modifier: Modifier = Modifier,
+) {
+    val active = progress > 0.0005f && progress < 0.9995f
+    if (!active) return
+    val t = progress.coerceIn(0f, 1f)
+    Spacer(
+        modifier = modifier
+            .fillMaxSize()
+            .drawBehind {
+                val dim = 0.22f * sin(PI.toFloat() * t)
+                if (dim > 0.002f) drawRect(Color.Black.copy(alpha = dim))
+
+                val card = if (sourceRect.width > 4f && sourceRect.height > 4f) {
+                    sourceRect
+                } else {
+                    val m = 26.dp.toPx()
+                    Rect(m, size.height - FlagshipPlayerCardHeight.toPx(), size.width - m, size.height + 100.dp.toPx())
+                }
+                val l = card.left * (1f - t)
+                val tp = card.top * (1f - t)
+                val r = card.right + (size.width - card.right) * t
+                val b = card.bottom + (size.height - card.bottom) * t
+                val rad = FlagshipPlayerCardCorner.toPx() * (1f - t)
+                val corner = CornerRadius(rad, rad)
+
+                val fillAlpha = FlagshipCardFrontFill * (1f - ((t - 0.3f) / 0.65f).coerceIn(0f, 1f))
+                if (fillAlpha > 0.002f) {
+                    drawRoundRect(Color.White.copy(alpha = fillAlpha), Offset(l, tp), Size(r - l, b - tp), corner)
+                }
+                val borderAlpha = FlagshipCardFrontBorder * (1f - (t / 0.55f).coerceIn(0f, 1f))
+                if (borderAlpha > 0.002f) {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = borderAlpha),
+                        topLeft = Offset(l, tp),
+                        size = Size(r - l, b - tp),
+                        cornerRadius = corner,
+                        style = Stroke(width = FlagshipCardBorderWidth.toPx()),
+                    )
+                }
+            },
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -2073,6 +2309,7 @@ internal fun FlagshipPillMorphSurface(
     containerHeightPx: Float,
     progress: Float,
     tintColor: Color,
+    isCardMode: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable (enterProgress: Float) -> Unit,
 ) {
@@ -2085,10 +2322,10 @@ internal fun FlagshipPillMorphSurface(
         sourceRect
     } else {
         Rect(
-            left = containerWidthPx - with(density) { 80.dp.toPx() },
-            top = containerHeightPx - with(density) { 64.dp.toPx() },
-            right = containerWidthPx - with(density) { 32.dp.toPx() },
-            bottom = containerHeightPx - with(density) { 40.dp.toPx() },
+            left = with(density) { 26.dp.toPx() },
+            top = containerHeightPx - with(density) { FlagshipPlayerCardHeight.toPx() },
+            right = containerWidthPx - with(density) { 26.dp.toPx() },
+            bottom = containerHeightPx + with(density) { 100.dp.toPx() },
         )
     }
 
@@ -2097,27 +2334,26 @@ internal fun FlagshipPillMorphSurface(
     val top = startRect.top * (1f - eased)
     val right = startRect.right + (containerWidthPx - startRect.right) * eased
     val bottom = startRect.bottom + (containerHeightPx - startRect.bottom) * eased
-    val corner = lerp(12.dp, 0.dp, eased)
+    val corner = lerp(if (isCardMode) FlagshipPlayerCardCorner else 12.dp, 0.dp, eased)
     val widthDp = with(density) { (right - left).coerceAtLeast(1f).toDp() }
     val heightDp = with(density) { (bottom - top).coerceAtLeast(1f).toDp() }
 
-    // Soft uniform contrast scrim + morphing pill tint so Lyrics & Queue stay crisp
-    val bgColor = tintColor.copy(alpha = ((1f - p) * 0.28f).coerceIn(0f, 0.28f))
-    val pageScrim = Color.Black.copy(alpha = (0.20f * eased).coerceIn(0f, 0.20f))
+    val bgAlpha = if (isCardMode) 0f else ((1f - p) * 0.24f).coerceIn(0f, 0.24f)
 
     Box(
         modifier = modifier
             .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
             .size(widthDp, heightDp)
             .clip(RoundedCornerShape(corner))
-            .background(bgColor)
-            .background(pageScrim),
+            .then(
+                if (bgAlpha > 0.002f) Modifier.background(tintColor.copy(alpha = bgAlpha))
+                else Modifier,
+            ),
     ) {
-        // Inner page stays full container size and slides/scales smoothly into place
         Box(
             modifier = Modifier
                 .requiredWidth(with(density) { containerWidthPx.toDp() })
-                .height(with(density) { containerHeightPx.toDp() })
+                .requiredHeight(with(density) { containerHeightPx.toDp() })
                 .offset { IntOffset((-left).roundToInt(), (-top).roundToInt()) }
                 .graphicsLayer {
                     alpha = ((p - 0.12f) / 0.88f).coerceIn(0f, 1f)

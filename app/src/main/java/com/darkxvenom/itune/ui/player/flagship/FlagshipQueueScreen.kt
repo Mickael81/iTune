@@ -12,19 +12,16 @@
 package com.darkxvenom.itune.ui.player.flagship
 
 import android.view.HapticFeedbackConstants
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,17 +54,22 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -88,22 +90,27 @@ import com.darkxvenom.itune.backend.MusicTrack
 import com.darkxvenom.itune.backend.highQualityThumbnail
 import com.darkxvenom.itune.ui.components.AnimatedEqualizer
 import com.darkxvenom.itune.ui.player.SFProDisplay
-import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val QueueRowHeight = 60.dp
-private val QueueArtSize = 48.dp
+private val RowArtSize = 44.dp
+private val RowArtShape = RoundedCornerShape(8.dp)
+private val HandleSize = 44.dp
 private val QueueHorizontalMargin = FlagshipHeaderArtX
+private val RowEndPadding = FlagshipHorizontalPadding + 17.dp - HandleSize / 2
 private val SwipeActionThreshold = 84.dp
+private val ListTopFade = 18.dp
+private val ListBottomFade = 96.dp
+private const val ImmersiveScrollPx = 24f
 
 /**
  * Flagship Player's dedicated Queue Screen:
  * - Flying 60.dp artwork header hit target + top-right Header Heart button
  * - History (with Clear action), Now Playing (with animated equalizer bars), and Playing Next sections
- * - Horizontal swipe Play Next (right, flagship_playlist_play) & Remove (left, flagship_remove)
- * - Long-press drag reorder (flagship_drag_handle) via MusicPlayerState.moveUpcomingTrack
- * - Bottom-right Infinite Queue (flagship_all_inclusive), Shuffle (flagship_shuffle), & Chevron (flagship_expand_less)
+ * - Horizontal swipe Play Next (right) & Remove (left)
+ * - Long-press drag reorder via MusicPlayerState.moveUpcomingTrack
+ * - Controls hiding driven by NestedScrollConnection (24px threshold) & tap toggle with smooth inset expansion
  */
 @Composable
 internal fun FlagshipQueueScreen(
@@ -111,9 +118,9 @@ internal fun FlagshipQueueScreen(
     isPlaying: Boolean,
     isFavorite: Boolean,
     contentBottomInset: Dp,
+    isActivePage: Boolean = true,
     onClose: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onOpenMoreOptions: (anchorX: Float, anchorY: Float) -> Unit,
     onImmersiveChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -122,7 +129,6 @@ internal fun FlagshipQueueScreen(
     val queue = MusicPlayerState.queue.toList()
     val currentIndex = MusicPlayerState.queueIndex.coerceIn(0, (queue.size - 1).coerceAtLeast(0))
     val endlessEnabled = MusicPlayerState.endlessQueueEnabled
-    val shuffleEnabled = MusicPlayerState.shuffleEnabled
 
     val historyTracks = remember(queue, currentIndex) {
         if (currentIndex > 0 && queue.isNotEmpty()) queue.subList(0, currentIndex) else emptyList()
@@ -134,28 +140,46 @@ internal fun FlagshipQueueScreen(
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = if (historyTracks.isNotEmpty()) historyTracks.size + 1 else 0,
     )
-    val isDragged by listState.interactionSource.collectIsDraggedAsState()
     var immersive by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isActivePage) {
+        if (!isActivePage) immersive = false
+    }
 
     LaunchedEffect(immersive) {
         onImmersiveChange(immersive)
     }
 
-    // Hide bottom controls on downward queue scroll; reveal on upward scroll or tap
-    LaunchedEffect(listState) {
-        var prevOffset = listState.firstVisibleItemScrollOffset
-        var prevIndex = listState.firstVisibleItemIndex
-        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
-            .collectLatest { (idx, off) ->
-                val movedDown = idx > prevIndex || (idx == prevIndex && off - prevOffset > 4)
-                val movedUp = idx < prevIndex || (idx == prevIndex && prevOffset - off > 6)
-                prevIndex = idx
-                prevOffset = off
-                if (isDragged || listState.isScrollInProgress) {
-                    if (movedDown) immersive = true
-                    else if (movedUp) immersive = false
+    val immersion by animateFloatAsState(
+        targetValue = if (immersive) 1f else 0f,
+        animationSpec = tween(durationMillis = 420, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)),
+        label = "queueImmersion",
+    )
+
+    val immersiveScrollConnection = remember {
+        var acc = 0f
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    val dy = consumed.y
+                    if (dy != 0f) {
+                        acc = if ((dy < 0f && acc > 0f) || (dy > 0f && acc < 0f)) dy else acc + dy
+                        if (acc < -ImmersiveScrollPx) {
+                            immersive = true
+                            acc = 0f
+                        } else if (acc > ImmersiveScrollPx) {
+                            immersive = false
+                            acc = 0f
+                        }
+                    }
                 }
+                return Offset.Zero
             }
+        }
     }
 
     var draggingUpcomingIndex by remember { mutableIntStateOf(-1) }
@@ -214,21 +238,42 @@ internal fun FlagshipQueueScreen(
                 }
             }
 
-            val bottomFadeStart by animateFloatAsState(
-                targetValue = if (immersive) 0.92f else 0.72f,
-                animationSpec = tween(240),
-                label = "queueBottomFade",
-            )
+            val topFadePx = with(density) { ListTopFade.toPx() }
+            val bottomFadePx = with(density) { ListBottomFade.toPx() }
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(
-                    top = 6.dp,
-                    bottom = if (immersive) 48.dp else contentBottomInset + 56.dp,
-                ),
+                contentPadding = PaddingValues(top = 6.dp, bottom = 32.dp),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .flagshipVerticalListFade(topFadeFraction = 0.05f, bottomFadeStart = bottomFadeStart),
+                    .nestedScroll(immersiveScrollConnection)
+                    .layout { measurable, constraints ->
+                        val insetPx = (contentBottomInset * (1f - immersion)).roundToPx().coerceAtLeast(0)
+                        val h = (constraints.maxHeight - insetPx).coerceAtLeast(0)
+                        val placeable = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
+                        layout(placeable.width, placeable.height) {
+                            placeable.placeRelative(0, 0)
+                        }
+                    }
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        val h = size.height
+                        if (h > 4f) {
+                            val topFrac = (topFadePx / h).coerceIn(0.01f, 0.20f)
+                            val bottomEndPx = bottomFadePx * (1f - immersion * 0.55f)
+                            val bottomFrac = (1f - bottomEndPx / h).coerceIn(topFrac + 0.05f, 0.98f)
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0f to Color.Transparent,
+                                    topFrac to Color.Black,
+                                    bottomFrac to Color.Black,
+                                    1f to Color.Transparent,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                    },
             ) {
                 if (historyTracks.isNotEmpty()) {
                     item(key = "hdr_history") {
@@ -373,53 +418,6 @@ internal fun FlagshipQueueScreen(
                         )
                     }
                 }
-            }
-        }
-
-        // Bottom-right controls row directly above SeekBar: Infinite Queue, Shuffle, Chevron (tucked when scrolling down)
-        var chevronBounds by remember { mutableStateOf(Rect.Zero) }
-        AnimatedVisibility(
-            visible = !immersive,
-            enter = fadeIn(tween(220)),
-            exit = fadeOut(tween(240)),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = FlagshipHorizontalPadding, bottom = contentBottomInset + 12.dp),
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FlagshipFloatingPageButton(
-                    iconRes = R.drawable.flagship_all_inclusive,
-                    tint = Color.White,
-                    activeFill = endlessEnabled,
-                    contentDescription = "Autoplay",
-                    onClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        MusicPlayerState.toggleEndlessQueue()
-                    },
-                )
-                FlagshipFloatingPageButton(
-                    iconRes = R.drawable.flagship_shuffle,
-                    tint = Color.White,
-                    activeFill = shuffleEnabled,
-                    contentDescription = "Shuffle",
-                    onClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        MusicPlayerState.toggleShuffle()
-                    },
-                )
-                FlagshipFloatingPageButton(
-                    iconRes = R.drawable.flagship_expand_less,
-                    tint = Color.White,
-                    contentDescription = "Track actions",
-                    modifier = Modifier.onGloballyPositioned { chevronBounds = it.boundsInWindow() },
-                    onClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        onOpenMoreOptions(chevronBounds.center.x, chevronBounds.top)
-                    },
-                )
             }
         }
     }
@@ -587,13 +585,16 @@ private fun FlagshipQueueTrackRow(
                     indication = null,
                     onClick = onTap,
                 )
-                .padding(horizontal = QueueHorizontalMargin),
+                .padding(
+                    start = QueueHorizontalMargin,
+                    end = if (showDragHandle) RowEndPadding else QueueHorizontalMargin,
+                ),
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(QueueArtSize)
-                    .clip(RoundedCornerShape(8.dp))
+                    .size(RowArtSize)
+                    .clip(RowArtShape)
                     .background(Color.White.copy(alpha = 0.08f)),
             ) {
                 val url = track.thumbnailUrl?.highQualityThumbnail() ?: track.thumbnailUrl
@@ -654,7 +655,7 @@ private fun FlagshipQueueTrackRow(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(width = 36.dp, height = QueueRowHeight)
+                        .size(width = HandleSize, height = QueueRowHeight)
                         .pointerInput(track.id) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = { onDragStart() },
