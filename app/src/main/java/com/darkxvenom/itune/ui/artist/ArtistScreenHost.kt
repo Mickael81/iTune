@@ -827,9 +827,9 @@ private fun ArtistDetailStackLayer(
     glassActive: Boolean,
     subscribedArtists: Set<String>,
     savedReleases: Set<String>,
-    appleArtVersion: Long,
+    appleArtVersion: Int,
     contentPadding: PaddingValues,
-    currentArtistSong: ArtistSong?,
+    currentArtistSong: Song?,
     isPlaying: Boolean,
 ) {
     val effectivePage = remember(page, subscribedArtists, savedReleases) {
