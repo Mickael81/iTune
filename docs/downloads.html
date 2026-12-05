@@ -898,11 +898,13 @@
 
     @media (max-width: 640px) {
       .wrap { width: calc(100% - 28px); }
-      header.masthead { padding-top: 18px; }
-      .brand img { width: 34px; height: 34px; }
-      .brand-word { font-size: 30px; }
-      .site-nav { gap: 6px; }
-      .nav-link { min-height: 36px; padding: 6px 12px; font-size: 0.8rem; }
+      header.masthead { padding-top: 18px; gap: 10px; flex-wrap: wrap; }
+      .brand { gap: 8px; }
+      .brand img { width: 28px; height: 28px; }
+      .brand-word { font-size: 24px; }
+      .site-nav { gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
+      .nav-link { min-height: 34px; padding: 6px 10px; font-size: 0.76rem; gap: 5px; }
+      .nav-link svg { width: 13px; height: 13px; }
       main { padding-top: 40px; padding-bottom: 60px; }
       h1 { font-size: clamp(2.3rem, 10vw, 3.5rem); }
       .hero-lead { font-size: 0.95rem; }
@@ -1264,7 +1266,7 @@
   </div>
 
   <script src="./js/specular.js?v=20261123-hermes-final"></script>
-  <script src="./js/github-releases.js?v=20261123-hermes-final" defer></script>
+  <script src="./js/github-releases.js?v=20261205-docs-fix" defer></script>
   <script src="./js/lenis.min.js?v=20261123-hermes-final"></script>
   <script src="./js/scroll-effects.js?v=20261123-hermes-final" defer></script>
 </body>

@@ -53,14 +53,15 @@
     .top-spacer { flex:1; }
     .top-link { color:#aaaab2; font-size:.9rem; font-weight:600; text-decoration:none; white-space:nowrap; }
     .top-link:hover { color:#fff; }
-    .mobile-jump { display:none; }
-    .layout { display:grid; grid-template-columns:238px minmax(0,1fr) 170px; gap:clamp(28px,4vw,70px); width:min(1450px,100%); min-height:calc(100vh - 72px); margin:0 auto; padding:30px 38px 90px; }
+    .mobile-jump { display:none; position:relative; z-index:2; }
+    .layout { position:relative; z-index:1; display:grid; grid-template-columns:238px minmax(0,1fr) 170px; gap:clamp(28px,4vw,70px); width:min(1450px,100%); min-height:calc(100vh - 72px); margin:0 auto; padding:30px 38px 90px; }
     .sidebar { position:sticky; top:95px; align-self:start; max-height:calc(100vh - 118px); overflow:auto; padding:4px 8px 22px 0; scrollbar-color:#ffffff27 transparent; }
     .nav-group { margin:10px 0 26px; }
     .nav-heading { margin:0 0 9px; color:#f0f0f2; font-size:.81rem; font-weight:750; }
     .nav-link { display:block; margin:2px 0; padding:7px 10px; border-radius:10px; color:#94949c; font-size:.86rem; line-height:1.35; text-decoration:none; transition:background .15s,color .15s; }
     .nav-link:hover,.nav-link.active { background:#ffffff0e; color:#fff; }
-    .article { min-width:0; padding:27px 0 0; }
+    .article { position:relative; z-index:1; min-width:0; padding:27px 0 0; }
+    .article [id] { scroll-margin-top:96px; }
     .eyebrow { margin:0 0 10px; color:var(--gold); font-size:.75rem; font-weight:750; letter-spacing:.14em; text-transform:uppercase; }
     h1,h2,h3 { font-family:"iTune SF",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:-.04em; }
     h1 { margin:0; font-size:clamp(2.8rem,6vw,5rem); line-height:1.02; }
@@ -91,7 +92,7 @@
     .right-toc a { display:block; padding:6px 0 6px 12px; border-left:1px solid #ffffff1c; color:#92929a; font-size:.8rem; line-height:1.4; text-decoration:none; }
     .right-toc a:hover,.right-toc a.active { border-left-color:#d9c36d; color:#fff; }
     .no-results { display:none; margin:30px 0; padding:22px; border:1px solid #ffffff18; border-radius:18px; color:#a5a5ad; }
-    footer { padding:23px 30px; border-top:1px solid var(--line); color:#85858e; font-size:.84rem; }
+    footer { position:relative; z-index:1; padding:23px 30px; border-top:1px solid var(--line); color:#85858e; font-size:.84rem; }
     footer .footer-inner { display:flex; max-width:1370px; align-items:center; justify-content:space-between; gap:18px; margin:auto; }
     @media(max-width:1120px) { .layout { grid-template-columns:210px minmax(0,1fr); gap:32px; padding-inline:25px; } .right-toc { display:none; } }
     @media(max-width:760px) {
@@ -275,6 +276,36 @@
         }
       }, { rootMargin: "-15% 0px -70% 0px" });
       sections.forEach((section) => navObserver.observe(section));
+    })();
+  </script>
+  <script>
+    (() => {
+      const getHeaderOffset = () => {
+        const bar = document.querySelector(".topbar");
+        return Math.round((bar ? bar.getBoundingClientRect().height : 72) + 22);
+      };
+      const scrollToDocTarget = (target, smooth = true) => {
+        if (!target) return;
+        const offset = getHeaderOffset();
+        if (window.__lenis && typeof window.__lenis.scrollTo === "function") {
+          window.__lenis.scrollTo(target, { offset: -offset, duration: smooth ? 0.9 : 0 });
+        } else {
+          const top = Math.max(0, window.scrollY + target.getBoundingClientRect().top - offset);
+          window.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
+        }
+      };
+      document.addEventListener("click", (event) => {
+        const anchor = event.target.closest('a[href^="#"]');
+        if (!anchor) return;
+        const hash = anchor.getAttribute("href");
+        if (!hash || hash === "#") return;
+        const target = document.querySelector(hash);
+        if (!target) return;
+        event.preventDefault();
+        event.stopPropagation();
+        scrollToDocTarget(target, true);
+        try { history.pushState(null, "", hash); } catch (_) {}
+      }, true);
     })();
   </script>
   <script src="./js/lenis.min.js?v=20261123-hermes-final"></script>
