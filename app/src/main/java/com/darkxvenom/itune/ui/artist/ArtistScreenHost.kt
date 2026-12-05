@@ -54,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -777,7 +778,8 @@ fun ArtistScreenOverlayContent(
     hasMiniPlayer: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val page = controller.currentPage ?: return
+    val stack = controller.detailStack
+    if (stack.isEmpty()) return
     val glassActive = isGlassSupported()
 
     BackHandler(enabled = controller.isOpen) {
@@ -787,7 +789,49 @@ fun ArtistScreenOverlayContent(
     val subscribedArtists by ArtistStateStore.subscribedArtists.collectAsStateWithLifecycle()
     val savedReleases by ArtistStateStore.savedReleases.collectAsStateWithLifecycle()
     val appleArtVersion by AppleArtistArtRepository.updates.collectAsStateWithLifecycle()
+    val contentPadding = PaddingValues(
+        top = topBarContentPadding(),
+        bottom = if (hasMiniPlayer) 210.dp else 140.dp,
+    )
+    val currentArtistSong = MusicPlayerState.currentTrack?.toArtistSong()
+    val isPlaying = MusicPlayerState.isPlaying
 
+    Box(modifier.fillMaxSize()) {
+        stack.forEachIndexed { index, page ->
+            val isTopLayer = index == stack.lastIndex
+            key("${page.browseId}_$index") {
+                ArtistDetailStackLayer(
+                    page = page,
+                    isTopLayer = isTopLayer,
+                    controller = controller,
+                    hasMiniPlayer = hasMiniPlayer,
+                    glassActive = glassActive,
+                    subscribedArtists = subscribedArtists,
+                    savedReleases = savedReleases,
+                    appleArtVersion = appleArtVersion,
+                    contentPadding = contentPadding,
+                    currentArtistSong = currentArtistSong,
+                    isPlaying = isPlaying,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistDetailStackLayer(
+    page: DetailPage,
+    isTopLayer: Boolean,
+    controller: ArtistHostController,
+    hasMiniPlayer: Boolean,
+    glassActive: Boolean,
+    subscribedArtists: Set<String>,
+    savedReleases: Set<String>,
+    appleArtVersion: Long,
+    contentPadding: PaddingValues,
+    currentArtistSong: ArtistSong?,
+    isPlaying: Boolean,
+) {
     val effectivePage = remember(page, subscribedArtists, savedReleases) {
         when (page.type) {
             BrowseType.ARTIST -> page.copy(
@@ -822,20 +866,11 @@ fun ArtistScreenOverlayContent(
         val isArtist = effectivePage.type == BrowseType.ARTIST
         val isRelease = !isArtist
 
-        val releaseLibrary = remember(savedReleases) {
-            savedReleases.associateWith { id -> LibraryState(id, true) }
-        }
-        val contentPadding = PaddingValues(
-            top = topBarContentPadding(),
-            bottom = if (hasMiniPlayer) 210.dp else 140.dp,
-        )
-        val currentArtistSong = MusicPlayerState.currentTrack?.toArtistSong()
-        val isPlaying = MusicPlayerState.isPlaying
-
         val zoomOrigin = controller.zoomOrigins[effectivePage.browseId]
         val openAnim = remember(effectivePage.browseId) { Animatable(if (zoomOrigin != null) 0f else 1f) }
-        LaunchedEffect(effectivePage.browseId, controller.closingPageId) {
-            if (controller.closingPageId == effectivePage.browseId) {
+        val isClosing = isTopLayer && controller.closingPageId == effectivePage.browseId
+        LaunchedEffect(effectivePage.browseId, isClosing) {
+            if (isClosing) {
                 openAnim.animateTo(
                     targetValue = 0f,
                     animationSpec = tween(durationMillis = 320, easing = CubicBezierEasing(0.32f, 0f, 0.2f, 1f)),
@@ -860,11 +895,10 @@ fun ArtistScreenOverlayContent(
             LocalLiquidGlassEnabled provides glassActive,
             LocalReduceDynamicBlur provides false,
         ) {
-            BoxWithConstraints(modifier.fillMaxSize()) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
                 val screenW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
                 val screenH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
                 val t = openAnim.value.coerceIn(0f, 1f)
-                val isClosing = controller.closingPageId == effectivePage.browseId
                 val isMorphing = zoomOrigin != null && t < 0.996f
 
                 if (isMorphing && zoomOrigin != null) {
@@ -917,84 +951,61 @@ fun ArtistScreenOverlayContent(
                         .layerBackdrop(controller.appBackdrop)
                         .hazeSource(state = controller.hazeState),
                 ) {
-                    AnimatedContent(
-                        targetState = effectivePage.browseId,
-                        transitionSpec = {
-                            (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 12 }) togetherWith
-                                (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -it / 12 })
-                        },
-                        label = "artist_detail_stack_transition",
-                    ) { targetId ->
-                        val shownPage = controller.detailStack.lastOrNull { it.browseId == targetId } ?: effectivePage
-                        val shownSubscribed = shownPage.copy(
-                            subscription = if (shownPage.type == BrowseType.ARTIST) {
-                                SubscriptionState(shownPage.browseId, shownPage.browseId in subscribedArtists)
-                            } else {
-                                shownPage.subscription
-                            },
-                            library = if (shownPage.type != BrowseType.ARTIST) {
-                                LibraryState(shownPage.browseId, shownPage.browseId in savedReleases)
-                            } else {
-                                shownPage.library
-                            },
-                        )
-                        val shownListState = controller.listStates.getOrPut(targetId) { LazyListState() }
-                        val shownShelf = controller.activeShelfByPage[targetId]
-                        val shownSort = controller.songSortByPage[targetId] ?: SongSort.DEFAULT
-                        val shownReleaseLibrary = buildMap {
-                            savedReleases.forEach { put(it, LibraryState(it, true)) }
-                            shownPage.sections.asSequence()
-                                .flatMap { it.items.asSequence() }
-                                .mapNotNull { it.browseId }
-                                .forEach { id -> putIfAbsent(id, LibraryState(id, false)) }
-                        }
-
-                        ITubeDetailScreen(
-                            page = shownSubscribed,
-                            currentSong = currentArtistSong,
-                            isPlaying = isPlaying,
-                            listState = shownListState,
-                            activeShelf = shownShelf,
-                            onActiveShelfChange = { shelf ->
-                                controller.activeShelfByPage[targetId] = shelf
-                            },
-                            onSongClick = { songs, idx ->
-                                controller.playSongs(songs, idx, shownPage)
-                            },
-                            onSongLongPress = controller::openSongMenu,
-                            onSongSwipe = { song ->
-                                MusicPlayerState.playNext(song.toMusicTrack())
-                                Toast.makeText(
-                                    controller.context,
-                                    "Playing \"${song.title}\" next",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            },
-                            onShuffle = { songs ->
-                                val target = shownPage.shuffle
-                                if (target != null && shownPage.type == BrowseType.ARTIST) {
-                                    controller.startArtistWatchQueue(target)
-                                } else {
-                                    controller.playSongs(songs, 0, shownPage, shuffle = true)
-                                }
-                            },
-                            onSectionItemClick = { item -> controller.onSectionItemClick(shownPage, item) },
-                            onSectionItemLongPress = controller::onSectionItemLongPress,
-                            onArtistClick = { id, name ->
-                                controller.openDetail(id, name, "Artist", null, BrowseType.ARTIST)
-                            },
-                            searching = controller.searchingPageId == targetId,
-                            onSearchingChange = { open ->
-                                controller.searchingPageId = if (open) targetId else null
-                            },
-                            onToggleLibrary = { controller.toggleReleaseSaved(shownPage.browseId) },
-                            onToggleSubscription = { controller.toggleArtistSubscription(shownPage.browseId) },
-                            releaseLibrary = shownReleaseLibrary,
-                            onToggleReleaseLibrary = controller::toggleReleaseSaved,
-                            songSort = shownSort,
-                            contentPadding = contentPadding,
-                        )
+                    val targetId = effectivePage.browseId
+                    val shownSort = controller.songSortByPage[targetId] ?: SongSort.DEFAULT
+                    val shownReleaseLibrary = buildMap {
+                        savedReleases.forEach { put(it, LibraryState(it, true)) }
+                        effectivePage.sections.asSequence()
+                            .flatMap { it.items.asSequence() }
+                            .mapNotNull { it.browseId }
+                            .forEach { id -> putIfAbsent(id, LibraryState(id, false)) }
                     }
+
+                    ITubeDetailScreen(
+                        page = effectivePage,
+                        currentSong = currentArtistSong,
+                        isPlaying = isPlaying,
+                        listState = listState,
+                        activeShelf = activeShelf,
+                        onActiveShelfChange = { shelf ->
+                            controller.activeShelfByPage[targetId] = shelf
+                        },
+                        onSongClick = { songs, idx ->
+                            controller.playSongs(songs, idx, effectivePage)
+                        },
+                        onSongLongPress = controller::openSongMenu,
+                        onSongSwipe = { song ->
+                            MusicPlayerState.playNext(song.toMusicTrack())
+                            Toast.makeText(
+                                controller.context,
+                                "Playing \"${song.title}\" next",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                        onShuffle = { songs ->
+                            val target = effectivePage.shuffle
+                            if (target != null && effectivePage.type == BrowseType.ARTIST) {
+                                controller.startArtistWatchQueue(target)
+                            } else {
+                                controller.playSongs(songs, 0, effectivePage, shuffle = true)
+                            }
+                        },
+                        onSectionItemClick = { item -> controller.onSectionItemClick(effectivePage, item) },
+                        onSectionItemLongPress = controller::onSectionItemLongPress,
+                        onArtistClick = { id, name ->
+                            controller.openDetail(id, name, "Artist", null, BrowseType.ARTIST)
+                        },
+                        searching = controller.searchingPageId == targetId,
+                        onSearchingChange = { open ->
+                            controller.searchingPageId = if (open) targetId else null
+                        },
+                        onToggleLibrary = { controller.toggleReleaseSaved(effectivePage.browseId) },
+                        onToggleSubscription = { controller.toggleArtistSubscription(effectivePage.browseId) },
+                        releaseLibrary = shownReleaseLibrary,
+                        onToggleReleaseLibrary = controller::toggleReleaseSaved,
+                        songSort = shownSort,
+                        contentPadding = contentPadding,
+                    )
 
                 val topFadeAlpha by remember(listState, isArtist, activeShelf) {
                     derivedStateOf {
