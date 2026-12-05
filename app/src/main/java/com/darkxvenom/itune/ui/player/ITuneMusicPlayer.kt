@@ -404,7 +404,7 @@ private const val CANVAS_RESUME_DELAY_MS = 1_000L
 private const val CANVAS_TAP_SLOP_FACTOR = 2.5f
 
 @Composable
-private fun rememberTrackCanvasArtwork(
+internal fun rememberTrackCanvasArtwork(
     track: MusicTrack,
     animatedArtworkEnabled: Boolean,
     canvasOverCellular: Boolean,
@@ -452,7 +452,7 @@ private fun rememberTrackCanvasArtwork(
 }
 
 @Composable
-private fun Modifier.toggleCanvasControlsOnTap(
+internal fun Modifier.toggleCanvasControlsOnTap(
     enabled: Boolean,
     onToggle: () -> Unit,
 ): Modifier {
@@ -2300,6 +2300,7 @@ fun ITuneMusicPlayer(
                 track = track,
                 sheetProgress = sp,
                 miniPlayerRectPx = miniPlayerRectPx,
+                anyPopupOpen = isMoreMenuOpen || isISharePopupOpen || isAudioOutputPopupOpen || isAudioEnginePopupOpen,
                 onCollapse = onCollapse,
                 onOpenMoreMenu = { x, y ->
                     flagshipMoreAnchorXPx = x

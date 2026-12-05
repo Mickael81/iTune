@@ -14,6 +14,7 @@ package com.darkxvenom.itune.ui.player.flagship
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,6 +47,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,8 +60,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -72,6 +77,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -84,9 +90,16 @@ import com.darkxvenom.itune.audio.AudioOutputManager
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.backend.MusicTrack
 import com.darkxvenom.itune.backend.highQualityThumbnail
+import com.darkxvenom.itune.data.artist.CanvasSource
 import com.darkxvenom.itune.data.library.SettingsStore
+import com.darkxvenom.itune.ui.artist.canvas.CanvasArtworkPlayer
+import com.darkxvenom.itune.ui.artist.canvas.CanvasContentMode
+import com.darkxvenom.itune.ui.player.CanvasKineticLyricsOverlay
 import com.darkxvenom.itune.ui.player.SFProDisplay
+import com.darkxvenom.itune.ui.player.rememberTrackCanvasArtwork
 import com.darkxvenom.itune.ui.player.styles.makeStyleTimeString
+import com.darkxvenom.itune.ui.player.toggleCanvasControlsOnTap
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.roundToInt
@@ -116,6 +129,7 @@ fun FlagshipPlayerScreen(
     track: MusicTrack,
     sheetProgress: Float,
     miniPlayerRectPx: Rect?,
+    anyPopupOpen: Boolean = false,
     onCollapse: () -> Unit,
     onOpenMoreMenu: (anchorX: Float, anchorY: Float) -> Unit,
     onOpenOutputPopup: (anchorX: Float, anchorY: Float) -> Unit,
@@ -168,8 +182,81 @@ fun FlagshipPlayerScreen(
     if (!isLyricsOpen) lyricsImmersive = false
     if (!isQueueOpen) queueImmersive = false
 
+    // ── Canvas Video State & Auto-Minimize ──
+    val canvas = rememberTrackCanvasArtwork(
+        track = track,
+        animatedArtworkEnabled = settingsState.animatedArtwork,
+        canvasOverCellular = settingsState.canvasOverCellular,
+        prioritizeSpotifyCanvas = settingsState.prioritizeSpotifyCanvas,
+        spotifyToken = settingsState.spotifySpdcToken,
+    )
+    var canvasAspect by remember(canvas?.url) { mutableFloatStateOf(0f) }
+    var canvasRendered by remember(canvas?.url) { mutableStateOf(false) }
+    val canvasCover = remember(canvas?.url) { mutableFloatStateOf(0f) }
+    var liveCanvasFrame by remember(canvas?.url) { mutableStateOf<ImageBitmap?>(null) }
+    var canvasControlsOpen by remember(canvas?.url) { mutableStateOf(true) }
+
+    val isSpotifyCanvas = canvas?.source == CanvasSource.SPOTIFY
+    val isPortraitCanvas = !isSpotifyCanvas && canvas != null && canvasAspect > 0f && canvasAspect < 0.92f
+    val hasRenderedCanvas = canvas != null && canvasRendered
+    val canvasPresentation = hasRenderedCanvas && !isPageOpen && sp > 0.85f
+
+    LaunchedEffect(
+        canvasPresentation,
+        canvasControlsOpen,
+        settingsState.spotifyCanvasAutoHide,
+        isPlaying,
+        isPageOpen,
+        anyPopupOpen,
+    ) {
+        if (!canvasPresentation || !canvasControlsOpen ||
+            !settingsState.spotifyCanvasAutoHide || !isPlaying ||
+            isPageOpen || anyPopupOpen
+        ) return@LaunchedEffect
+        delay(5_000L)
+        canvasControlsOpen = false
+    }
+
+    LaunchedEffect(canvasPresentation, isPageOpen) {
+        if (canvasPresentation && !isPageOpen) {
+            canvasControlsOpen = true
+        }
+    }
+
+    LaunchedEffect(track.id, canvasPresentation, settingsState.showSyncedLyricsOverCanvas) {
+        if (canvasPresentation && settingsState.showSyncedLyricsOverCanvas &&
+            MusicPlayerState.lyrics.isEmpty() && !MusicPlayerState.lyricsLoading
+        ) {
+            MusicPlayerState.refreshLyrics()
+        }
+    }
+
+    val canvasMinimizeProgress by animateFloatAsState(
+        targetValue = if (canvasPresentation && !canvasControlsOpen) 1f else 0f,
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        label = "flagshipCanvasMinimize",
+    )
+    val showCanvasKineticLyrics = settingsState.showSyncedLyricsOverCanvas &&
+        canvasPresentation &&
+        !canvasControlsOpen &&
+        !isPageOpen &&
+        !anyPopupOpen
+    val canvasKineticLyricsAlpha by animateFloatAsState(
+        targetValue = if (showCanvasKineticLyrics) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (showCanvasKineticLyrics) 220 else 100,
+            easing = FastOutSlowInEasing,
+        ),
+        label = "flagshipCanvasKineticLyrics",
+    )
+    val canvasDimAlpha by animateFloatAsState(
+        targetValue = if (canvasPresentation && isSpotifyCanvas && canvasControlsOpen) 0.44f else 0f,
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        label = "flagshipCanvasDim",
+    )
+
     val activeClock = rememberFlagshipAmbientClock(
-        running = sp > 0.02f && backdropMode == SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
+        running = sp > 0.02f && backdropMode == SettingsStore.FLAGSHIP_BACKDROP_AMBIENT && !hasRenderedCanvas,
     )
     val glassState = rememberFlagshipGlassState()
 
@@ -183,6 +270,7 @@ fun FlagshipPlayerScreen(
     var queuePillBounds by remember { mutableStateOf(Rect.Zero) }
     var chevronBounds by remember { mutableStateOf(Rect.Zero) }
     var controlsHeightPx by remember { mutableIntStateOf(0) }
+    var lowerDeckHeightPx by remember { mutableFloatStateOf(0f) }
     val deck = rememberFlagshipDeckState()
     val useCardDeck = barMode != SettingsStore.FLAGSHIP_BAR_VOLUME
 
@@ -270,7 +358,11 @@ fun FlagshipPlayerScreen(
                     width = with(density) { sheetWidth.toDp() },
                     height = with(density) { sheetHeight.toDp() },
                 )
-                .clip(RoundedCornerShape(sheetCornerDp)),
+                .clip(RoundedCornerShape(sheetCornerDp))
+                .toggleCanvasControlsOnTap(
+                    enabled = canvasPresentation && !anyPopupOpen && !isPageOpen,
+                    onToggle = { canvasControlsOpen = !canvasControlsOpen },
+                ),
         ) {
             // ── Layer 1: Mini pill glass shell during sp <= 0.18f handover ──
             if (miniChromeAlpha > 0.005f) {
@@ -289,7 +381,7 @@ fun FlagshipPlayerScreen(
                 )
             }
 
-            // ── Layer 2: Captured Optical Stack (Backdrop + Reflection + Veil + CoverBox) ──
+            // ── Layer 2: Captured Optical Stack (Backdrop + Continuous Canvas + Reflection + Veil + CoverBox) ──
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -303,6 +395,15 @@ fun FlagshipPlayerScreen(
                     time = activeClock,
                     modifier = Modifier.fillMaxSize(),
                 )
+
+                // Continuous live blurred video-driven backdrop for Lyrics & Queue whenever Canvas video is active
+                if (canvas != null && hasRenderedCanvas && pageEased > 0.002f) {
+                    FlagshipLiveCanvasBackdrop(
+                        frame = liveCanvasFrame,
+                        alpha = { pageEased * 0.96f },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
 
                 if (edgeToEdge && edgeWeight > 0.005f && !artUrl.isNullOrBlank()) {
                     FlagshipCoverReflection(
@@ -326,7 +427,7 @@ fun FlagshipPlayerScreen(
                     )
                 }
 
-                // CoverBox (Blurred backing behind Crisp artwork with 13% quintic DST_OUT fade + side feather)
+                // CoverBox (Blurred backing behind Crisp artwork with quintic DST_OUT fade + side feather)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -421,25 +522,147 @@ fun FlagshipPlayerScreen(
                         )
                     }
                 }
+
+                // Live Canvas Video Player (keeps playing smoothly behind Lyrics & Queue so captured frames drive continuous backdrop)
+                if (canvas != null && sp > 0.12f) {
+                    val sheetBoundsInt = IntSize(
+                        fullWidthPx.roundToInt().coerceAtLeast(1),
+                        fullHeightPx.roundToInt().coerceAtLeast(1),
+                    )
+                    val fullCanvasLayout = isSpotifyCanvas || isPortraitCanvas
+                    val clipBottomPx = remember(isPortraitCanvas, sheetBoundsInt, canvasAspect) {
+                        if (isPortraitCanvas && canvasAspect > 0f) {
+                            val viewAspect = sheetBoundsInt.width.toFloat() / sheetBoundsInt.height.toFloat()
+                            if (canvasAspect >= viewAspect) sheetBoundsInt.width / canvasAspect
+                            else sheetBoundsInt.height.toFloat()
+                        } else null
+                    }
+                    CanvasArtworkPlayer(
+                        canvas = canvas,
+                        isPlaying = isPlaying,
+                        contentMode = when {
+                            isSpotifyCanvas -> CanvasContentMode.CROP
+                            isPortraitCanvas -> CanvasContentMode.FIT_PORTRAIT
+                            else -> CanvasContentMode.CROP
+                        },
+                        alignPortraitTop = isPortraitCanvas,
+                        onAspectRatioChanged = { canvasAspect = it },
+                        portraitRevealBounds = sheetBoundsInt,
+                        presentationAlpha = {
+                            ((sp - 0.15f) / 0.85f).coerceIn(0f, 1f) * (1f - pageEased)
+                        },
+                        pausedForTransition = sp < 0.90f || (anyPopupOpen && !isSpotifyCanvas && !isPageOpen),
+                        resumeDelayMs = if (isSpotifyCanvas) 1_000L else 0L,
+                        onRenderedChanged = { canvasRendered = it },
+                        onCoverChanged = { canvasCover.floatValue = it },
+                        frameCapturePx = 64,
+                        refreshFrameEveryMs = if (isPageOpen) 110L else 280L,
+                        onFrameCaptured = { liveCanvasFrame = it },
+                        bottomFade = when {
+                            isSpotifyCanvas -> 0f
+                            isPortraitCanvas -> 0.24f
+                            edgeToEdge -> 0.34f
+                            else -> 0f
+                        },
+                        bottomFadeEndPx = clipBottomPx ?: if (!fullCanvasLayout && edgeToEdge) playerArtH else null,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .then(
+                                when {
+                                    fullCanvasLayout -> Modifier.fillMaxSize()
+                                    edgeToEdge -> Modifier
+                                        .fillMaxWidth()
+                                        .height(with(density) { playerArtH.coerceAtLeast(1f).toDp() })
+                                    else -> Modifier
+                                        .offset { IntOffset(playerArtLeft.roundToInt(), playerArtTop.roundToInt()) }
+                                        .requiredSize(
+                                            width = with(density) { playerArtW.coerceAtLeast(1f).toDp() },
+                                            height = with(density) { playerArtH.coerceAtLeast(1f).toDp() },
+                                        )
+                                        .clip(RoundedCornerShape(14.dp))
+                                },
+                            ),
+                    )
+                }
+            }
+
+            // Full-screen Canvas dim & progressive lower legibility gradient
+            if (hasRenderedCanvas && sp > 0.2f && pageEased < 0.99f) {
+                val canvasLayerFade = ((sp - 0.2f) / 0.8f).coerceIn(0f, 1f) * (1f - pageEased) * canvasCover.floatValue
+                if (canvasDimAlpha > 0.002f && canvasLayerFade > 0.002f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = canvasDimAlpha * canvasLayerFade }
+                            .background(Color.Black),
+                    )
+                }
+                if ((isSpotifyCanvas || isPortraitCanvas) && canvasLayerFade > 0.002f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .fillMaxHeight(lerpF(0.56f, 0.36f, canvasMinimizeProgress))
+                            .graphicsLayer { alpha = canvasLayerFade }
+                            .background(
+                                Brush.verticalGradient(
+                                    0.00f to Color.Transparent,
+                                    0.28f to Color.Black.copy(alpha = lerpF(0.42f, 0.36f, canvasMinimizeProgress)),
+                                    1.00f to Color.Black.copy(alpha = lerpF(0.68f, 0.72f, canvasMinimizeProgress)),
+                                ),
+                            ),
+                    )
+                }
             }
 
             // ── Layer 3: Progressive 40dp CoverFrost & Glare-Aware ControlsShade ──
-            if (edgeToEdge && frostAlpha > 0.004f) {
+            val fullCanvasSuppressFrost = if (hasRenderedCanvas && (isSpotifyCanvas || isPortraitCanvas)) {
+                (1f - canvasCover.floatValue * 0.85f).coerceIn(0f, 1f)
+            } else 1f
+            if (edgeToEdge && frostAlpha * fullCanvasSuppressFrost > 0.004f) {
                 FlagshipCoverFrost(
                     glassState = glassState,
                     url = artUrl,
                     colors = ambient,
-                    alpha = { frostAlpha },
+                    alpha = { frostAlpha * fullCanvasSuppressFrost * (1f - canvasMinimizeProgress * 0.65f) },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            if (edgeToEdge && sp > 0.45f) {
+            if (edgeToEdge && sp > 0.45f && !(hasRenderedCanvas && (isSpotifyCanvas || isPortraitCanvas))) {
                 FlagshipControlsShade(
                     progressProvider = { sp },
                     maxHeight = fullHeightDp,
-                    fadeProvider = { 1f - pageEased },
+                    fadeProvider = { (1f - pageEased) * (1f - canvasMinimizeProgress * 0.5f) },
                     glareProvider = ambient::glare,
                 )
+            }
+
+            // Kinetic Synced Lyrics Over Minimized Canvas (shown above minimized bottom controls)
+            val effectiveCanvasLyricsAlpha = canvasKineticLyricsAlpha *
+                ((canvasMinimizeProgress - 0.35f) / 0.65f).coerceIn(0f, 1f) *
+                (1f - pageEased) *
+                ((sp - 0.2f) / 0.8f).coerceIn(0f, 1f)
+            if (settingsState.showSyncedLyricsOverCanvas && effectiveCanvasLyricsAlpha > 0.005f) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            top = statusTopDp + 24.dp,
+                            bottom = navBottomDp + 220.dp,
+                        ),
+                ) {
+                    CanvasKineticLyricsOverlay(
+                        lyrics = MusicPlayerState.lyrics,
+                        positionMs = positionMs,
+                        lyricsOffsetMs = MusicPlayerState.lyricsOffsetMs,
+                        durationMs = durationMs.coerceAtLeast(1L),
+                        isPlaying = isPlaying,
+                        visible = showCanvasKineticLyrics,
+                        overlayAlpha = effectiveCanvasLyricsAlpha,
+                        translatedLyrics = null,
+                    )
+                }
             }
 
             // ── Layer 4: Mini Chrome Crossfade (0..0.50 sheetProgress) ──
@@ -562,7 +785,7 @@ fun FlagshipPlayerScreen(
                             track = track,
                             isPlaying = isPlaying,
                             contentBottomInset = contentBottomInsetDp,
-                            softLightOnBackdrop = backdropMode != SettingsStore.FLAGSHIP_BACKDROP_BLACK,
+                            softLightOnBackdrop = backdropMode != SettingsStore.FLAGSHIP_BACKDROP_BLACK || hasRenderedCanvas,
                             isActivePage = isLyricsOpen,
                             onClose = {
                                 MusicPlayerState.lyricsOpen = false
@@ -599,6 +822,11 @@ fun FlagshipPlayerScreen(
             val controlsAlpha = baseChromeAlpha * (1f - controlsHidden)
             val playerOnlyAlpha = (1f - pageEased * 2.2f).coerceIn(0f, 1f)
             val pageButtonsAlpha = ((pageEased - 0.15f) / 0.70f).coerceIn(0f, 1f)
+            val effectiveCanvasMin = canvasMinimizeProgress * (1f - pageEased)
+            val canvasDeckFade = (1f - effectiveCanvasMin * 1.45f).coerceIn(0f, 1f)
+            val canvasSlideDownPx = (
+                if (lowerDeckHeightPx > 1f) lowerDeckHeightPx else with(density) { 120.dp.toPx() }
+                ) * effectiveCanvasMin
 
             if (baseChromeAlpha > 0.005f) {
                 Box(
@@ -607,7 +835,7 @@ fun FlagshipPlayerScreen(
                         .fillMaxWidth()
                         .graphicsLayer {
                             alpha = controlsAlpha
-                            translationY = controlsHidden * with(density) { 48.dp.toPx() }
+                            translationY = controlsHidden * with(density) { 48.dp.toPx() } + canvasSlideDownPx
                             letTouchesThroughWhenHidden()
                         },
                 ) {
@@ -672,71 +900,84 @@ fun FlagshipPlayerScreen(
                                 onToggleRepeat = { MusicPlayerState.toggleRepeat() },
                             )
 
-                            Spacer(Modifier.height(if (showVolume) 12.dp else 18.dp))
+                            // Lower deck (Volume slider + Bottom Card Deck / Pill Bar): slides down & fades cleanly in minimized Canvas mode
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onSizeChanged { lowerDeckHeightPx = it.height.toFloat() }
+                                    .graphicsLayer {
+                                        alpha = canvasDeckFade
+                                        letTouchesThroughWhenHidden()
+                                    },
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Spacer(Modifier.height(if (showVolume) 12.dp else 18.dp))
 
-                            if (!useCardDeck) {
-                                FlagshipBottomBar(
-                                    lyricsOpen = isLyricsOpen,
-                                    queueOpen = isQueueOpen,
-                                    pageProgress = pageProgress,
-                                    hideVolumeBar = settingsState.hideVolumeBar,
-                                    onToggleLyrics = {
-                                        if (isLyricsOpen) {
-                                            MusicPlayerState.lyricsOpen = false
-                                        } else {
-                                            MusicPlayerState.queueOpen = false
-                                            MusicPlayerState.lyricsOpen = true
+                                    if (!useCardDeck) {
+                                        FlagshipBottomBar(
+                                            lyricsOpen = isLyricsOpen,
+                                            queueOpen = isQueueOpen,
+                                            pageProgress = pageProgress,
+                                            hideVolumeBar = settingsState.hideVolumeBar,
+                                            onToggleLyrics = {
+                                                if (isLyricsOpen) {
+                                                    MusicPlayerState.lyricsOpen = false
+                                                } else {
+                                                    MusicPlayerState.queueOpen = false
+                                                    MusicPlayerState.lyricsOpen = true
+                                                }
+                                            },
+                                            onToggleQueue = {
+                                                if (isQueueOpen) {
+                                                    MusicPlayerState.queueOpen = false
+                                                } else {
+                                                    MusicPlayerState.lyricsOpen = false
+                                                    MusicPlayerState.queueOpen = true
+                                                }
+                                            },
+                                            onLyricsPillBounds = { lyricsPillBounds = it },
+                                            onQueuePillBounds = { queuePillBounds = it },
+                                            modifier = Modifier.padding(bottom = navBottomDp + 12.dp),
+                                        )
+                                    } else {
+                                        if (showVolume) {
+                                            FlagshipVolumeRow(
+                                                modifier = Modifier.padding(horizontal = FlagshipHorizontalPadding),
+                                            )
+                                            Spacer(Modifier.height(12.dp))
                                         }
-                                    },
-                                    onToggleQueue = {
-                                        if (isQueueOpen) {
-                                            MusicPlayerState.queueOpen = false
-                                        } else {
-                                            MusicPlayerState.lyricsOpen = false
-                                            MusicPlayerState.queueOpen = true
-                                        }
-                                    },
-                                    onLyricsPillBounds = { lyricsPillBounds = it },
-                                    onQueuePillBounds = { queuePillBounds = it },
-                                    modifier = Modifier.padding(bottom = navBottomDp + 12.dp),
-                                )
-                            } else {
-                                if (showVolume) {
-                                    FlagshipVolumeRow(
-                                        modifier = Modifier.padding(horizontal = FlagshipHorizontalPadding),
-                                    )
-                                    Spacer(Modifier.height(12.dp))
+                                        FlagshipPlayerCardDeck(
+                                            deck = deck,
+                                            lyricsLines = MusicPlayerState.lyrics.toList(),
+                                            positionProvider = { MusicPlayerState.positionMs },
+                                            nextTrack = nextQueueTrack,
+                                            lyricsProgress = if (activePageKind == 1) pageEased else 0f,
+                                            queueProgress = if (activePageKind == 2) pageEased else 0f,
+                                            onOpenLyrics = {
+                                                if (isLyricsOpen) {
+                                                    MusicPlayerState.lyricsOpen = false
+                                                } else {
+                                                    MusicPlayerState.queueOpen = false
+                                                    MusicPlayerState.lyricsOpen = true
+                                                }
+                                            },
+                                            onOpenQueue = {
+                                                if (isQueueOpen) {
+                                                    MusicPlayerState.queueOpen = false
+                                                } else {
+                                                    MusicPlayerState.lyricsOpen = false
+                                                    MusicPlayerState.queueOpen = true
+                                                }
+                                            },
+                                            onCardRect = { cardDeckBounds = it },
+                                            modifier = Modifier.padding(
+                                                start = 26.dp,
+                                                end = 26.dp,
+                                                bottom = (navBottomDp + if (showVolume) 6.dp else 12.dp).coerceAtLeast(10.dp),
+                                            ),
+                                        )
+                                    }
                                 }
-                                FlagshipPlayerCardDeck(
-                                    deck = deck,
-                                    lyricsLines = MusicPlayerState.lyrics.toList(),
-                                    positionProvider = { MusicPlayerState.positionMs },
-                                    nextTrack = nextQueueTrack,
-                                    lyricsProgress = if (activePageKind == 1) pageEased else 0f,
-                                    queueProgress = if (activePageKind == 2) pageEased else 0f,
-                                    onOpenLyrics = {
-                                        if (isLyricsOpen) {
-                                            MusicPlayerState.lyricsOpen = false
-                                        } else {
-                                            MusicPlayerState.queueOpen = false
-                                            MusicPlayerState.lyricsOpen = true
-                                        }
-                                    },
-                                    onOpenQueue = {
-                                        if (isQueueOpen) {
-                                            MusicPlayerState.queueOpen = false
-                                        } else {
-                                            MusicPlayerState.lyricsOpen = false
-                                            MusicPlayerState.queueOpen = true
-                                        }
-                                    },
-                                    onCardRect = { cardDeckBounds = it },
-                                    modifier = Modifier.padding(
-                                        start = 26.dp,
-                                        end = 26.dp,
-                                        bottom = (navBottomDp + if (showVolume) 6.dp else 12.dp).coerceAtLeast(10.dp),
-                                    ),
-                                )
                             }
                         }
                     }
