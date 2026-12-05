@@ -158,12 +158,10 @@ fun FlagshipPlayerScreen(
         label = "flagshipPageProgress",
     )
 
-    var expandMenuVisible by remember { mutableStateOf(false) }
-    var expandAnchorX by remember { mutableFloatStateOf(0f) }
-    var expandAnchorY by remember { mutableFloatStateOf(0f) }
-
     var lyricsImmersive by remember { mutableStateOf(false) }
+    var queueImmersive by remember { mutableStateOf(false) }
     if (!isLyricsOpen) lyricsImmersive = false
+    if (!isQueueOpen) queueImmersive = false
 
     val activeClock = rememberFlagshipAmbientClock(
         running = sp > 0.02f && backdropMode == SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
@@ -254,7 +252,7 @@ fun FlagshipPlayerScreen(
 
         val backdropAlpha = smoothstep((sp / BackdropSolidAt).coerceIn(0f, 1f))
         val miniChromeAlpha = (1f - sp / 0.08f).coerceIn(0f, 1f)
-        val frostAlpha = smoothstep(((sp - 0.16f) / 0.42f).coerceIn(0f, 1f)) * (1f - pageEased * 0.92f)
+        val frostAlpha = smoothstep(((sp - 0.16f) / 0.42f).coerceIn(0f, 1f)) * (1f - pageEased)
 
         Box(
             modifier = Modifier
@@ -505,12 +503,13 @@ fun FlagshipPlayerScreen(
                 }
             }
 
-            // ── Layer 5: Morphing Pill Pages (Lyrics or Queue growing out of PagesPill half) ──
+            // ── Layer 5: Morphing Pill Pages (Lyrics or Queue growing out of Card / Pill) ──
             val contentBottomInsetDp = with(density) {
-                controlsHeightPx.toDp().coerceAtLeast(160.dp)
+                controlsHeightPx.toDp().coerceAtLeast(150.dp)
             }
             val currentLyricPreview = remember(MusicPlayerState.lyrics.size, positionMs) {
-                MusicPlayerState.lyrics.lastOrNull { it.timeMs <= positionMs }?.text
+                val lines = MusicPlayerState.lyrics
+                lines.lastOrNull { it.timeMs <= positionMs }?.text ?: lines.firstOrNull()?.text
             }
             val nextQueueTrack = remember(MusicPlayerState.queue.size, MusicPlayerState.queueIndex) {
                 MusicPlayerState.queue.getOrNull(MusicPlayerState.queueIndex + 1)
@@ -537,7 +536,8 @@ fun FlagshipPlayerScreen(
                                 MusicPlayerState.queueOpen = false
                             },
                             onToggleFavorite = { MusicPlayerState.toggleFavorite(track) },
-                            onOpenMenu = { expandMenuVisible = true },
+                            onOpenMoreOptions = { ax, ay -> onOpenMoreMenu(ax, ay) },
+                            onImmersiveChange = { queueImmersive = it },
                         )
                     } else {
                         FlagshipLyricsScreen(
@@ -551,7 +551,7 @@ fun FlagshipPlayerScreen(
                                 MusicPlayerState.queueOpen = false
                             },
                             onToggleFavorite = { MusicPlayerState.toggleFavorite(track) },
-                            onOpenMenu = { expandMenuVisible = true },
+                            onOpenMoreOptions = { ax, ay -> onOpenMoreMenu(ax, ay) },
                             onImmersiveChange = { lyricsImmersive = it },
                         )
                     }
@@ -570,115 +570,69 @@ fun FlagshipPlayerScreen(
             }
 
             // ── Layer 6: Shared Bottom Player Controls Chrome ──
-            // Fades in cleanly for expanded sheet; hides smoothly if Lyrics Immersive mode kicks in
+            // Prev | Play/Pause | Next sits centered vertically between SeekBar & Bottom Card Deck;
+            // controls hide smoothly during immersive scrolling in both Lyrics & Queue screens.
             val baseChromeAlpha = ((sp - 0.35f) / 0.55f).coerceIn(0f, 1f)
+            val pageImmersive = (isLyricsOpen && lyricsImmersive) || (isQueueOpen && queueImmersive)
             val immersiveAlpha by animateFloatAsState(
-                targetValue = if (lyricsImmersive && isLyricsOpen) 0f else 1f,
-                animationSpec = tween(260),
+                targetValue = if (pageImmersive) 0f else 1f,
+                animationSpec = tween(250),
                 label = "flagshipChromeImmersive",
             )
             val chromeAlpha = baseChromeAlpha * immersiveAlpha
             val playerOnlyAlpha = (1f - pageEased * 2.2f).coerceIn(0f, 1f)
-            val controlsYShift = -FlagshipControlsDrawShift * (1f - pageEased * 0.45f)
 
             if (chromeAlpha > 0.005f) {
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .onSizeChanged { controlsHeightPx = it.height }
-                        .padding(bottom = navBottomDp + 16.dp)
-                        .graphicsLayer { alpha = chromeAlpha },
+                        .padding(bottom = navBottomDp + 10.dp)
+                        .graphicsLayer {
+                            alpha = chromeAlpha
+                            translationY = (1f - immersiveAlpha) * with(density) { 40.dp.toPx() }
+                        },
                 ) {
+                    Box(
+                        modifier = Modifier.graphicsLayer { alpha = playerOnlyAlpha },
+                    ) {
+                        FlagshipSongInfoRow(
+                            track = track,
+                            isFavorite = isFavorite,
+                            menuExpanded = false,
+                            onToggleFavorite = { MusicPlayerState.toggleFavorite(track) },
+                            onToggleMenu = { ax, ay -> onOpenMoreMenu(ax, ay) },
+                            onTitlePositioned = { titleSourceRect = it },
+                        )
+                    }
+
+                    // Inner section measured from SeekBar downward so Lyrics/Queue buttons sit right above SeekBar
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .offset(y = controlsYShift),
+                            .onSizeChanged { controlsHeightPx = it.height + with(density) { (navBottomDp + 10.dp).roundToPx() } },
                     ) {
-                        Spacer(Modifier.height(16.dp))
-                        Box(
-                            modifier = Modifier.graphicsLayer { alpha = playerOnlyAlpha },
-                        ) {
-                            FlagshipSongInfoRow(
-                                track = track,
-                                isFavorite = isFavorite,
-                                menuExpanded = expandMenuVisible,
-                                onToggleFavorite = { MusicPlayerState.toggleFavorite(track) },
-                                onToggleMenu = { ax, ay ->
-                                    expandAnchorX = ax
-                                    expandAnchorY = ay
-                                    expandMenuVisible = !expandMenuVisible
-                                },
-                                onTitlePositioned = { titleSourceRect = it },
-                            )
-                        }
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(12.dp))
                         FlagshipProgressSlider(
                             positionMs = positionMs,
                             durationMs = durationMs,
                             onSeek = { MusicPlayerState.seekTo(it) },
                         )
-                    }
 
-                    Spacer(Modifier.height(22.dp))
+                        Spacer(Modifier.height(28.dp))
 
-                    FlagshipTransportRow(
-                        layoutMode = transportMode,
-                        isPlaying = isPlaying,
-                        isLoading = isLoading,
-                        playbackState = playbackState,
-                        repeatMode = repeatMode,
-                        queueOpen = isQueueOpen,
-                        onPlayPause = { MusicPlayerState.togglePlayPause() },
-                        onPrevious = { MusicPlayerState.skipPrevious(forcePrevious = false) },
-                        onNext = { MusicPlayerState.skipNext() },
-                        onSeekByMs = { delta ->
-                            MusicPlayerState.seekTo((positionMs + delta).coerceIn(0L, durationMs.coerceAtLeast(1L)))
-                        },
-                        onToggleQueue = {
-                            if (isQueueOpen) {
-                                MusicPlayerState.queueOpen = false
-                            } else {
-                                MusicPlayerState.lyricsOpen = false
-                                MusicPlayerState.queueOpen = true
-                            }
-                        },
-                        onToggleRepeat = { MusicPlayerState.toggleRepeat() },
-                    )
-
-                    Spacer(Modifier.height(18.dp))
-
-                    if (barMode == SettingsStore.FLAGSHIP_BAR_STACK && !isPageOpen) {
-                        FlagshipCardDeck(
-                            currentLyricText = currentLyricPreview,
-                            nextTrack = nextQueueTrack,
-                            audioOutputState = audioOutputState,
-                            onToggleLyrics = {
-                                MusicPlayerState.queueOpen = false
-                                MusicPlayerState.lyricsOpen = true
-                            },
-                            onToggleQueue = {
-                                MusicPlayerState.lyricsOpen = false
-                                MusicPlayerState.queueOpen = true
-                            },
-                            onOpenOutputPopup = onOpenOutputPopup,
-                            onLyricsCardBounds = { lyricsPillBounds = it },
-                            onQueueCardBounds = { queuePillBounds = it },
-                        )
-                    } else {
-                        FlagshipBottomBar(
-                            audioOutputState = audioOutputState,
-                            lyricsOpen = isLyricsOpen,
+                        FlagshipTransportRow(
+                            layoutMode = transportMode,
+                            isPlaying = isPlaying,
+                            isLoading = isLoading,
+                            playbackState = playbackState,
+                            repeatMode = repeatMode,
                             queueOpen = isQueueOpen,
-                            pageProgress = pageProgress,
-                            onOpenOutputPopup = onOpenOutputPopup,
-                            onToggleLyrics = {
-                                if (isLyricsOpen) {
-                                    MusicPlayerState.lyricsOpen = false
-                                } else {
-                                    MusicPlayerState.queueOpen = false
-                                    MusicPlayerState.lyricsOpen = true
-                                }
+                            onPlayPause = { MusicPlayerState.togglePlayPause() },
+                            onPrevious = { MusicPlayerState.skipPrevious(forcePrevious = false) },
+                            onNext = { MusicPlayerState.skipNext() },
+                            onSeekByMs = { delta ->
+                                MusicPlayerState.seekTo((positionMs + delta).coerceIn(0L, durationMs.coerceAtLeast(1L)))
                             },
                             onToggleQueue = {
                                 if (isQueueOpen) {
@@ -688,9 +642,62 @@ fun FlagshipPlayerScreen(
                                     MusicPlayerState.queueOpen = true
                                 }
                             },
-                            onLyricsPillBounds = { lyricsPillBounds = it },
-                            onQueuePillBounds = { queuePillBounds = it },
+                            onToggleRepeat = { MusicPlayerState.toggleRepeat() },
                         )
+
+                        Spacer(Modifier.height(28.dp))
+
+                        if (barMode == SettingsStore.FLAGSHIP_BAR_VOLUME && !settingsState.hideVolumeBar) {
+                            FlagshipBottomBar(
+                                lyricsOpen = isLyricsOpen,
+                                queueOpen = isQueueOpen,
+                                pageProgress = pageProgress,
+                                hideVolumeBar = settingsState.hideVolumeBar,
+                                onToggleLyrics = {
+                                    if (isLyricsOpen) {
+                                        MusicPlayerState.lyricsOpen = false
+                                    } else {
+                                        MusicPlayerState.queueOpen = false
+                                        MusicPlayerState.lyricsOpen = true
+                                    }
+                                },
+                                onToggleQueue = {
+                                    if (isQueueOpen) {
+                                        MusicPlayerState.queueOpen = false
+                                    } else {
+                                        MusicPlayerState.lyricsOpen = false
+                                        MusicPlayerState.queueOpen = true
+                                    }
+                                },
+                                onLyricsPillBounds = { lyricsPillBounds = it },
+                                onQueuePillBounds = { queuePillBounds = it },
+                            )
+                        } else {
+                            FlagshipCardDeck(
+                                currentLyricText = currentLyricPreview,
+                                nextTrack = nextQueueTrack,
+                                lyricsOpen = isLyricsOpen,
+                                queueOpen = isQueueOpen,
+                                onToggleLyrics = {
+                                    if (isLyricsOpen) {
+                                        MusicPlayerState.lyricsOpen = false
+                                    } else {
+                                        MusicPlayerState.queueOpen = false
+                                        MusicPlayerState.lyricsOpen = true
+                                    }
+                                },
+                                onToggleQueue = {
+                                    if (isQueueOpen) {
+                                        MusicPlayerState.queueOpen = false
+                                    } else {
+                                        MusicPlayerState.lyricsOpen = false
+                                        MusicPlayerState.queueOpen = true
+                                    }
+                                },
+                                onLyricsCardBounds = { lyricsPillBounds = it },
+                                onQueueCardBounds = { queuePillBounds = it },
+                            )
+                        }
                     }
                 }
             }
@@ -713,31 +720,6 @@ fun FlagshipPlayerScreen(
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
-
-            // ── Layer 8: Staggered Blurred Expand Menu Overlay (chevron action sheet) ──
-            FlagshipExpandMenuOverlay(
-                visible = expandMenuVisible,
-                isFavorite = isFavorite,
-                shuffleEnabled = shuffleEnabled,
-                repeatMode = repeatMode,
-                onDismiss = { expandMenuVisible = false },
-                onToggleFavorite = { MusicPlayerState.toggleFavorite(track) },
-                onToggleShuffle = { MusicPlayerState.toggleShuffle() },
-                onToggleRepeat = { MusicPlayerState.toggleRepeat() },
-                onOpenLyrics = {
-                    MusicPlayerState.queueOpen = false
-                    MusicPlayerState.lyricsOpen = true
-                },
-                onOpenQueue = {
-                    MusicPlayerState.lyricsOpen = false
-                    MusicPlayerState.queueOpen = true
-                },
-                onOpenMoreOptions = {
-                    val ax = if (expandAnchorX > 0f) expandAnchorX else fullWidthPx * 0.85f
-                    val ay = if (expandAnchorY > 0f) expandAnchorY else fullHeightPx * 0.65f
-                    onOpenMoreMenu(ax, ay)
-                },
-            )
         }
     }
 }
@@ -936,49 +918,28 @@ fun FlagshipSelectorPreviewCard(modifier: Modifier = Modifier) {
                     FlagshipPlayGlyph(playing = isPlaying, color = Color.White, height = 30.dp)
                     FlagshipSkipGlyph(cycle = skipCycle, backwards = false, color = Color.White, width = 32.dp)
                 }
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
+                Spacer(Modifier.height(16.dp))
+                val previewLyric = MusicPlayerState.lyrics.lastOrNull { it.timeMs <= pos }?.text
+                    ?: MusicPlayerState.lyrics.firstOrNull()?.text
+                    ?: "Lyrics"
+                Box(
+                    contentAlignment = Alignment.CenterStart,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .padding(horizontal = 12.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .height(20.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.10f))
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.flagship_output_phone),
-                            contentDescription = null,
-                            colorFilter = ColorFilter.tint(Color.White),
-                            modifier = Modifier.size(11.dp),
-                        )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .height(20.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.10f))
-                            .padding(horizontal = 12.dp),
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.flagship_lyrics),
-                            contentDescription = null,
-                            colorFilter = ColorFilter.tint(Color.White),
-                            modifier = Modifier.size(11.dp),
-                        )
-                        Image(
-                            painter = painterResource(R.drawable.flagship_queue),
-                            contentDescription = null,
-                            colorFilter = ColorFilter.tint(Color.White),
-                            modifier = Modifier.size(11.dp),
-                        )
-                    }
+                    Text(
+                        text = previewLyric,
+                        color = Color.White.copy(alpha = 0.88f),
+                        fontFamily = SFProDisplay,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

@@ -73,6 +73,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -88,6 +89,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
@@ -119,13 +121,12 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private const val ActiveLineViewportFraction = 0.055f
-private val MinPastLineVisibleHeight = 72.dp
+private const val ActiveLineViewportFraction = 0.22f
+private val MinPastLineVisibleHeight = 124.dp
 private const val TopFadeFraction = 0.10f
 private const val BottomFadeStart = 0.62f
 private const val InterludeGapMs = 4_000L
 private const val IdleRecenterDelayMs = 3_500L
-private const val ImmersiveDelayMs = 3_500L
 private const val RecenterDurationMs = 950
 private const val LyricsActiveZoom = 1.06f
 
@@ -133,7 +134,7 @@ private val LyricsFontSize = 32.sp
 private val LyricsLineHeight = 40.sp
 
 private val SmoothRecenterEasing = CubicBezierEasing(0.42f, 0f, 0.16f, 1f)
-private val DepthBlurRadii = floatArrayOf(0f, 5f, 12f)
+private val DepthBlurRadii = floatArrayOf(0f, 1.4f, 3.2f)
 
 private val SoftLightWhiteBoost = ColorFilter.colorMatrix(
     ColorMatrix(
@@ -289,14 +290,14 @@ internal fun FlagshipLyricsScreen(
     softLightOnBackdrop: Boolean,
     onClose: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onOpenMenu: () -> Unit,
+    onOpenMoreOptions: (anchorX: Float, anchorY: Float) -> Unit,
     onImmersiveChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
     val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
-    val useAppleAnim = settingsState.lyricsAnimationStyle == SettingsStore.LYRICS_ANIM_APPLE
+    val useAppleAnim = true
     val lines = MusicPlayerState.lyrics.toList()
     val isLoading = MusicPlayerState.lyricsLoading
     val offsetMs = MusicPlayerState.lyricsOffsetMs
@@ -370,12 +371,10 @@ internal fun FlagshipLyricsScreen(
     val userScrolling by remember { derivedStateOf { isDragged || (listState.isScrollInProgress && !followPlayback) } }
 
     var immersive by remember { mutableStateOf(false) }
-    var lastScrollDownAt by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(isDragged) {
         if (isDragged) {
             followPlayback = false
-            lastScrollDownAt = System.currentTimeMillis()
         }
     }
 
@@ -383,31 +382,24 @@ internal fun FlagshipLyricsScreen(
         onImmersiveChange(immersive)
     }
 
-    // Track downward manual scroll -> tuck controls after 3.5s
+    // Track downward manual scroll -> hide controls immediately; upward scroll -> show controls
     LaunchedEffect(listState) {
         var prevOffset = listState.firstVisibleItemScrollOffset
         var prevIndex = listState.firstVisibleItemIndex
         snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
             .collectLatest { (idx, off) ->
-                val movedDown = idx > prevIndex || (idx == prevIndex && off - prevOffset > 8)
-                val movedUp = idx < prevIndex || (idx == prevIndex && prevOffset - off > 12)
+                val movedDown = idx > prevIndex || (idx == prevIndex && off - prevOffset > 4)
+                val movedUp = idx < prevIndex || (idx == prevIndex && prevOffset - off > 6)
                 prevIndex = idx
                 prevOffset = off
                 if (isDragged || !followPlayback) {
                     if (movedDown) {
-                        lastScrollDownAt = System.currentTimeMillis()
+                        immersive = true
                     } else if (movedUp) {
                         immersive = false
                     }
                 }
             }
-    }
-
-    LaunchedEffect(lastScrollDownAt, isDragged) {
-        if (lastScrollDownAt > 0L && !followPlayback) {
-            delay(ImmersiveDelayMs)
-            immersive = true
-        }
     }
 
     LaunchedEffect(followPlayback, isDragged, listState.isScrollInProgress) {
@@ -416,7 +408,6 @@ internal fun FlagshipLyricsScreen(
             if (!busy) {
                 delay(IdleRecenterDelayMs)
                 followPlayback = true
-                immersive = false
             }
         }
     }
@@ -459,7 +450,7 @@ internal fun FlagshipLyricsScreen(
             .fillMaxSize()
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { if (immersive) immersive = false },
+                    onTap = { immersive = !immersive },
                 )
             },
     ) {
@@ -555,6 +546,11 @@ internal fun FlagshipLyricsScreen(
                     }
 
                     else -> {
+                        val bottomFadeStart by animateFloatAsState(
+                            targetValue = if (immersive) 0.90f else BottomFadeStart,
+                            animationSpec = tween(240),
+                            label = "lyricsBottomFade",
+                        )
                         LazyColumn(
                             state = listState,
                             contentPadding = listPadding,
@@ -564,7 +560,7 @@ internal fun FlagshipLyricsScreen(
                                     if (!softLightEnabled) {
                                         Modifier.flagshipVerticalListFade(
                                             topFadeFraction = TopFadeFraction,
-                                            bottomFadeStart = BottomFadeStart,
+                                            bottomFadeStart = bottomFadeStart,
                                         )
                                     } else {
                                         Modifier
@@ -628,6 +624,7 @@ internal fun FlagshipLyricsScreen(
                                             useAppleAnim = useAppleAnim,
                                             positionProvider = { effectivePos },
                                             softLight = softLightEnabled,
+                                            bottomFadeStart = bottomFadeStart,
                                             listCoords = listCoords,
                                             alpha = lineAlpha,
                                             scale = lineScale,
@@ -663,19 +660,30 @@ internal fun FlagshipLyricsScreen(
             }
         }
 
-        // Bottom-right floating Heart & Chevron buttons directly above Seekbar
+        // Bottom-right vertical stack of Chevron & Heart buttons above Seekbar (matches Screenshot 3)
+        var chevronBounds by remember { mutableStateOf(Rect.Zero) }
         AnimatedVisibility(
             visible = !immersive,
             enter = fadeIn(tween(220)),
-            exit = fadeOut(tween(280)),
+            exit = fadeOut(tween(240)),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = FlagshipHorizontalPadding, bottom = contentBottomInset + 14.dp),
+                .padding(end = FlagshipHorizontalPadding, bottom = contentBottomInset + 12.dp),
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                FlagshipFloatingPageButton(
+                    iconRes = R.drawable.flagship_expand_less,
+                    tint = Color.White,
+                    contentDescription = "Track actions",
+                    modifier = Modifier.onGloballyPositioned { chevronBounds = it.boundsInWindow() },
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onOpenMoreOptions(chevronBounds.center.x, chevronBounds.top)
+                    },
+                )
                 FlagshipFloatingPageButton(
                     iconRes = if (isFavorite) R.drawable.flagship_heart else R.drawable.flagship_heart_outline,
                     tint = if (isFavorite) Color(0xFFFF375F) else Color.White,
@@ -683,15 +691,6 @@ internal fun FlagshipLyricsScreen(
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                         onToggleFavorite()
-                    },
-                )
-                FlagshipFloatingPageButton(
-                    iconRes = R.drawable.flagship_expand_less,
-                    tint = Color.White,
-                    contentDescription = "Track actions",
-                    onClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        onOpenMenu()
                     },
                 )
             }
@@ -705,6 +704,7 @@ internal fun FlagshipFloatingPageButton(
     tint: Color,
     contentDescription: String,
     activeFill: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -715,7 +715,7 @@ internal fun FlagshipFloatingPageButton(
     )
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
+        modifier = modifier
             .size(36.dp)
             .graphicsLayer {
                 scaleX = pressedScale
@@ -748,6 +748,7 @@ private fun FlagshipLyricLineItem(
     useAppleAnim: Boolean,
     positionProvider: () -> Long,
     softLight: Boolean,
+    bottomFadeStart: Float,
     listCoords: Array<LayoutCoordinates?>,
     alpha: Float,
     scale: Float,
@@ -789,7 +790,7 @@ private fun FlagshipLyricLineItem(
             if (softLight && softLayer != null && litLayer != null) {
                 Modifier.drawWithContent {
                     if (size.width < 1f || size.height < 1f) return@drawWithContent
-                    val mask = computeEdgeFadeMask(this, listCoords[0], rowCoords[0])
+                    val mask = computeEdgeFadeMask(this, listCoords[0], rowCoords[0], bottomFadeStart)
                     if (isCurrent) {
                         litLayer.alpha = 1f
                         litLayer.blendMode = BlendMode.SrcOver
@@ -872,6 +873,7 @@ private fun computeEdgeFadeMask(
     scope: DrawScope,
     listCoords: LayoutCoordinates?,
     rowCoords: LayoutCoordinates?,
+    bottomFadeFraction: Float = BottomFadeStart,
 ): Brush? {
     val lc = listCoords ?: return null
     val rc = rowCoords ?: return null
@@ -883,7 +885,7 @@ private fun computeEdgeFadeMask(
     val rowTopInList = lc.localPositionOf(rc, Offset.Zero).y
     val rowBottomInList = rowTopInList + rowH
     val topEnd = listH * TopFadeFraction
-    val bottomStart = listH * BottomFadeStart
+    val bottomStart = listH * bottomFadeFraction
 
     if (rowTopInList >= topEnd && rowBottomInList <= bottomStart) return null
 

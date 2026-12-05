@@ -26,8 +26,12 @@ import android.view.HapticFeedbackConstants
 import android.view.PixelCopy
 import android.view.Window
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -48,6 +52,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -111,6 +116,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -137,11 +143,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.Player
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Size as CoilSize
 import com.darkxvenom.itune.R
 import com.darkxvenom.itune.audio.AudioDeviceCategory
 import com.darkxvenom.itune.audio.AudioOutputUiState
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.backend.MusicTrack
+import com.darkxvenom.itune.backend.highQualityThumbnail
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.ui.artist.components.ExplicitBadge
 import com.darkxvenom.itune.ui.player.SFProDisplay
@@ -1506,11 +1516,10 @@ internal fun FlagshipSpeakerIcon(
 
 @Composable
 internal fun FlagshipBottomBar(
-    audioOutputState: AudioOutputUiState,
     lyricsOpen: Boolean,
     queueOpen: Boolean,
     pageProgress: Float,
-    onOpenOutputPopup: (anchorX: Float, anchorY: Float) -> Unit,
+    hideVolumeBar: Boolean,
     onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
     onLyricsPillBounds: (Rect) -> Unit,
@@ -1559,120 +1568,109 @@ internal fun FlagshipBottomBar(
     )
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = FlagshipHorizontalPadding),
     ) {
-        // Apple Volume row (speaker icons + 6.5.dp -> 12.dp held rubber-band pill bar)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            FlagshipSpeakerIcon(
-                volumeFraction = systemVolume,
-                muted = true,
-                wavesActive = false,
-                modifier = Modifier.padding(end = 10.dp),
-            )
+        if (!hideVolumeBar) {
+            // Apple Volume row (speaker icons + 6.5.dp -> 12.dp held rubber-band pill bar)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                FlagshipSpeakerIcon(
+                    volumeFraction = systemVolume,
+                    muted = true,
+                    wavesActive = false,
+                    modifier = Modifier.padding(end = 10.dp),
+                )
 
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(26.dp)
-                    .volumeRubberStretch(stretch, draggedState, stretchSettle, scope)
-                    .pointerInput(maxVolume) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            stretchSettle[0]?.cancel()
-                            val horiz = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
-                                change.consume()
-                            }
-                            if (horiz != null) {
-                                dragging = true
-                                var lastStep = -1
-                                fun applyVolumeAt(x: Float) {
-                                    val f = (x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                                    systemVolume = f
-                                    val step = (f * maxVolume).roundToInt().coerceIn(0, maxVolume)
-                                    if (step != lastStep) {
-                                        lastStep = step
-                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
-                                        if (step == 0 || step == maxVolume) {
-                                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                        }
-                                    }
-                                }
-                                applyVolumeAt(horiz.position.x)
-                                horizontalDrag(horiz.id) { change ->
-                                    applyVolumeAt(change.position.x)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(26.dp)
+                        .volumeRubberStretch(stretch, draggedState, stretchSettle, scope)
+                        .pointerInput(maxVolume) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                stretchSettle[0]?.cancel()
+                                val horiz = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
                                     change.consume()
                                 }
-                                dragging = false
-                            } else {
-                                // Quick tap directly jumps volume
-                                val f = (down.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                                systemVolume = f
-                                val step = (f * maxVolume).roundToInt().coerceIn(0, maxVolume)
-                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
+                                if (horiz != null) {
+                                    dragging = true
+                                    var lastStep = -1
+                                    fun applyVolumeAt(x: Float) {
+                                        val f = (x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                        systemVolume = f
+                                        val step = (f * maxVolume).roundToInt().coerceIn(0, maxVolume)
+                                        if (step != lastStep) {
+                                            lastStep = step
+                                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
+                                            if (step == 0 || step == maxVolume) {
+                                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                            }
+                                        }
+                                    }
+                                    applyVolumeAt(horiz.position.x)
+                                    horizontalDrag(horiz.id) { change ->
+                                        applyVolumeAt(change.position.x)
+                                        change.consume()
+                                    }
+                                    dragging = false
+                                } else {
+                                    val f = (down.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                    systemVolume = f
+                                    val step = (f * maxVolume).roundToInt().coerceIn(0, maxVolume)
+                                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
+                                }
                             }
-                        }
-                    },
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val trackH = VolumeRestHeight.toPx() + (VolumeHeldHeight.toPx() - VolumeRestHeight.toPx()) * expand
-                    val top = (size.height - trackH) * 0.5f
-                    val corner = CornerRadius(trackH * 0.5f, trackH * 0.5f)
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = 0.24f),
-                        topLeft = Offset(0f, top),
-                        size = Size(size.width, trackH),
-                        cornerRadius = corner,
-                    )
-                    val fillW = (size.width * systemVolume).coerceIn(0f, size.width)
-                    if (fillW > 0.5f) {
+                        },
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val trackH = VolumeRestHeight.toPx() + (VolumeHeldHeight.toPx() - VolumeRestHeight.toPx()) * expand
+                        val top = (size.height - trackH) * 0.5f
+                        val corner = CornerRadius(trackH * 0.5f, trackH * 0.5f)
                         drawRoundRect(
-                            color = Color.White.copy(alpha = 0.72f + 0.28f * expand),
+                            color = Color.White.copy(alpha = 0.24f),
                             topLeft = Offset(0f, top),
-                            size = Size(fillW, trackH),
+                            size = Size(size.width, trackH),
                             cornerRadius = corner,
                         )
+                        val fillW = (size.width * systemVolume).coerceIn(0f, size.width)
+                        if (fillW > 0.5f) {
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = 0.72f + 0.28f * expand),
+                                topLeft = Offset(0f, top),
+                                size = Size(fillW, trackH),
+                                cornerRadius = corner,
+                            )
+                        }
                     }
                 }
+
+                FlagshipSpeakerIcon(
+                    volumeFraction = systemVolume,
+                    muted = false,
+                    wavesActive = true,
+                    modifier = Modifier.padding(start = 10.dp),
+                )
             }
-
-            FlagshipSpeakerIcon(
-                volumeFraction = systemVolume,
-                muted = false,
-                wavesActive = true,
-                modifier = Modifier.padding(start = 10.dp),
-            )
         }
 
-        // Bottom pill pair row: OutputPill (left) & Segmented PagesPill (right)
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(34.dp),
-        ) {
-            FlagshipOutputPill(
-                audioOutputState = audioOutputState,
-                onClick = onOpenOutputPopup,
-            )
-
-            FlagshipPagesPill(
-                lyricsOpen = lyricsOpen,
-                queueOpen = queueOpen,
-                pageProgress = pageProgress,
-                onToggleLyrics = onToggleLyrics,
-                onToggleQueue = onToggleQueue,
-                onLyricsPillBounds = onLyricsPillBounds,
-                onQueuePillBounds = onQueuePillBounds,
-            )
-        }
+        // Clean centered segmented Lyrics | Queue pill (Phone Speaker removed)
+        FlagshipPagesPill(
+            lyricsOpen = lyricsOpen,
+            queueOpen = queueOpen,
+            pageProgress = pageProgress,
+            onToggleLyrics = onToggleLyrics,
+            onToggleQueue = onToggleQueue,
+            onLyricsPillBounds = onLyricsPillBounds,
+            onQueuePillBounds = onQueuePillBounds,
+        )
     }
 }
 
@@ -1861,129 +1859,206 @@ internal fun FlagshipPagesPill(
 }
 
 // ---------------------------------------------------------------------------
-// 6. Optional Cards Deck Bottom Style (Customize -> Bottom Bar -> Cards)
+// 6. Stacked Cards Bottom Deck (Lyrics <-> Next Song Stack matching Screenshots 3 & 4)
 // ---------------------------------------------------------------------------
 
 @Composable
 internal fun FlagshipCardDeck(
     currentLyricText: String?,
     nextTrack: MusicTrack?,
-    audioOutputState: AudioOutputUiState,
+    lyricsOpen: Boolean,
+    queueOpen: Boolean,
     onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
-    onOpenOutputPopup: (anchorX: Float, anchorY: Float) -> Unit,
     onLyricsCardBounds: (Rect) -> Unit,
     onQueueCardBounds: (Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    val context = LocalContext.current
+    val view = LocalView.current
+
+    // User can horizontally swipe on Main Player to flip between Lyrics (front default) and Next Song
+    var userFlippedToQueue by remember { mutableStateOf(false) }
+    LaunchedEffect(lyricsOpen, queueOpen) {
+        if (lyricsOpen || queueOpen) userFlippedToQueue = false
+    }
+
+    // In Lyrics screen, Next Song is on top (Screenshot 3). On Main Player or Queue, Lyrics is on top (Screenshot 4).
+    val nextSongOnFront = when {
+        lyricsOpen -> true
+        queueOpen -> false
+        else -> userFlippedToQueue
+    }
+
+    val frontHeight = 58.dp
+    val peekHeight = 10.dp
+
+    var dragAccum by remember { mutableFloatStateOf(0f) }
+
+    Box(
+        contentAlignment = Alignment.TopCenter,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = FlagshipHorizontalPadding),
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            FlagshipDeckCard(
-                iconRes = R.drawable.flagship_lyrics,
-                title = "Lyrics",
-                preview = currentLyricText?.takeIf { it.isNotBlank() } ?: "View synced lyrics",
-                onClick = onToggleLyrics,
-                onBounds = onLyricsCardBounds,
-                modifier = Modifier.weight(1f),
-            )
-            FlagshipDeckCard(
-                iconRes = R.drawable.flagship_queue,
-                title = "Playing Next",
-                preview = nextTrack?.title?.takeIf { it.isNotBlank() } ?: "Up next queue",
-                onClick = onToggleQueue,
-                onBounds = onQueueCardBounds,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Row(
-            horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            FlagshipOutputPill(
-                audioOutputState = audioOutputState,
-                onClick = onOpenOutputPopup,
-            )
-        }
-    }
-}
-
-@Composable
-private fun FlagshipDeckCard(
-    @DrawableRes iconRes: Int,
-    title: String,
-    preview: String,
-    onClick: () -> Unit,
-    onBounds: (Rect) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val source = remember { MutableInteractionSource() }
-    val scale by rememberPressScale(source, pressedScale = 0.96f)
-    Column(
-        modifier = modifier
-            .height(68.dp)
-            .onGloballyPositioned { onBounds(it.boundsInRoot()) }
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+            .padding(horizontal = 24.dp)
+            .height(frontHeight + peekHeight)
+            .onGloballyPositioned { coords ->
+                val rect = coords.boundsInRoot()
+                onLyricsCardBounds(rect)
+                onQueueCardBounds(rect)
             }
-            .flagshipFrostedChromeGlass(
-                shape = RoundedCornerShape(18.dp),
-                tintColor = Color.White,
-                tintAlpha = 0.11f,
-                outlineAlpha = 0.12f,
-                outlineWidthPx = 1.2f,
-                grainAlpha = 0.25f,
-            )
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .pointerInput(lyricsOpen, queueOpen) {
+                detectHorizontalDragGestures(
+                    onDragStart = { dragAccum = 0f },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        dragAccum += dragAmount
+                    },
+                    onDragEnd = {
+                        if (abs(dragAccum) > 42f && !lyricsOpen && !queueOpen) {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            userFlippedToQueue = !userFlippedToQueue
+                        }
+                        dragAccum = 0f
+                    },
+                )
+            },
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource(iconRes),
-                    contentDescription = title,
-                    colorFilter = ColorFilter.tint(Color.White),
-                    modifier = Modifier.size(13.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = title,
-                    color = Color.White,
-                    fontFamily = SFProDisplay,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                )
-            }
-            Image(
-                painter = painterResource(R.drawable.flagship_card_chevron),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.65f)),
-                modifier = Modifier.size(14.dp),
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = preview,
-            color = Color.White.copy(alpha = 0.74f),
-            fontFamily = SFProDisplay,
-            fontWeight = FontWeight.Normal,
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        // Back peeking card (sits offset downward with softer scale and clickable peek edge)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(frontHeight)
+                .offset(y = peekHeight)
+                .graphicsLayer {
+                    scaleX = 0.945f
+                    scaleY = 0.96f
+                    alpha = 0.58f
+                }
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.White.copy(alpha = 0.07f))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
+                .clickable {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    if (nextSongOnFront) onToggleLyrics() else onToggleQueue()
+                },
         )
+
+        // Front main stacked frosted card
+        val frontSource = remember { MutableInteractionSource() }
+        val frontPressScale by rememberPressScale(frontSource, pressedScale = 0.97f)
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(frontHeight)
+                .graphicsLayer {
+                    scaleX = frontPressScale
+                    scaleY = frontPressScale
+                }
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
+                .clickable(interactionSource = frontSource, indication = null) {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    if (nextSongOnFront) onToggleQueue() else onToggleLyrics()
+                }
+                .padding(horizontal = 16.dp),
+        ) {
+            AnimatedContent(
+                targetState = nextSongOnFront,
+                transitionSpec = {
+                    (fadeIn(tween(180)) + slideInVertically { if (targetState) it / 4 else -it / 4 })
+                        .togetherWith(fadeOut(tween(140)) + slideOutVertically { if (targetState) -it / 4 else it / 4 })
+                },
+                label = "flagshipFrontCardSwitch",
+            ) { showNext ->
+                if (showNext) {
+                    // Next Song Card (matching Screenshot 3)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.White.copy(alpha = 0.10f)),
+                        ) {
+                            val nextArt = nextTrack?.thumbnailUrl?.highQualityThumbnail() ?: nextTrack?.thumbnailUrl
+                            if (!nextArt.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(context)
+                                        .data(nextArt)
+                                        .size(CoilSize(128, 128))
+                                        .crossfade(true)
+                                        .build(),
+                                    contentDescription = nextTrack?.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Image(
+                                    painter = painterResource(R.drawable.flagship_queue),
+                                    contentDescription = null,
+                                    colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.72f)),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Next Song",
+                                color = Color.White.copy(alpha = 0.62f),
+                                fontFamily = SFProDisplay,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = if (nextTrack != null) {
+                                    if (nextTrack.artists.isNotBlank()) "${nextTrack.title} - ${nextTrack.artists}"
+                                    else nextTrack.title
+                                } else {
+                                    "End of Queue"
+                                },
+                                color = Color.White.copy(alpha = 0.94f),
+                                fontFamily = SFProDisplay,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                } else {
+                    // Lyrics Preview Card (matching Screenshot 4: live/first lyric line)
+                    val displayLine = currentLyricText?.takeIf { it.isNotBlank() } ?: "Lyrics"
+                    AnimatedContent(
+                        targetState = displayLine,
+                        transitionSpec = {
+                            (fadeIn(tween(220)) + slideInVertically { it / 2 })
+                                .togetherWith(fadeOut(tween(160)) + slideOutVertically { -it / 2 })
+                        },
+                        label = "flagshipMiniLyricsLine",
+                    ) { line ->
+                        Text(
+                            text = line,
+                            color = Color.White.copy(alpha = 0.88f),
+                            fontFamily = SFProDisplay,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .flagshipTrailingFade(0.08f),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -2026,15 +2101,17 @@ internal fun FlagshipPillMorphSurface(
     val widthDp = with(density) { (right - left).coerceAtLeast(1f).toDp() }
     val heightDp = with(density) { (bottom - top).coerceAtLeast(1f).toDp() }
 
-    // Tint flash dissolves into clean translucent sheet once open
-    val veilAlpha = ((1f - p) * 0.28f).coerceIn(0f, 0.28f)
+    // Soft uniform contrast scrim + morphing pill tint so Lyrics & Queue stay crisp
+    val bgColor = tintColor.copy(alpha = ((1f - p) * 0.28f).coerceIn(0f, 0.28f))
+    val pageScrim = Color.Black.copy(alpha = (0.20f * eased).coerceIn(0f, 0.20f))
 
     Box(
         modifier = modifier
             .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
             .size(widthDp, heightDp)
             .clip(RoundedCornerShape(corner))
-            .background(tintColor.copy(alpha = veilAlpha)),
+            .background(bgColor)
+            .background(pageScrim),
     ) {
         // Inner page stays full container size and slides/scales smoothly into place
         Box(
