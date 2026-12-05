@@ -190,6 +190,13 @@ import com.darkxvenom.itune.ui.theme.AppleMusicRed
 import androidx.compose.runtime.rememberUpdatedState
 import com.darkxvenom.itune.ui.artist.icons.SfIcons
 import com.darkxvenom.itune.ui.artist.theme.rememberArtworkPalette
+import com.darkxvenom.itune.ui.player.styles.AlternatePlayerRouter
+import com.darkxvenom.itune.ui.player.styles.PlayerStyleSelectorOverlay
+import com.darkxvenom.itune.ui.player.styles.StyleActions
+import com.darkxvenom.itune.ui.player.styles.holdAnywhereToOpenSelector
+import com.darkxvenom.itune.ui.player.styles.playHoldRampHaptic
+import com.darkxvenom.itune.ui.player.styles.rememberPlayerStudioController
+import com.darkxvenom.itune.ui.player.styles.studioSheetLayer
 import com.darkxvenom.itune.ui.components.AnimatedEqualizer
 import com.darkxvenom.itune.ui.components.ReorderDragHandle
 import com.darkxvenom.itune.ui.components.WavySlider
@@ -497,6 +504,12 @@ fun ITuneMusicPlayer(
     val isStaticPlayer = settingsState.playerType == "Static"
     val isSecondaryStyle = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_SECONDARY
     val isSecondaryExpanded = isSecondaryStyle && sp >= 0.5f
+    val isAlternateStyle = settingsState.playerStyle != SettingsStore.PLAYER_STYLE_PRIMARY &&
+        settingsState.playerStyle != SettingsStore.PLAYER_STYLE_SECONDARY
+    val studioController = rememberPlayerStudioController(
+        activeStyle = settingsState.playerStyle,
+        onApplyStyle = { newStyle -> SettingsStore.setPlayerStyle(context, newStyle) },
+    )
 
     LaunchedEffect(track.id, settingsState.lyricsTranslateLanguage) {
         withContext(Dispatchers.IO) {
@@ -756,6 +769,21 @@ fun ITuneMusicPlayer(
             .background(Color.Black)
             .onSizeChanged { playerBoundsPx = it }
             .onGloballyPositioned { rootBoxCoords = it }
+            .holdAnywhereToOpenSelector(
+                enabled = {
+                    sp >= 0.92f &&
+                        !isPanelOpen &&
+                        !isMoreMenuOpen &&
+                        !isISharePopupOpen &&
+                        !isAudioOutputPopupOpen &&
+                        !isAudioEnginePopupOpen &&
+                        !studioController.isOpen
+                },
+                onHold = {
+                    context.playHoldRampHaptic()
+                    studioController.open()
+                },
+            )
             .toggleCanvasControlsOnTap(
                 enabled = canvasPresentation && !isMoreMenuOpen && !isISharePopupOpen &&
                     !isAudioOutputPopupOpen && !isAudioEnginePopupOpen,
@@ -776,6 +804,15 @@ fun ITuneMusicPlayer(
             modifier = Modifier
                 .fillMaxSize()
                 .then(with(AppBackdropRecede) { Modifier.backdropRecedeLayer() })
+                .studioSheetLayer(studioController)
+        ) {
+        if (!isAlternateStyle || sp < 0.72f) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = if (!isAlternateStyle) 1f else (1f - ((sp - 0.30f) / 0.40f).coerceIn(0f, 1f))
+                }
         ) {
         // ── 1. Fullscreen Ambient Blurred Artwork Layer / Static Mesh Layer ──
         val blurScale by animateFloatAsState(
@@ -2245,6 +2282,85 @@ fun ITuneMusicPlayer(
             }
         }
         }
+        }
+        if (isAlternateStyle && sp >= 0.30f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(68f)
+                    .graphicsLayer {
+                        alpha = ((sp - 0.30f) / 0.40f).coerceIn(0f, 1f)
+                    }
+            ) {
+                AlternatePlayerRouter(
+                    style = settingsState.playerStyle,
+                    actions = StyleActions(
+                        onOtherMenu = { isMoreMenuOpen = true },
+                        onCustomize = {
+                            studioController.open()
+                            studioController.customizeStyleId = settingsState.playerStyle
+                        },
+                        onLyrics = {
+                            MusicPlayerState.queueOpen = false
+                            MusicPlayerState.lyricsOpen = true
+                        },
+                        onQueue = {
+                            MusicPlayerState.lyricsOpen = false
+                            MusicPlayerState.queueOpen = true
+                        },
+                        onCollapse = onCollapse,
+                        onSwitchStyle = {
+                            context.playHoldRampHaptic()
+                            studioController.open()
+                        },
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                if (isPanelOpen && panelProgress > 0.001f) {
+                    AlternateStylePanelOverlay(
+                        track = track,
+                        artUrl = currentArtUrl,
+                        isLyricsOpen = isLyricsOpen,
+                        isQueueOpen = isQueueOpen,
+                        panelProgress = panelProgress,
+                        statusBarTopDp = statusBarTopDp,
+                        navBottomDp = navBottomDp,
+                        onSwitchTab = { toLyrics ->
+                            MusicPlayerState.lyricsOpen = toLyrics
+                            MusicPlayerState.queueOpen = !toLyrics
+                        },
+                        onClose = {
+                            MusicPlayerState.lyricsOpen = false
+                            MusicPlayerState.queueOpen = false
+                        },
+                        onLyricsInteraction = onLyricsInteraction,
+                        isSeeking = isSeeking,
+                        seekPosition = seekPosition,
+                        queueContent = {
+                            InPlayerQueueContent(
+                                currentTrack = track,
+                                queue = MusicPlayerState.queue,
+                                currentIndex = MusicPlayerState.queueIndex,
+                                isPlaying = isPlaying,
+                                onTrackClick = { clickedTrack: MusicTrack ->
+                                    MusicPlayerState.play(clickedTrack, null)
+                                },
+                                onRemoveTrack = { idx: Int ->
+                                    MusicPlayerState.removeFromQueue(idx)
+                                },
+                                onMoveTrack = { from, to ->
+                                    MusicPlayerState.moveUpcomingTrack(from, to)
+                                },
+                                onUserInteraction = onLyricsInteraction,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        }
 
         val playerBackdropDim = AppBackdropRecede.presence
         if (playerBackdropDim > 0.001f) {
@@ -2261,8 +2377,8 @@ fun ITuneMusicPlayer(
             visible = isMoreMenuOpen,
             track = track,
             artUrl = currentArtUrl,
-            anchorCenterXPx = moreAnchorXPx,
-            anchorCenterYPx = moreAnchorYPx,
+            anchorCenterXPx = if (moreAnchorXPx > 0f) moreAnchorXPx else with(density) { (boxMaxWidth - 44.dp).toPx() },
+            anchorCenterYPx = if (moreAnchorYPx > 0f) moreAnchorYPx else with(density) { (statusBarTopDp + 44.dp).toPx() },
             isPanelOpen = isPanelOpen,
             statusBarTopDp = statusBarTopDp,
             titleRowTopDp = restingTitleRowTopDp,
@@ -2355,6 +2471,162 @@ fun ITuneMusicPlayer(
             },
             modifier = Modifier.zIndex(83f)
         )
+
+        // ── 12. Long-Press Player Style Card Grid Selector ──
+        PlayerStyleSelectorOverlay(
+            controller = studioController,
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(90f),
+        )
+    }
+}
+
+@Composable
+private fun AlternateStylePanelOverlay(
+    track: MusicTrack,
+    artUrl: String?,
+    isLyricsOpen: Boolean,
+    isQueueOpen: Boolean,
+    panelProgress: Float,
+    statusBarTopDp: Dp,
+    navBottomDp: Dp,
+    onSwitchTab: (toLyrics: Boolean) -> Unit,
+    onClose: () -> Unit,
+    onLyricsInteraction: () -> Unit,
+    isSeeking: Boolean,
+    seekPosition: Long,
+    queueContent: @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(72f)
+            .graphicsLayer { alpha = panelProgress }
+            .background(Color(0xFF0A0A0D).copy(alpha = 0.94f)),
+    ) {
+        if (!artUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = artUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(64.dp)
+                    .graphicsLayer { alpha = 0.34f },
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = statusBarTopDp + 12.dp, bottom = navBottomDp + 16.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.12f)),
+                ) {
+                    if (!artUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = artUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = track.title,
+                        color = Color.White,
+                        fontFamily = SFProDisplay,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = track.artists,
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontFamily = SFProDisplay,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (isLyricsOpen) Color.White else Color.White.copy(alpha = 0.14f))
+                        .clickable { onSwitchTab(true) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = "Lyrics",
+                        color = if (isLyricsOpen) Color.Black else Color.White,
+                        fontFamily = SFProDisplay,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (isQueueOpen) Color.White else Color.White.copy(alpha = 0.14f))
+                        .clickable { onSwitchTab(false) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = "Queue",
+                        color = if (isQueueOpen) Color.Black else Color.White,
+                        fontFamily = SFProDisplay,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .clickable { onClose() },
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (isLyricsOpen) {
+                    AirBeatsLyricsV2Content(
+                        lyrics = MusicPlayerState.lyrics,
+                        sliderPositionProvider = { if (isSeeking) seekPosition else null },
+                        onSeek = { seekPos ->
+                            onLyricsInteraction()
+                            MusicPlayerState.seekTo(seekPos)
+                        },
+                        onUserInteraction = onLyricsInteraction,
+                        onScrollDirection = {},
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else if (isQueueOpen) {
+                    queueContent()
+                }
+            }
+        }
     }
 }
 

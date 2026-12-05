@@ -106,6 +106,9 @@ import com.darkxvenom.itune.backend.LyricsLine
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.backend.lyrics.LyricsTranslationHelper
 import com.darkxvenom.itune.data.library.SettingsStore
+import com.darkxvenom.itune.ui.player.styles.AppleLyricsGlowLine
+import com.darkxvenom.itune.ui.player.styles.AppleLyricsLineState
+import com.darkxvenom.itune.ui.player.styles.AppleLyricsStagger
 import com.darkxvenom.itune.ui.theme.AppleTextSecondary
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
@@ -304,10 +307,15 @@ internal fun AirBeatsLyricsV2Content(
         }
     }
 
+    val useAppleLyrics = settingsState.lyricsAnimationStyle == SettingsStore.LYRICS_ANIM_APPLE
     val listState = rememberLazyListState()
     var isManualScrolling by remember { mutableStateOf(false) }
     var lastManualScrollTime by remember { mutableLongStateOf(0L) }
     var hasPlacedInitialLine by remember(entriesWithWords) { mutableStateOf(false) }
+    val appleStagger = remember(entriesWithWords) { AppleLyricsStagger(entriesWithWords.size) }
+    LaunchedEffect(appleStagger, useAppleLyrics) {
+        if (useAppleLyrics) appleStagger.run()
+    }
 
     // Single shared handover clock driving staggered row catch-up inside graphicsLayer with zero recompositions
     var scrollRun by remember(entriesWithWords) { mutableStateOf(LyricsScrollRun(0, 0f, LYRIC_SETTLE_MS)) }
@@ -360,6 +368,13 @@ internal fun AirBeatsLyricsV2Content(
                 val span = computeScrollLeadMs(entriesWithWords, currentPositionMs).toInt()
                 val distance = visible.offset.toFloat()
                 if (abs(distance) > 1f) {
+                    if (useAppleLyrics) {
+                        appleStagger.anchorRow = scrollFocusIndex
+                        val maxRow = minOf(entriesWithWords.lastIndex, scrollFocusIndex + 9)
+                        for (row in (scrollFocusIndex + 1)..maxRow) {
+                            appleStagger.holdBack(row, distance * 0.35f)
+                        }
+                    }
                     scrollRun = LyricsScrollRun(scrollRun.id + 1, distance, span)
                     listState.animateScrollBy(
                         value = distance,
@@ -507,6 +522,60 @@ internal fun AirBeatsLyricsV2Content(
                 )
 
                 val isSelected = selectedIndices.contains(index)
+                val translatedLine = if (index > 0) activeSongTranslation?.getOrNull(index - 1) else null
+                val replaceOriginal = settingsState.lyricsReplaceOriginal && !translatedLine.isNullOrBlank()
+
+                if (useAppleLyrics) {
+                    val appleState = when {
+                        !isSynced -> AppleLyricsLineState.DEFAULT
+                        isActive -> AppleLyricsLineState.ACTIVE
+                        isPast -> AppleLyricsLineState.PAST
+                        else -> AppleLyricsLineState.UPCOMING
+                    }
+                    val blurStage = when {
+                        !isSynced || browsing || isActive -> 0
+                        distanceFromActive <= 1 -> 1
+                        else -> 2
+                    }
+                    AppleLyricsGlowLine(
+                        text = item.text,
+                        words = if (isSynced) item.words else null,
+                        state = appleState,
+                        blurStage = blurStage,
+                        browsing = browsing,
+                        isSelected = isSelected && isSelectionModeActive,
+                        positionProvider = { currentPositionMs },
+                        translatedLine = translatedLine,
+                        replaceOriginal = replaceOriginal,
+                        textAlign = textAlign,
+                        staggerLagProvider = { appleStagger.lagOf(index) },
+                        onClick = {
+                            onUserInteraction()
+                            if (isSelectionModeActive) {
+                                if (isSelected) {
+                                    selectedIndices.remove(index)
+                                    if (selectedIndices.isEmpty()) isSelectionModeActive = false
+                                } else {
+                                    selectedIndices.add(index)
+                                }
+                            } else if (isSynced && item.time > 0) {
+                                onSeek(item.time)
+                            }
+                        },
+                        onLongClick = {
+                            onUserInteraction()
+                            if (!isSelectionModeActive) {
+                                isSelectionModeActive = true
+                                selectedIndices.add(index)
+                            } else if (!isSelected) {
+                                selectedIndices.add(index)
+                            }
+                        },
+                        modifier = Modifier.padding(end = 18.dp),
+                    )
+                    return@itemsIndexed
+                }
+
                 val behind = if (scrollRun.delta >= 0f) index - scrollFocusIndex else scrollFocusIndex - index
                 val staggerDelay = behind.coerceIn(0, STAGGER_STEPS) * STAGGER_FRACTION * scrollRun.durationMs
 

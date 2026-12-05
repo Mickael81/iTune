@@ -56,6 +56,15 @@ data class SettingsUiState(
     val timeSyncedLyrics: Boolean = true,
     val playerType: String = "Dynamic",
     val playerStyle: String = SettingsStore.PLAYER_STYLE_PRIMARY,
+    val lyricsAnimationStyle: String = SettingsStore.LYRICS_ANIM_CLASSIC,
+    val standbyClockFace: String = SettingsStore.STANDBY_CLOCK_BIG,
+    val standbyNightTint: String = SettingsStore.STANDBY_TINT_OFF,
+    val standbyScreenSaver: Boolean = true,
+    val standbyKeepAwake: Boolean = true,
+    val ipodTheme: String = SettingsStore.IPOD_THEME_SILVER,
+    val ipodWheelColor: String = SettingsStore.IPOD_WHEEL_MATCH,
+    val ipodTallScreen: Boolean = false,
+    val posterVisualizer: Boolean = false,
     val playerDynamicColoring: Boolean = true,
     val fullScreenCoverArt: Boolean = true,
     val coverCornerRadius: Int = 8,
@@ -193,6 +202,39 @@ object SettingsStore {
     const val TOP_CARD_TYPE_APPLE = "Apple"
     const val PLAYER_STYLE_PRIMARY = "Primary"
     const val PLAYER_STYLE_SECONDARY = "Secondary"
+    const val PLAYER_STYLE_TURNTABLE = "Turntable"
+    const val PLAYER_STYLE_IPOD = "iPod"
+    const val PLAYER_STYLE_STANDBY = "Standby"
+    const val PLAYER_STYLE_STANDBY_CLOCK = "Big Clock"
+    const val PLAYER_STYLE_POSTER = "Poster"
+    const val PLAYER_STYLE_TIMELINE = "Timeline"
+    const val PLAYER_STYLE_LYRICS_STAGE = "Lyrics Stage"
+    const val KEY_LYRICS_ANIMATION_STYLE = "lyrics_animation_style"
+    const val LYRICS_ANIM_CLASSIC = "Classic"
+    const val LYRICS_ANIM_APPLE = "Apple"
+    const val KEY_STANDBY_CLOCK_FACE = "standby_clock_face"
+    const val STANDBY_CLOCK_BIG = "Big"
+    const val STANDBY_CLOCK_STACKED = "Stacked"
+    const val STANDBY_CLOCK_ANALOG = "Analog"
+    const val STANDBY_CLOCK_COVER = "Cover"
+    const val KEY_STANDBY_NIGHT_TINT = "standby_night_tint"
+    const val STANDBY_TINT_OFF = "Off"
+    const val STANDBY_TINT_ORANGE = "Orange"
+    const val STANDBY_TINT_COVER = "Cover"
+    const val KEY_STANDBY_SCREEN_SAVER = "standby_screen_saver"
+    const val KEY_STANDBY_KEEP_AWAKE = "standby_keep_awake"
+    const val KEY_IPOD_THEME = "ipod_theme"
+    const val IPOD_THEME_SILVER = "Silver"
+    const val IPOD_THEME_BLACK = "Black"
+    const val IPOD_THEME_U2 = "U2"
+    const val IPOD_THEME_DARK = "Dark"
+    const val KEY_IPOD_WHEEL_COLOR = "ipod_wheel_color"
+    const val IPOD_WHEEL_MATCH = "Match"
+    const val IPOD_WHEEL_WHITE = "White"
+    const val IPOD_WHEEL_BLACK = "Black"
+    const val IPOD_WHEEL_RED = "Red"
+    const val KEY_IPOD_TALL_SCREEN = "ipod_tall_screen"
+    const val KEY_POSTER_VISUALIZER = "poster_visualizer"
     const val KEY_LIQUID_GLASS = "liquid_glass_chrome"
     const val KEY_SETTINGS_MINIMISED = "settings_minimised"
     const val KEY_TACTILE_HAPTICS = "tactile_haptics"
@@ -373,6 +415,10 @@ object SettingsStore {
             KEY_LIQUID_GLASS_NAV -> cur.copy(liquidGlassNav = value)
             KEY_HIDE_STATUS_BAR -> cur.copy(hideStatusBar = value)
             KEY_TIME_SYNCED_LYRICS -> cur.copy(timeSyncedLyrics = value)
+            KEY_STANDBY_SCREEN_SAVER -> cur.copy(standbyScreenSaver = value)
+            KEY_STANDBY_KEEP_AWAKE -> cur.copy(standbyKeepAwake = value)
+            KEY_IPOD_TALL_SCREEN -> cur.copy(ipodTallScreen = value)
+            KEY_POSTER_VISUALIZER -> cur.copy(posterVisualizer = value)
             KEY_LIQUID_GLASS -> cur.copy(liquidGlassChrome = value)
             KEY_SETTINGS_MINIMISED -> cur.copy(settingsMinimised = value)
             KEY_TACTILE_HAPTICS -> cur.copy(tactileHaptics = value)
@@ -426,6 +472,11 @@ object SettingsStore {
             KEY_CONTENT_COUNTRY -> ContentLocaleCatalog.normalizeCountryChoice(trimmed)
             KEY_APP_LANGUAGE -> AppLocaleManager.normalizeLanguageChoice(trimmed)
             KEY_PLAYER_STYLE -> normalizePlayerStyle(trimmed)
+            KEY_LYRICS_ANIMATION_STYLE -> normalizeLyricsAnimationStyle(trimmed)
+            KEY_STANDBY_CLOCK_FACE -> normalizeStandbyClockFace(trimmed)
+            KEY_STANDBY_NIGHT_TINT -> normalizeStandbyNightTint(trimmed)
+            KEY_IPOD_THEME -> normalizeIpodTheme(trimmed)
+            KEY_IPOD_WHEEL_COLOR -> normalizeIpodWheelColor(trimmed)
             else -> trimmed
         }
         prefs?.edit()?.putString(key, normalized)?.apply()
@@ -436,7 +487,12 @@ object SettingsStore {
         _state.value = when (key) {
             KEY_DISPLAY_NAME -> cur.copy(displayName = normalized)
             KEY_PLAYER_TYPE -> cur.copy(playerType = if (normalized.equals("Static", ignoreCase = true)) "Static" else "Dynamic")
-            KEY_PLAYER_STYLE -> cur.copy(playerStyle = normalizePlayerStyle(normalized))
+            KEY_PLAYER_STYLE -> cur.copy(playerStyle = normalized)
+            KEY_LYRICS_ANIMATION_STYLE -> cur.copy(lyricsAnimationStyle = normalized)
+            KEY_STANDBY_CLOCK_FACE -> cur.copy(standbyClockFace = normalized)
+            KEY_STANDBY_NIGHT_TINT -> cur.copy(standbyNightTint = normalized)
+            KEY_IPOD_THEME -> cur.copy(ipodTheme = normalized)
+            KEY_IPOD_WHEEL_COLOR -> cur.copy(ipodWheelColor = normalized)
             KEY_TOP_CARD_TYPE -> cur.copy(
                 topCardType = when {
                     normalized.equals(TOP_CARD_TYPE_LANDSCAPE, ignoreCase = true) -> TOP_CARD_TYPE_LANDSCAPE
@@ -633,8 +689,47 @@ object SettingsStore {
         setString(context, KEY_PLAYER_STYLE, style)
     }
 
-    private fun normalizePlayerStyle(value: String): String =
-        if (value.equals(PLAYER_STYLE_SECONDARY, ignoreCase = true)) PLAYER_STYLE_SECONDARY else PLAYER_STYLE_PRIMARY
+    private fun normalizePlayerStyle(value: String): String = when {
+        value.equals(PLAYER_STYLE_SECONDARY, ignoreCase = true) -> PLAYER_STYLE_SECONDARY
+        value.equals(PLAYER_STYLE_TURNTABLE, ignoreCase = true) -> PLAYER_STYLE_TURNTABLE
+        value.equals(PLAYER_STYLE_IPOD, ignoreCase = true) -> PLAYER_STYLE_IPOD
+        value.equals(PLAYER_STYLE_STANDBY, ignoreCase = true) -> PLAYER_STYLE_STANDBY
+        value.equals(PLAYER_STYLE_STANDBY_CLOCK, ignoreCase = true) -> PLAYER_STYLE_STANDBY_CLOCK
+        value.equals(PLAYER_STYLE_POSTER, ignoreCase = true) -> PLAYER_STYLE_POSTER
+        value.equals(PLAYER_STYLE_TIMELINE, ignoreCase = true) -> PLAYER_STYLE_TIMELINE
+        value.equals(PLAYER_STYLE_LYRICS_STAGE, ignoreCase = true) -> PLAYER_STYLE_LYRICS_STAGE
+        else -> PLAYER_STYLE_PRIMARY
+    }
+
+    private fun normalizeLyricsAnimationStyle(value: String): String =
+        if (value.equals(LYRICS_ANIM_APPLE, ignoreCase = true)) LYRICS_ANIM_APPLE else LYRICS_ANIM_CLASSIC
+
+    private fun normalizeStandbyClockFace(value: String): String = when {
+        value.equals(STANDBY_CLOCK_STACKED, ignoreCase = true) -> STANDBY_CLOCK_STACKED
+        value.equals(STANDBY_CLOCK_ANALOG, ignoreCase = true) -> STANDBY_CLOCK_ANALOG
+        value.equals(STANDBY_CLOCK_COVER, ignoreCase = true) -> STANDBY_CLOCK_COVER
+        else -> STANDBY_CLOCK_BIG
+    }
+
+    private fun normalizeStandbyNightTint(value: String): String = when {
+        value.equals(STANDBY_TINT_ORANGE, ignoreCase = true) -> STANDBY_TINT_ORANGE
+        value.equals(STANDBY_TINT_COVER, ignoreCase = true) -> STANDBY_TINT_COVER
+        else -> STANDBY_TINT_OFF
+    }
+
+    private fun normalizeIpodTheme(value: String): String = when {
+        value.equals(IPOD_THEME_BLACK, ignoreCase = true) -> IPOD_THEME_BLACK
+        value.equals(IPOD_THEME_U2, ignoreCase = true) -> IPOD_THEME_U2
+        value.equals(IPOD_THEME_DARK, ignoreCase = true) -> IPOD_THEME_DARK
+        else -> IPOD_THEME_SILVER
+    }
+
+    private fun normalizeIpodWheelColor(value: String): String = when {
+        value.equals(IPOD_WHEEL_WHITE, ignoreCase = true) -> IPOD_WHEEL_WHITE
+        value.equals(IPOD_WHEEL_BLACK, ignoreCase = true) -> IPOD_WHEEL_BLACK
+        value.equals(IPOD_WHEEL_RED, ignoreCase = true) -> IPOD_WHEEL_RED
+        else -> IPOD_WHEEL_MATCH
+    }
 
     fun isPermanentShuffleEnabled(): Boolean = _state.value.permanentShuffle
 
@@ -778,7 +873,16 @@ object SettingsStore {
             showSyncedLyricsOverCanvas = p.getBoolean(KEY_SHOW_SYNCED_LYRICS_OVER_CANVAS, true),
             timeSyncedLyrics = p.getBoolean(KEY_TIME_SYNCED_LYRICS, true),
             playerType = p.getString(KEY_PLAYER_TYPE, "Dynamic") ?: "Dynamic",
-            playerStyle = p.getString(KEY_PLAYER_STYLE, PLAYER_STYLE_PRIMARY) ?: PLAYER_STYLE_PRIMARY,
+            playerStyle = normalizePlayerStyle(p.getString(KEY_PLAYER_STYLE, PLAYER_STYLE_PRIMARY) ?: PLAYER_STYLE_PRIMARY),
+            lyricsAnimationStyle = normalizeLyricsAnimationStyle(p.getString(KEY_LYRICS_ANIMATION_STYLE, LYRICS_ANIM_CLASSIC) ?: LYRICS_ANIM_CLASSIC),
+            standbyClockFace = normalizeStandbyClockFace(p.getString(KEY_STANDBY_CLOCK_FACE, STANDBY_CLOCK_BIG) ?: STANDBY_CLOCK_BIG),
+            standbyNightTint = normalizeStandbyNightTint(p.getString(KEY_STANDBY_NIGHT_TINT, STANDBY_TINT_OFF) ?: STANDBY_TINT_OFF),
+            standbyScreenSaver = p.getBoolean(KEY_STANDBY_SCREEN_SAVER, true),
+            standbyKeepAwake = p.getBoolean(KEY_STANDBY_KEEP_AWAKE, true),
+            ipodTheme = normalizeIpodTheme(p.getString(KEY_IPOD_THEME, IPOD_THEME_SILVER) ?: IPOD_THEME_SILVER),
+            ipodWheelColor = normalizeIpodWheelColor(p.getString(KEY_IPOD_WHEEL_COLOR, IPOD_WHEEL_MATCH) ?: IPOD_WHEEL_MATCH),
+            ipodTallScreen = p.getBoolean(KEY_IPOD_TALL_SCREEN, false),
+            posterVisualizer = p.getBoolean(KEY_POSTER_VISUALIZER, false),
             playerDynamicColoring = p.getBoolean(KEY_PLAYER_DYNAMIC_COLORING, true),
             fullScreenCoverArt = p.getBoolean(KEY_FULL_SCREEN_COVER_ART, true),
             coverCornerRadius = p.getInt(KEY_COVER_CORNER_RADIUS, 8),

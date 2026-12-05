@@ -3721,10 +3721,17 @@ private fun buildSettingsSections(
             SettingsEntry.SegmentedToggle(
                 id = "player_style",
                 title = context.getString(R.string.settings_player_style),
-                subtitle = if (state.playerStyle == SettingsStore.PLAYER_STYLE_SECONDARY) {
-                    "Secondary • Album-led player with a dedicated queue layout"
-                } else {
-                    "Primary • Current player layout"
+                subtitle = when (state.playerStyle) {
+                    SettingsStore.PLAYER_STYLE_SECONDARY -> "Secondary • Album-led player with a dedicated queue layout"
+                    SettingsStore.PLAYER_STYLE_PRIMARY -> "Primary • Current player layout (tap & hold player for all styles)"
+                    SettingsStore.PLAYER_STYLE_TURNTABLE -> "Turntable • Spinning vinyl platter & draggable tonearm"
+                    SettingsStore.PLAYER_STYLE_IPOD -> "iPod • Interactive metallic shell & click wheel"
+                    SettingsStore.PLAYER_STYLE_STANDBY -> "Standby • Dual-tile bedside display with clock & live lyrics"
+                    SettingsStore.PLAYER_STYLE_STANDBY_CLOCK -> "Big Clock • Full-screen StandBy clocks & Always-On display"
+                    SettingsStore.PLAYER_STYLE_POSTER -> "Poster • Editorial vinyl rim, progress ring & live word stage"
+                    SettingsStore.PLAYER_STYLE_TIMELINE -> "Timeline • Playhead-split timestamps & minimalist transport"
+                    SettingsStore.PLAYER_STYLE_LYRICS_STAGE -> "Lyrics Stage • Oversized word-by-word performance & timeline"
+                    else -> state.playerStyle
                 },
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf("player", "style", "primary", "secondary", "layout", "queue", "album", "controls"),
@@ -3838,6 +3845,30 @@ private fun buildSettingsSections(
                 keywords = listOf("lyrics", "sing", "karaoke", "text"),
                 checked = state.timeSyncedLyrics,
                 onToggle = { onToggleBool(SettingsStore.KEY_TIME_SYNCED_LYRICS, it) },
+            ),
+            SettingsEntry.Picker(
+                id = "lyrics_animation_style",
+                title = "Lyrics animation style",
+                subtitle = if (state.lyricsAnimationStyle == SettingsStore.LYRICS_ANIM_APPLE) {
+                    "Apple • Spring-driven word rise, held-note glow & karaoke sweep"
+                } else {
+                    "Classic • Smooth karaoke highlight & word scaling"
+                },
+                iconRes = R.drawable.ic_settings_lyrics,
+                keywords = listOf("lyrics", "animation", "style", "classic", "apple", "karaoke", "spring", "glow", "sing"),
+                currentValue = state.lyricsAnimationStyle,
+                description = "Choose how time-synced lyrics animate word by word during playback",
+                options = listOf(
+                    SettingsOptionChoice(
+                        SettingsStore.LYRICS_ANIM_CLASSIC,
+                        "Smooth karaoke highlight and subtle word elevation (default)"
+                    ),
+                    SettingsOptionChoice(
+                        SettingsStore.LYRICS_ANIM_APPLE,
+                        "Spring-driven word rise, held-note bloom glow, and live sweep"
+                    ),
+                ),
+                onSelect = { onSelectString(SettingsStore.KEY_LYRICS_ANIMATION_STYLE, it) },
             ),
             SettingsEntry.Picker(
                 id = "app_font",
