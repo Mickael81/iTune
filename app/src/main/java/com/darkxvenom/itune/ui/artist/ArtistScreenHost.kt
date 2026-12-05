@@ -933,36 +933,33 @@ private fun ArtistDetailStackLayer(
                 ) {
                 Box(
                     Modifier
-                        .then(
-                            if (isMorphing) {
-                                Modifier
-                                    .requiredSize(with(density) { screenW.toDp() }, with(density) { screenH.toDp() })
-                                    .graphicsLayer {
-                                        val s = lerp(0.90f, 1f, t)
-                                        scaleX = s
-                                        scaleY = s
-                                        alpha = ((t - 0.06f) / 0.34f).coerceIn(0f, 1f)
-                                    }
-                            } else {
-                                Modifier.fillMaxSize()
-                            },
-                        )
-                        .snapshotBackdropSource(controller.pageBackdrop, floor = chromePageColor)
-                        .layerBackdrop(controller.appBackdrop)
-                        .hazeSource(state = controller.hazeState),
+                        .requiredSize(with(density) { screenW.toDp() }, with(density) { screenH.toDp() })
+                        .graphicsLayer {
+                            val s = if (isMorphing) lerp(0.90f, 1f, t) else 1f
+                            scaleX = s
+                            scaleY = s
+                            alpha = if (isMorphing) ((t - 0.06f) / 0.34f).coerceIn(0f, 1f) else 1f
+                        },
                 ) {
-                    val targetId = effectivePage.browseId
-                    val shownSort = controller.songSortByPage[targetId] ?: SongSort.DEFAULT
-                    val shownReleaseLibrary = buildMap {
-                        savedReleases.forEach { put(it, LibraryState(it, true)) }
-                        effectivePage.sections.asSequence()
-                            .flatMap { it.items.asSequence() }
-                            .mapNotNull { it.browseId }
-                            .forEach { id -> putIfAbsent(id, LibraryState(id, false)) }
-                    }
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .snapshotBackdropSource(controller.pageBackdrop, floor = chromePageColor)
+                            .layerBackdrop(controller.appBackdrop)
+                            .hazeSource(state = controller.hazeState),
+                    ) {
+                        val targetId = effectivePage.browseId
+                        val shownSort = controller.songSortByPage[targetId] ?: SongSort.DEFAULT
+                        val shownReleaseLibrary = buildMap {
+                            savedReleases.forEach { put(it, LibraryState(it, true)) }
+                            effectivePage.sections.asSequence()
+                                .flatMap { it.items.asSequence() }
+                                .mapNotNull { it.browseId }
+                                .forEach { id -> putIfAbsent(id, LibraryState(id, false)) }
+                        }
 
-                    ITubeDetailScreen(
-                        page = effectivePage,
+                        ITubeDetailScreen(
+                            page = effectivePage,
                         currentSong = currentArtistSong,
                         isPlaying = isPlaying,
                         listState = listState,
@@ -1006,6 +1003,7 @@ private fun ArtistDetailStackLayer(
                         songSort = shownSort,
                         contentPadding = contentPadding,
                     )
+                    }
 
                 val topFadeAlpha by remember(listState, isArtist, activeShelf) {
                     derivedStateOf {
