@@ -221,7 +221,7 @@ fun FlagshipMiniPlayerBar(
                         )
                         if (track.isExplicit) {
                             Spacer(Modifier.width(5.dp))
-                            ExplicitBadge()
+                            ExplicitBadge(color = Color.White.copy(alpha = 0.72f))
                         }
                     }
                     val subtitle = listOfNotNull(
