@@ -838,7 +838,7 @@ fun ArtistScreenOverlayContent(
             if (controller.closingPageId == effectivePage.browseId) {
                 openAnim.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(durationMillis = 460, easing = CubicBezierEasing(0.4f, 0f, 0.1f, 1f)),
+                    animationSpec = tween(durationMillis = 320, easing = CubicBezierEasing(0.32f, 0f, 0.2f, 1f)),
                 )
                 controller.finishPop(effectivePage.browseId)
             } else if (zoomOrigin != null && openAnim.value < 0.999f) {
@@ -846,8 +846,8 @@ fun ArtistScreenOverlayContent(
                     targetValue = 1f,
                     animationSpec = spring(
                         dampingRatio = 0.88f,
-                        stiffness = 150f,
-                        visibilityThreshold = 0.0005f,
+                        stiffness = 190f,
+                        visibilityThreshold = 0.002f,
                     ),
                 )
             }
@@ -864,7 +864,8 @@ fun ArtistScreenOverlayContent(
                 val screenW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
                 val screenH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
                 val t = openAnim.value.coerceIn(0f, 1f)
-                val isMorphing = zoomOrigin != null && t < 0.999f
+                val isClosing = controller.closingPageId == effectivePage.browseId
+                val isMorphing = zoomOrigin != null && t < 0.996f
 
                 if (isMorphing && zoomOrigin != null) {
                     Box(
@@ -994,7 +995,6 @@ fun ArtistScreenOverlayContent(
                             contentPadding = contentPadding,
                         )
                     }
-                }
 
                 val topFadeAlpha by remember(listState, isArtist, activeShelf) {
                     derivedStateOf {
@@ -1008,129 +1008,72 @@ fun ArtistScreenOverlayContent(
                     }
                 }
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    TopFadeBlur(
-                        hazeState = controller.hazeState,
-                        pageColor = chromePageColor,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .graphicsLayer { alpha = topFadeAlpha },
-                    )
-                } else {
-                    BottomFadeScrim(
-                        pageColor = chromePageColor,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .rotate(180f)
-                            .graphicsLayer { alpha = topFadeAlpha },
-                    )
-                }
+                if (!isClosing) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        TopFadeBlur(
+                            hazeState = controller.hazeState,
+                            pageColor = chromePageColor,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .graphicsLayer { alpha = topFadeAlpha },
+                        )
+                    } else {
+                        BottomFadeScrim(
+                            pageColor = chromePageColor,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .rotate(180f)
+                                .graphicsLayer { alpha = topFadeAlpha },
+                        )
+                    }
 
-                if (isArtist && activeShelf == null) {
-                    val topLum = rememberArtworkTopBandLuminance(topApple?.heroUrl ?: effectivePage.thumbnailUrl)
-                    val statusScrimAlpha = topBandScrimAlpha(topLum)
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .height(topBarHeight() * 0.72f)
-                            .graphicsLayer { alpha = (1f - topFadeAlpha).coerceIn(0f, 1f) }
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Black.copy(alpha = statusScrimAlpha),
-                                        Color.Transparent,
+                    if (isArtist && activeShelf == null) {
+                        val topLum = rememberArtworkTopBandLuminance(topApple?.heroUrl ?: effectivePage.thumbnailUrl)
+                        val statusScrimAlpha = topBandScrimAlpha(topLum)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .height(topBarHeight() * 0.72f)
+                                .graphicsLayer { alpha = (1f - topFadeAlpha).coerceIn(0f, 1f) }
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Black.copy(alpha = statusScrimAlpha),
+                                            Color.Transparent,
+                                        ),
                                     ),
                                 ),
-                            ),
-                    )
-                }
+                        )
+                    }
 
-                FrostedTopBar(
-                    transparentBackdrop = true,
-                    artworkPageChrome = true,
-                    backButtonHazeState = controller.hazeState,
-                    onBack = { controller.popTop() },
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    actions = {
-                        if (isArtist && activeShelf == null) {
-                            if (effectivePage.browseId.startsWith("UC")) {
-                                IconButton(
-                                    onClick = {
-                                        controller.shareUrl(
-                                            effectivePage.title,
-                                            (SpotifyDetail.link(effectivePage.browseId) ?: "https://music.youtube.com/channel/${effectivePage.browseId}"),
+                    FrostedTopBar(
+                        transparentBackdrop = true,
+                        artworkPageChrome = true,
+                        backButtonHazeState = controller.hazeState,
+                        onBack = { controller.popTop() },
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        actions = {
+                            if (isArtist && activeShelf == null) {
+                                if (effectivePage.browseId.startsWith("UC")) {
+                                    IconButton(
+                                        onClick = {
+                                            controller.shareUrl(
+                                                effectivePage.title,
+                                                (SpotifyDetail.link(effectivePage.browseId) ?: "https://music.youtube.com/channel/${effectivePage.browseId}"),
+                                            )
+                                        },
+                                    ) {
+                                        Icon(
+                                            SfIcons.Share,
+                                            contentDescription = stringResource(R.string.share),
+                                            tint = MaterialTheme.colorScheme.onSurface,
                                         )
-                                    },
-                                ) {
-                                    Icon(
-                                        SfIcons.Share,
-                                        contentDescription = stringResource(R.string.share),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                    )
+                                    }
                                 }
-                            }
-                            IconButton(
-                                modifier = Modifier.menuAnchor(),
-                                onClick = { controller.openArtistTopMenu(effectivePage) },
-                            ) {
-                                Icon(
-                                    Icons.Rounded.MoreHoriz,
-                                    contentDescription = stringResource(R.string.more),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        } else if (isRelease && activeShelf == null) {
-                            val releaseSongs = (effectivePage.songs as? UiState.Success)?.data.orEmpty()
-                            val currentSort = controller.songSortByPage[effectivePage.browseId] ?: SongSort.DEFAULT
-                            val searching = controller.searchingPageId == effectivePage.browseId
-                            if (releaseSongs.isNotEmpty()) {
-                                IconButton(
-                                    onClick = {
-                                        controller.searchingPageId = if (searching) null else effectivePage.browseId
-                                    },
-                                ) {
-                                    Icon(
-                                        if (searching) Icons.Rounded.Close else ITubeIcons.Search,
-                                        contentDescription = stringResource(
-                                            if (searching) R.string.close_search else R.string.search_this_list,
-                                        ),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            }
-                            IconButton(
-                                modifier = Modifier.menuAnchor(),
-                                onClick = { controller.openSortMenu(effectivePage.browseId, currentSort) },
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Rounded.Sort,
-                                    contentDescription = stringResource(R.string.sort_songs),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                            if (releaseSongs.isNotEmpty()) {
                                 IconButton(
                                     modifier = Modifier.menuAnchor(),
-                                    onClick = {
-                                        controller.openBrowseMenu(
-                                            BrowseTarget(
-                                                browseId = effectivePage.browseId,
-                                                title = effectivePage.title,
-                                                subtitle = effectivePage.subtitle,
-                                                thumbnailUrl = effectivePage.thumbnailUrl,
-                                                type = effectivePage.type,
-                                                songs = releaseSongs.sortedForDetail(currentSort).map { s ->
-                                                    if (effectivePage.type == BrowseType.ALBUM) {
-                                                        s.copy(albumName = s.albumName ?: effectivePage.title)
-                                                    } else {
-                                                        s
-                                                    }
-                                                },
-                                                fromCard = false,
-                                            ),
-                                        )
-                                    },
+                                    onClick = { controller.openArtistTopMenu(effectivePage) },
                                 ) {
                                     Icon(
                                         Icons.Rounded.MoreHoriz,
@@ -1138,16 +1081,76 @@ fun ArtistScreenOverlayContent(
                                         tint = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
+                            } else if (isRelease && activeShelf == null) {
+                                val releaseSongs = (effectivePage.songs as? UiState.Success)?.data.orEmpty()
+                                val currentSort = controller.songSortByPage[effectivePage.browseId] ?: SongSort.DEFAULT
+                                val searching = controller.searchingPageId == effectivePage.browseId
+                                if (releaseSongs.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = {
+                                            controller.searchingPageId = if (searching) null else effectivePage.browseId
+                                        },
+                                    ) {
+                                        Icon(
+                                            if (searching) Icons.Rounded.Close else ITubeIcons.Search,
+                                            contentDescription = stringResource(
+                                                if (searching) R.string.close_search else R.string.search_this_list,
+                                            ),
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    modifier = Modifier.menuAnchor(),
+                                    onClick = { controller.openSortMenu(effectivePage.browseId, currentSort) },
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.Sort,
+                                        contentDescription = stringResource(R.string.sort_songs),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                if (releaseSongs.isNotEmpty()) {
+                                    IconButton(
+                                        modifier = Modifier.menuAnchor(),
+                                        onClick = {
+                                            controller.openBrowseMenu(
+                                                BrowseTarget(
+                                                    browseId = effectivePage.browseId,
+                                                    title = effectivePage.title,
+                                                    subtitle = effectivePage.subtitle,
+                                                    thumbnailUrl = effectivePage.thumbnailUrl,
+                                                    type = effectivePage.type,
+                                                    songs = releaseSongs.sortedForDetail(currentSort).map { s ->
+                                                        if (effectivePage.type == BrowseType.ALBUM) {
+                                                            s.copy(albumName = s.albumName ?: effectivePage.title)
+                                                        } else {
+                                                            s
+                                                        }
+                                                    },
+                                                    fromCard = false,
+                                                ),
+                                            )
+                                        },
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.MoreHoriz,
+                                            contentDescription = stringResource(R.string.more),
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
                             }
-                        }
-                    },
-                )
+                        },
+                    )
+                }
 
                 BottomFadeScrim(
                     withMiniPlayer = hasMiniPlayer,
                     pageColor = chromePageColor,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
+                }
 
                 if (isMorphing && zoomOrigin != null && !zoomOrigin.thumbnailUrl.isNullOrBlank()) {
                     val coverAlpha = (1f - ((t - 0.08f) / 0.36f)).coerceIn(0f, 1f)
