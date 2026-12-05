@@ -2209,7 +2209,6 @@ internal fun FlagshipPlayerHandle(
     )
 
     Box(
-        contentAlignment = Alignment.Center,
         modifier = modifier
             .offset(y = statusTop + 6.dp)
             .size(width = 120.dp, height = 28.dp)

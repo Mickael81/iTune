@@ -765,7 +765,8 @@ fun FlagshipSelectorPreviewCard(modifier: Modifier = Modifier) {
             .background(Color(0xFF101015)),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val coverH = maxHeight * EdgeCoverFraction
+            val cardHeight = maxHeight
+            val coverH = cardHeight * EdgeCoverFraction
             val coverHPx = with(LocalDensity.current) { coverH.toPx() }
 
             Box(
@@ -787,7 +788,7 @@ fun FlagshipSelectorPreviewCard(modifier: Modifier = Modifier) {
                         steady = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(maxHeight - coverH)
+                            .height(cardHeight - coverH)
                             .align(Alignment.BottomCenter),
                     )
                     FlagshipCoverVeil(
@@ -795,7 +796,7 @@ fun FlagshipSelectorPreviewCard(modifier: Modifier = Modifier) {
                         alpha = { 1f },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(maxHeight - coverH)
+                            .height(cardHeight - coverH)
                             .align(Alignment.BottomCenter),
                     )
                     Box(
