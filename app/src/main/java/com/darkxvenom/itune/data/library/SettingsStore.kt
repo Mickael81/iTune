@@ -65,6 +65,9 @@ data class SettingsUiState(
     val ipodWheelColor: String = SettingsStore.IPOD_WHEEL_MATCH,
     val ipodTallScreen: Boolean = false,
     val posterVisualizer: Boolean = false,
+    val flagshipBackdrop: String = SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
+    val flagshipCoverStyle: String = SettingsStore.FLAGSHIP_COVER_EDGE,
+    val flagshipTransportLayout: String = SettingsStore.FLAGSHIP_TRANSPORT_THREE,
     val playerDynamicColoring: Boolean = true,
     val fullScreenCoverArt: Boolean = true,
     val coverCornerRadius: Int = 8,
@@ -202,6 +205,7 @@ object SettingsStore {
     const val TOP_CARD_TYPE_APPLE = "Apple"
     const val PLAYER_STYLE_PRIMARY = "Primary"
     const val PLAYER_STYLE_SECONDARY = "Secondary"
+    const val PLAYER_STYLE_FLAGSHIP = "Flagship"
     const val PLAYER_STYLE_TURNTABLE = "Turntable"
     const val PLAYER_STYLE_IPOD = "iPod"
     const val PLAYER_STYLE_STANDBY = "Standby"
@@ -235,6 +239,16 @@ object SettingsStore {
     const val IPOD_WHEEL_RED = "Red"
     const val KEY_IPOD_TALL_SCREEN = "ipod_tall_screen"
     const val KEY_POSTER_VISUALIZER = "poster_visualizer"
+    const val KEY_FLAGSHIP_BACKDROP = "flagship_backdrop"
+    const val FLAGSHIP_BACKDROP_AMBIENT = "Ambient"
+    const val FLAGSHIP_BACKDROP_GRADIENT = "Gradient"
+    const val FLAGSHIP_BACKDROP_BLACK = "Pure Black"
+    const val KEY_FLAGSHIP_COVER_STYLE = "flagship_cover_style"
+    const val FLAGSHIP_COVER_EDGE = "Edge to Edge"
+    const val FLAGSHIP_COVER_SQUARED = "Squared"
+    const val KEY_FLAGSHIP_TRANSPORT = "flagship_transport"
+    const val FLAGSHIP_TRANSPORT_THREE = "Three"
+    const val FLAGSHIP_TRANSPORT_COMPACT = "Compact"
     const val KEY_LIQUID_GLASS = "liquid_glass_chrome"
     const val KEY_SETTINGS_MINIMISED = "settings_minimised"
     const val KEY_TACTILE_HAPTICS = "tactile_haptics"
@@ -477,6 +491,9 @@ object SettingsStore {
             KEY_STANDBY_NIGHT_TINT -> normalizeStandbyNightTint(trimmed)
             KEY_IPOD_THEME -> normalizeIpodTheme(trimmed)
             KEY_IPOD_WHEEL_COLOR -> normalizeIpodWheelColor(trimmed)
+            KEY_FLAGSHIP_BACKDROP -> normalizeFlagshipBackdrop(trimmed)
+            KEY_FLAGSHIP_COVER_STYLE -> normalizeFlagshipCoverStyle(trimmed)
+            KEY_FLAGSHIP_TRANSPORT -> normalizeFlagshipTransport(trimmed)
             else -> trimmed
         }
         prefs?.edit()?.putString(key, normalized)?.apply()
@@ -493,6 +510,9 @@ object SettingsStore {
             KEY_STANDBY_NIGHT_TINT -> cur.copy(standbyNightTint = normalized)
             KEY_IPOD_THEME -> cur.copy(ipodTheme = normalized)
             KEY_IPOD_WHEEL_COLOR -> cur.copy(ipodWheelColor = normalized)
+            KEY_FLAGSHIP_BACKDROP -> cur.copy(flagshipBackdrop = normalized)
+            KEY_FLAGSHIP_COVER_STYLE -> cur.copy(flagshipCoverStyle = normalized)
+            KEY_FLAGSHIP_TRANSPORT -> cur.copy(flagshipTransportLayout = normalized)
             KEY_TOP_CARD_TYPE -> cur.copy(
                 topCardType = when {
                     normalized.equals(TOP_CARD_TYPE_LANDSCAPE, ignoreCase = true) -> TOP_CARD_TYPE_LANDSCAPE
@@ -691,6 +711,7 @@ object SettingsStore {
 
     private fun normalizePlayerStyle(value: String): String = when {
         value.equals(PLAYER_STYLE_SECONDARY, ignoreCase = true) -> PLAYER_STYLE_SECONDARY
+        value.equals(PLAYER_STYLE_FLAGSHIP, ignoreCase = true) -> PLAYER_STYLE_FLAGSHIP
         value.equals(PLAYER_STYLE_TURNTABLE, ignoreCase = true) -> PLAYER_STYLE_TURNTABLE
         value.equals(PLAYER_STYLE_IPOD, ignoreCase = true) -> PLAYER_STYLE_IPOD
         value.equals(PLAYER_STYLE_STANDBY, ignoreCase = true) -> PLAYER_STYLE_STANDBY
@@ -729,6 +750,22 @@ object SettingsStore {
         value.equals(IPOD_WHEEL_BLACK, ignoreCase = true) -> IPOD_WHEEL_BLACK
         value.equals(IPOD_WHEEL_RED, ignoreCase = true) -> IPOD_WHEEL_RED
         else -> IPOD_WHEEL_MATCH
+    }
+
+    private fun normalizeFlagshipBackdrop(value: String): String = when {
+        value.equals(FLAGSHIP_BACKDROP_GRADIENT, ignoreCase = true) -> FLAGSHIP_BACKDROP_GRADIENT
+        value.equals(FLAGSHIP_BACKDROP_BLACK, ignoreCase = true) -> FLAGSHIP_BACKDROP_BLACK
+        else -> FLAGSHIP_BACKDROP_AMBIENT
+    }
+
+    private fun normalizeFlagshipCoverStyle(value: String): String = when {
+        value.equals(FLAGSHIP_COVER_SQUARED, ignoreCase = true) -> FLAGSHIP_COVER_SQUARED
+        else -> FLAGSHIP_COVER_EDGE
+    }
+
+    private fun normalizeFlagshipTransport(value: String): String = when {
+        value.equals(FLAGSHIP_TRANSPORT_COMPACT, ignoreCase = true) -> FLAGSHIP_TRANSPORT_COMPACT
+        else -> FLAGSHIP_TRANSPORT_THREE
     }
 
     fun isPermanentShuffleEnabled(): Boolean = _state.value.permanentShuffle
@@ -883,6 +920,9 @@ object SettingsStore {
             ipodWheelColor = normalizeIpodWheelColor(p.getString(KEY_IPOD_WHEEL_COLOR, IPOD_WHEEL_MATCH) ?: IPOD_WHEEL_MATCH),
             ipodTallScreen = p.getBoolean(KEY_IPOD_TALL_SCREEN, false),
             posterVisualizer = p.getBoolean(KEY_POSTER_VISUALIZER, false),
+            flagshipBackdrop = normalizeFlagshipBackdrop(p.getString(KEY_FLAGSHIP_BACKDROP, FLAGSHIP_BACKDROP_AMBIENT) ?: FLAGSHIP_BACKDROP_AMBIENT),
+            flagshipCoverStyle = normalizeFlagshipCoverStyle(p.getString(KEY_FLAGSHIP_COVER_STYLE, FLAGSHIP_COVER_EDGE) ?: FLAGSHIP_COVER_EDGE),
+            flagshipTransportLayout = normalizeFlagshipTransport(p.getString(KEY_FLAGSHIP_TRANSPORT, FLAGSHIP_TRANSPORT_THREE) ?: FLAGSHIP_TRANSPORT_THREE),
             playerDynamicColoring = p.getBoolean(KEY_PLAYER_DYNAMIC_COLORING, true),
             fullScreenCoverArt = p.getBoolean(KEY_FULL_SCREEN_COVER_ART, true),
             coverCornerRadius = p.getInt(KEY_COVER_CORNER_RADIUS, 8),

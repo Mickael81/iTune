@@ -3724,6 +3724,7 @@ private fun buildSettingsSections(
                 subtitle = when (state.playerStyle) {
                     SettingsStore.PLAYER_STYLE_SECONDARY -> "Secondary • Album-led player with a dedicated queue layout"
                     SettingsStore.PLAYER_STYLE_PRIMARY -> "Primary • Current player layout (tap & hold player for all styles)"
+                    SettingsStore.PLAYER_STYLE_FLAGSHIP -> "Flagship • Ambient frost backdrop, own morphing mini player, lyrics & queue"
                     SettingsStore.PLAYER_STYLE_TURNTABLE -> "Turntable • Spinning vinyl platter & draggable tonearm"
                     SettingsStore.PLAYER_STYLE_IPOD -> "iPod • Interactive metallic shell & click wheel"
                     SettingsStore.PLAYER_STYLE_STANDBY -> "Standby • Dual-tile bedside display with clock & live lyrics"

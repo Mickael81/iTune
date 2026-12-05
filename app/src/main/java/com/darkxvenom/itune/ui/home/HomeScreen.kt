@@ -148,6 +148,9 @@ import com.darkxvenom.itune.ui.library.LibraryScreenOverlayContent
 import com.darkxvenom.itune.ui.library.LibraryScreenOverlayPopups
 import com.darkxvenom.itune.ui.library.rememberLibraryHostController
 import com.darkxvenom.itune.ui.player.ITuneMusicPlayer
+import com.darkxvenom.itune.ui.player.flagship.FlagshipMiniPlayerBar
+import com.darkxvenom.itune.ui.player.flagship.FlagshipMiniHeight
+import com.darkxvenom.itune.ui.player.flagship.FlagshipMiniHorizontalMargin
 import com.darkxvenom.itune.ui.recognition.IRecognitionScreen
 import com.darkxvenom.itune.ui.player.SheetMorph
 import com.darkxvenom.itune.ui.player.miniPlayerGestures
@@ -586,6 +589,9 @@ fun HomeScreen(
 
     var rootBoxCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var miniPlayerSlotTopPx by remember { mutableFloatStateOf(0f) }
+    var miniPlayerSlotLeftPx by remember { mutableFloatStateOf(0f) }
+    var miniPlayerSlotWidthPx by remember { mutableFloatStateOf(0f) }
+    var miniPlayerSlotHeightPx by remember { mutableFloatStateOf(0f) }
     var radioMiniPlayerSlotTopPx by remember { mutableFloatStateOf(0f) }
 
     val showRadioMiniPlayer = onlineRadioState.hasActiveSession && (
@@ -1283,66 +1289,91 @@ fun HomeScreen(
                     miniPlayerSwipeX.snapTo(0f)
                 }
 
-                FloatingMiniPlayer(
-                    liquidGlassBackdrop = if (liquidNav) navBackdrop else null,
-                    modifier = Modifier
-                        .onGloballyPositioned { coords ->
-                            if (coords.isAttached) {
-                                val root = rootBoxCoords
-                                if (root != null && root.isAttached) {
-                                    val pos = root.localPositionOf(coords, Offset.Zero)
-                                    if (pos.y > 0f) {
-                                        miniPlayerSlotTopPx = pos.y
-                                    }
+                val miniMod = Modifier
+                    .onGloballyPositioned { coords ->
+                        if (coords.isAttached) {
+                            val root = rootBoxCoords
+                            if (root != null && root.isAttached) {
+                                val pos = root.localPositionOf(coords, Offset.Zero)
+                                if (pos.y > 0f) {
+                                    miniPlayerSlotTopPx = pos.y
+                                    miniPlayerSlotLeftPx = pos.x
+                                    miniPlayerSlotWidthPx = coords.size.width.toFloat()
+                                    miniPlayerSlotHeightPx = coords.size.height.toFloat()
                                 }
                             }
                         }
-                        .graphicsLayer {
-                            translationY = miniPlayerDismissY.value
-                            translationX = miniPlayerSwipeX.value
-                            alpha = (1f - (miniPlayerDismissY.value / dismissTargetPx)).coerceIn(0f, 1f) *
-                                (1f - swipeFraction * 0.55f)
-                            scaleX = 1f - swipeFraction * 0.03f
-                            scaleY = 1f - swipeFraction * 0.03f
-                        }
-                        .miniPlayerGestures(
-                            morph = sheetMorph,
-                            dismissOffset = miniPlayerDismissY,
-                            swipeOffsetX = miniPlayerSwipeX,
-                            scope = coroutineScope,
-                            dismissThresholdPx = dismissThresholdPx,
-                            dismissTargetPx = dismissTargetPx,
-                            swipeThresholdPx = swipeThresholdPx,
-                            maxSwipeDistancePx = maxSwipeDistancePx,
-                            canSkipNext = { MusicPlayerState.hasNextTrack() },
-                            canSkipPrevious = { MusicPlayerState.hasPreviousTrack() },
-                            onDismiss = {
-                                MusicPlayerState.close()
-                            },
-                            onSwipeNext = {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                MusicPlayerState.skipNext()
-                            },
-                            onSwipePrevious = {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                MusicPlayerState.skipPrevious(forcePrevious = true)
-                            }
-                        ),
-                    currentTrack = currentTrack,
-                    realTrack = realTrack,
-                    isPlaying = MusicPlayerState.isPlaying,
-                    isLoading = MusicPlayerState.isLoading,
-                    showEmptyPlaceholder = sheetMorph.progress.value > 0.001f,
-                    onPlayPauseClick = {
-                        MusicPlayerState.togglePlayPause()
-                    },
-                    onNextClick = {
-                        MusicPlayerState.skipNext()
-                    },
-                    onClick = {
-                        MusicPlayerState.expanded = true
                     }
-                )
+                    .graphicsLayer {
+                        translationY = miniPlayerDismissY.value
+                        translationX = miniPlayerSwipeX.value
+                        alpha = (1f - (miniPlayerDismissY.value / dismissTargetPx)).coerceIn(0f, 1f) *
+                            (1f - swipeFraction * 0.55f)
+                        scaleX = 1f - swipeFraction * 0.03f
+                        scaleY = 1f - swipeFraction * 0.03f
+                    }
+                    .miniPlayerGestures(
+                        morph = sheetMorph,
+                        dismissOffset = miniPlayerDismissY,
+                        swipeOffsetX = miniPlayerSwipeX,
+                        scope = coroutineScope,
+                        dismissThresholdPx = dismissThresholdPx,
+                        dismissTargetPx = dismissTargetPx,
+                        swipeThresholdPx = swipeThresholdPx,
+                        maxSwipeDistancePx = maxSwipeDistancePx,
+                        canSkipNext = { MusicPlayerState.hasNextTrack() },
+                        canSkipPrevious = { MusicPlayerState.hasPreviousTrack() },
+                        onDismiss = {
+                            MusicPlayerState.close()
+                        },
+                        onSwipeNext = {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            MusicPlayerState.skipNext()
+                        },
+                        onSwipePrevious = {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            MusicPlayerState.skipPrevious(forcePrevious = true)
+                        }
+                    )
+
+                if (settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP) {
+                    FlagshipMiniPlayerBar(
+                        track = realTrack,
+                        isPlaying = MusicPlayerState.isPlaying,
+                        isLoading = MusicPlayerState.isLoading,
+                        showEmptyPlaceholder = sheetMorph.progress.value > 0.001f,
+                        onPlayPauseClick = {
+                            MusicPlayerState.togglePlayPause()
+                        },
+                        onNextClick = {
+                            MusicPlayerState.skipNext()
+                        },
+                        onClick = {
+                            MusicPlayerState.expanded = true
+                        },
+                        liquidGlassBackdrop = if (liquidNav) navBackdrop else null,
+                        modifier = miniMod,
+                    )
+                } else {
+                    FloatingMiniPlayer(
+                        liquidGlassBackdrop = if (liquidNav) navBackdrop else null,
+                        modifier = miniMod,
+                        currentTrack = currentTrack,
+                        realTrack = realTrack,
+                        isPlaying = MusicPlayerState.isPlaying,
+                        isLoading = MusicPlayerState.isLoading,
+                        showEmptyPlaceholder = sheetMorph.progress.value > 0.001f,
+                        onPlayPauseClick = {
+                            MusicPlayerState.togglePlayPause()
+                        },
+                        onNextClick = {
+                            MusicPlayerState.skipNext()
+                        },
+                        onClick = {
+                            MusicPlayerState.expanded = true
+                        }
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(lerp(8.dp, 2.dp, navReveal)))
             }
@@ -1499,40 +1530,32 @@ fun HomeScreen(
 
             val p = sheetMorph.progress.value.coerceIn(0f, 1f)
             if (p > 0.001f) {
+                val isFlagshipPlayer = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP
                 val fallbackBottomDp = if (showFloatingNavBar) 66.dp + 2.dp else 8.dp
                 val fallbackMiniTopPx = screenHeightPx - with(density) { (fallbackBottomDp + 54.dp).toPx() }
                 val targetMiniTopPx = if (miniPlayerSlotTopPx > 0f) miniPlayerSlotTopPx else fallbackMiniTopPx
 
-                val curTopPx = lerpFloat(targetMiniTopPx, 0f, p)
-                val curLeftPx = lerpFloat(with(density) { 14.dp.toPx() }, 0f, p)
-                val curWidthPx = lerpFloat(with(density) { (screenWidthDp - 28.dp).toPx() }, screenWidthPx, p)
-                val curHeightPx = lerpFloat(with(density) { 54.dp.toPx() }, screenHeightPx, p)
-                val curRadiusDp = lerpDp(27.dp, 0.dp, p).coerceAtLeast(0.dp)
-                val curShadowDp = lerpDp(16.dp, 0.dp, p).coerceAtLeast(0.dp)
-
-                Box(
-                    modifier = Modifier
-                        .offset { IntOffset(curLeftPx.roundToInt(), curTopPx.roundToInt()) }
-                        .size(
-                            width = with(density) { curWidthPx.toDp() },
-                            height = with(density) { curHeightPx.toDp() }
-                        )
-                        .shadow(
-                            elevation = curShadowDp,
-                            shape = RoundedCornerShape(curRadiusDp),
-                            ambientColor = Color.Black,
-                            spotColor = Color.Black
-                        )
-                        .clip(RoundedCornerShape(curRadiusDp))
-                        .background(Color.Black)
-                        .sheetMorphDrag(sheetMorph)
-                ) {
+                if (isFlagshipPlayer) {
+                    val fallbackLeftPx = with(density) { FlagshipMiniHorizontalMargin.toPx() }
+                    val fallbackWidthPx = (screenWidthPx - fallbackLeftPx * 2f).coerceAtLeast(1f)
+                    val fallbackHeightPx = with(density) { FlagshipMiniHeight.toPx() }
+                    val miniLeft = if (miniPlayerSlotWidthPx > 0f) miniPlayerSlotLeftPx + fallbackLeftPx else fallbackLeftPx
+                    val miniWidth = if (miniPlayerSlotWidthPx > 0f) (miniPlayerSlotWidthPx - fallbackLeftPx * 2f).coerceAtLeast(1f) else fallbackWidthPx
+                    val miniHeight = if (miniPlayerSlotHeightPx > 0f) miniPlayerSlotHeightPx else fallbackHeightPx
+                    val miniRect = androidx.compose.ui.geometry.Rect(
+                        left = miniLeft,
+                        top = targetMiniTopPx,
+                        right = miniLeft + miniWidth,
+                        bottom = targetMiniTopPx + miniHeight,
+                    )
                     Box(
                         modifier = Modifier
-                            .requiredSize(width = screenWidthDp, height = screenHeightDp)
+                            .fillMaxSize()
+                            .sheetMorphDrag(sheetMorph),
                     ) {
                         ITuneMusicPlayer(
                             sheetProgress = p,
+                            miniPlayerRectPx = miniRect,
                             onCollapse = {
                                 MusicPlayerState.expanded = false
                             },
@@ -1542,6 +1565,48 @@ fun HomeScreen(
                                 MusicPlayerState.expanded = false
                             },
                         )
+                    }
+                } else {
+                    val curTopPx = lerpFloat(targetMiniTopPx, 0f, p)
+                    val curLeftPx = lerpFloat(with(density) { 14.dp.toPx() }, 0f, p)
+                    val curWidthPx = lerpFloat(with(density) { (screenWidthDp - 28.dp).toPx() }, screenWidthPx, p)
+                    val curHeightPx = lerpFloat(with(density) { 54.dp.toPx() }, screenHeightPx, p)
+                    val curRadiusDp = lerpDp(27.dp, 0.dp, p).coerceAtLeast(0.dp)
+                    val curShadowDp = lerpDp(16.dp, 0.dp, p).coerceAtLeast(0.dp)
+
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(curLeftPx.roundToInt(), curTopPx.roundToInt()) }
+                            .size(
+                                width = with(density) { curWidthPx.toDp() },
+                                height = with(density) { curHeightPx.toDp() }
+                            )
+                            .shadow(
+                                elevation = curShadowDp,
+                                shape = RoundedCornerShape(curRadiusDp),
+                                ambientColor = Color.Black,
+                                spotColor = Color.Black
+                            )
+                            .clip(RoundedCornerShape(curRadiusDp))
+                            .background(Color.Black)
+                            .sheetMorphDrag(sheetMorph)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .requiredSize(width = screenWidthDp, height = screenHeightDp)
+                        ) {
+                            ITuneMusicPlayer(
+                                sheetProgress = p,
+                                onCollapse = {
+                                    MusicPlayerState.expanded = false
+                                },
+                                onOpenIShare = {
+                                    showSettings = false
+                                    showIShare = true
+                                    MusicPlayerState.expanded = false
+                                },
+                            )
+                        }
                     }
                 }
             }

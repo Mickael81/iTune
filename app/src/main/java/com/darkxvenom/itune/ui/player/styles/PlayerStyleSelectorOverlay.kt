@@ -109,6 +109,7 @@ import com.darkxvenom.itune.backend.highQualityThumbnail
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.ui.artist.theme.rememberArtworkPalette
 import com.darkxvenom.itune.ui.player.SFProDisplay
+import com.darkxvenom.itune.ui.player.flagship.FlagshipSelectorPreviewCard
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -144,25 +145,28 @@ data class StyleCatalogItem(
 
 private val StyleColumns: List<List<StyleCatalogItem>> = listOf(
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_PRIMARY, "Current", "iTune Flagship Player", 0, 0, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_PRIMARY, "Current", "iTune Original Player", 0, 0, customizable = true),
         StyleCatalogItem(SettingsStore.PLAYER_STYLE_SECONDARY, "Secondary", "Album-Led Layout", 0, 1, customizable = true),
     ),
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_TURNTABLE, "Turntable", "Vinyl Platter & Tonearm", 1, 0, customizable = false),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_FLAGSHIP, "Flagship", "Ambient Frost & Own Lyrics/Queue", 1, 0, customizable = true),
     ),
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_IPOD, "iPod", "Classic Click Wheel", 2, 0, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_TURNTABLE, "Turntable", "Vinyl Platter & Tonearm", 2, 0, customizable = false),
     ),
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_STANDBY, "Standby", "Split Clocks & Live Lyrics", 3, 0, customizable = true),
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_STANDBY_CLOCK, "Big Clock", "Full-Screen StandBy Clocks", 3, 1, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_IPOD, "iPod", "Classic Click Wheel", 3, 0, customizable = true),
     ),
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_POSTER, "Poster", "Editorial Circle & Stage", 4, 0, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_STANDBY, "Standby", "Split Clocks & Live Lyrics", 4, 0, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_STANDBY_CLOCK, "Big Clock", "Full-Screen StandBy Clocks", 4, 1, customizable = true),
     ),
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_TIMELINE, "Timeline", "Playhead Split Screen", 5, 0, customizable = false),
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_LYRICS_STAGE, "Lyrics Stage", "Oversized Live Lyrics", 5, 1, customizable = false),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_POSTER, "Poster", "Editorial Circle & Stage", 5, 0, customizable = true),
+    ),
+    listOf(
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_TIMELINE, "Timeline", "Playhead Split Screen", 6, 0, customizable = false),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_LYRICS_STAGE, "Lyrics Stage", "Oversized Live Lyrics", 6, 1, customizable = false),
     ),
 )
 
@@ -420,6 +424,7 @@ fun AlternatePlayerRouter(
     previewMode: Boolean = false,
 ) {
     when (style) {
+        SettingsStore.PLAYER_STYLE_FLAGSHIP -> FlagshipSelectorPreviewCard(modifier = modifier)
         SettingsStore.PLAYER_STYLE_TURNTABLE -> TurntablePlayerStyle(actions, modifier, previewMode)
         SettingsStore.PLAYER_STYLE_IPOD -> IpodPlayerStyle(actions, modifier, previewMode)
         SettingsStore.PLAYER_STYLE_STANDBY -> StandbyTilesStyle(actions, modifier, previewMode)
@@ -1027,6 +1032,38 @@ private fun PlayerStyleCustomizeSheet(
             Spacer(Modifier.height(16.dp))
 
             when (styleId) {
+                SettingsStore.PLAYER_STYLE_FLAGSHIP -> {
+                    CustomizeChipsRow(
+                        label = "Backdrop",
+                        options = listOf(
+                            SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
+                            SettingsStore.FLAGSHIP_BACKDROP_GRADIENT,
+                            SettingsStore.FLAGSHIP_BACKDROP_BLACK,
+                        ),
+                        selected = state.flagshipBackdrop,
+                        onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_BACKDROP, it) },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    CustomizeChipsRow(
+                        label = "Cover Artwork",
+                        options = listOf(
+                            SettingsStore.FLAGSHIP_COVER_EDGE,
+                            SettingsStore.FLAGSHIP_COVER_SQUARED,
+                        ),
+                        selected = state.flagshipCoverStyle,
+                        onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_COVER_STYLE, it) },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    CustomizeChipsRow(
+                        label = "Transport Row",
+                        options = listOf(
+                            SettingsStore.FLAGSHIP_TRANSPORT_THREE,
+                            SettingsStore.FLAGSHIP_TRANSPORT_COMPACT,
+                        ),
+                        selected = state.flagshipTransportLayout,
+                        onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_TRANSPORT, it) },
+                    )
+                }
                 SettingsStore.PLAYER_STYLE_IPOD -> {
                     CustomizeChipsRow(
                         label = "Body Finish",

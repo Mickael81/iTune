@@ -13,7 +13,9 @@ package com.darkxvenom.itune.ui.player
 
 
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.geometry.Rect
 import com.darkxvenom.itune.ui.components.AppBackdropRecede
+import com.darkxvenom.itune.ui.player.flagship.FlagshipPlayerScreen
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -482,6 +484,7 @@ private fun Modifier.toggleCanvasControlsOnTap(
 @Composable
 fun ITuneMusicPlayer(
     sheetProgress: Float = 1f,
+    miniPlayerRectPx: Rect? = null,
     onCollapse: () -> Unit = { MusicPlayerState.expanded = false },
     onOpenIShare: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -506,8 +509,10 @@ fun ITuneMusicPlayer(
     val isStaticPlayer = settingsState.playerType == "Static"
     val isSecondaryStyle = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_SECONDARY
     val isSecondaryExpanded = isSecondaryStyle && sp >= 0.5f
+    val isFlagshipStyle = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP
     val isAlternateStyle = settingsState.playerStyle != SettingsStore.PLAYER_STYLE_PRIMARY &&
-        settingsState.playerStyle != SettingsStore.PLAYER_STYLE_SECONDARY
+        settingsState.playerStyle != SettingsStore.PLAYER_STYLE_SECONDARY &&
+        !isFlagshipStyle
     val studioController = rememberPlayerStudioController(
         activeStyle = settingsState.playerStyle,
         onApplyStyle = { newStyle -> SettingsStore.setPlayerStyle(context, newStyle) },
@@ -568,6 +573,8 @@ fun ITuneMusicPlayer(
     var airbudsAnchorYPx by remember { mutableFloatStateOf(0f) }
     var enginePillAnchorXPx by remember { mutableFloatStateOf(0f) }
     var enginePillAnchorYPx by remember { mutableFloatStateOf(0f) }
+    var flagshipMoreAnchorXPx by remember { mutableFloatStateOf(0f) }
+    var flagshipMoreAnchorYPx by remember { mutableFloatStateOf(0f) }
     val ishareSession by IShareSyncManager.session.collectAsStateWithLifecycle()
     val audioOutputState by AudioOutputManager.state.collectAsStateWithLifecycle()
     val audioEngineState by AudioEngineManager.state.collectAsStateWithLifecycle()
@@ -768,7 +775,7 @@ fun ITuneMusicPlayer(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(if (isFlagshipStyle) Color.Transparent else Color.Black)
             .onSizeChanged { playerBoundsPx = it }
             .onGloballyPositioned { rootBoxCoords = it }
             .holdAnywhereToOpenSelector(
@@ -808,7 +815,7 @@ fun ITuneMusicPlayer(
                 .then(with(AppBackdropRecede) { Modifier.backdropRecedeLayer() })
                 .studioSheetLayer(studioController)
         ) {
-        val universalPanelVisible = !isAlternateStyle || sp < 0.72f || panelProgress > 0.001f
+        val universalPanelVisible = !isFlagshipStyle && (!isAlternateStyle || sp < 0.72f || panelProgress > 0.001f)
         val headerMorph = if (isAlternateStyle && sp >= 0.72f) 1f else panelProgress
         if (universalPanelVisible) {
         Box(
@@ -2288,6 +2295,32 @@ fun ITuneMusicPlayer(
         }
         }
         }
+        if (isFlagshipStyle) {
+            FlagshipPlayerScreen(
+                track = track,
+                sheetProgress = sp,
+                miniPlayerRectPx = miniPlayerRectPx,
+                onCollapse = onCollapse,
+                onOpenMoreMenu = { x, y ->
+                    flagshipMoreAnchorXPx = x
+                    flagshipMoreAnchorYPx = y
+                    isMoreMenuOpen = true
+                },
+                onOpenOutputPopup = { x, y ->
+                    airbudsAnchorXPx = x
+                    airbudsAnchorYPx = y
+                    isAudioOutputPopupOpen = true
+                },
+                onOpenEnginePopup = { x, y ->
+                    enginePillAnchorXPx = x
+                    enginePillAnchorYPx = y
+                    isAudioEnginePopupOpen = true
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(68f),
+            )
+        }
         if (isAlternateStyle && sp >= 0.30f && panelProgress < 0.999f) {
             Box(
                 modifier = Modifier
@@ -2352,8 +2385,16 @@ fun ITuneMusicPlayer(
             visible = isMoreMenuOpen,
             track = track,
             artUrl = currentArtUrl,
-            anchorCenterXPx = if (moreAnchorXPx > 0f) moreAnchorXPx else with(density) { (boxMaxWidth - 44.dp).toPx() },
-            anchorCenterYPx = if (moreAnchorYPx > 0f) moreAnchorYPx else with(density) { (statusBarTopDp + 44.dp).toPx() },
+            anchorCenterXPx = when {
+                moreAnchorXPx > 0f -> moreAnchorXPx
+                flagshipMoreAnchorXPx > 0f -> flagshipMoreAnchorXPx
+                else -> with(density) { (boxMaxWidth - 44.dp).toPx() }
+            },
+            anchorCenterYPx = when {
+                moreAnchorYPx > 0f -> moreAnchorYPx
+                flagshipMoreAnchorYPx > 0f -> flagshipMoreAnchorYPx
+                else -> with(density) { (statusBarTopDp + 44.dp).toPx() }
+            },
             isPanelOpen = isPanelOpen,
             statusBarTopDp = statusBarTopDp,
             titleRowTopDp = restingTitleRowTopDp,
