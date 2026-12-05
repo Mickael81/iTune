@@ -766,6 +766,11 @@ fun ITuneMusicPlayer(
         val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         // Let the cover continue just through the lyric preview, where it dissolves into blur.
         val fullBleedHeight = maxHeight * 0.58f
+        val boxMaxWidth = maxWidth
+        val boxMaxHeight = maxHeight
+        var moreAnchorXPx = 0f
+        var moreAnchorYPx = 0f
+        var restingTitleRowTopDp = 0.dp
 
         Box(
             modifier = Modifier
@@ -1057,14 +1062,14 @@ fun ITuneMusicPlayer(
         // - Full Bleed Cover Art (when Full Screen Cover Art is ON and image is loaded)
         // - 58dp Top Left Header Thumbnail (when Lyrics or Queue opens)
         // - 38dp Bottom Left Mini Player Thumbnail (when swiping down to dismiss player)
-        val defaultPlayerTitleTopDp = maxHeight - (if (isSecondaryExpanded) (if (settingsState.hideVolumeBar) 330.dp else 375.dp) else (if (settingsState.hideVolumeBar) 320.dp else 365.dp)) - navBottomDp
+        val defaultPlayerTitleTopDp = boxMaxHeight - (if (isSecondaryExpanded) (if (settingsState.hideVolumeBar) 330.dp else 375.dp) else (if (settingsState.hideVolumeBar) 320.dp else 365.dp)) - navBottomDp
         val dynamicMeasuredTitleTopDp = if (playerTitleVisualTopPx > 0f) with(density) { playerTitleVisualTopPx.toDp() } else defaultPlayerTitleTopDp
         val topPillLimit = statusBarTopDp + 18.dp
         val maxAvailableSquareHeight = (dynamicMeasuredTitleTopDp - topPillLimit - 14.dp).coerceAtLeast(200.dp)
-        val squareArtSize = minOf(maxWidth - 32.dp, maxAvailableSquareHeight).coerceIn(240.dp, 400.dp)
+        val squareArtSize = minOf(boxMaxWidth - 32.dp, maxAvailableSquareHeight).coerceIn(240.dp, 400.dp)
         // Center square artwork in the generous vertical space above the title and lyrics
         val squareArtTop = (topPillLimit + 4.dp) + (((dynamicMeasuredTitleTopDp - 12.dp - topPillLimit) - squareArtSize).coerceAtLeast(0.dp) * 0.45f)
-        val squareArtStart = (maxWidth - squareArtSize) / 2
+        val squareArtStart = (boxMaxWidth - squareArtSize) / 2
         val squareArtRadius = settingsState.coverCornerRadius.dp.coerceAtLeast(0.dp)
 
         val progressClamped = panelProgress.coerceIn(0f, 1f)
@@ -1072,7 +1077,7 @@ fun ITuneMusicPlayer(
         // Resting dimensions before queue/lyrics open (interpolating between square and full bleed based on coverZoomProgress)
         val restingArtStart = lerpDp(squareArtStart, 0.dp, coverZoomProgress)
         val restingArtTop = lerpDp(squareArtTop, 0.dp, coverZoomProgress)
-        val restingArtWidth = lerpDp(squareArtSize, maxWidth, coverZoomProgress)
+        val restingArtWidth = lerpDp(squareArtSize, boxMaxWidth, coverZoomProgress)
         val restingArtHeight = lerpDp(squareArtSize, fullBleedHeight, coverZoomProgress)
         val restingArtRadius = lerpDp(squareArtRadius, 0.dp, coverZoomProgress)
 
@@ -1283,7 +1288,7 @@ fun ITuneMusicPlayer(
         val curArtistFontSize = lerpSp(miniArtistFontSize, fullArtistFontSize, sp)
         val curArtistLineHeight = lerpSp(15.sp, fullArtistTargetLineHeight, sp)
         val curArtistAlpha = lerpFloat(0.65f, 0.72f, sp).coerceIn(0f, 1f)
-        val curTitleWidthDp = with(density) { (maxWidth.toPx() - curTitleLeftPx - curTitleEndPx).coerceAtLeast(0f).toDp() }
+        val curTitleWidthDp = with(density) { (boxMaxWidth.toPx() - curTitleLeftPx - curTitleEndPx).coerceAtLeast(0f).toDp() }
 
         Box(
             modifier = Modifier
@@ -1525,16 +1530,16 @@ fun ITuneMusicPlayer(
         val canSkipPrevious = MusicPlayerState.hasPreviousTrack()
         val canSkipNext = MusicPlayerState.hasNextTrack()
 
-        val fallbackPlayTopPx = with(density) { (maxHeight - 210.dp - navBottomDp).toPx() }
+        val fallbackPlayTopPx = with(density) { (boxMaxHeight - 210.dp - navBottomDp).toPx() }
         val fullPlayTopPx = if (playerControlsVisualTopPx > 0f) playerControlsVisualTopPx else fallbackPlayTopPx
 
-        val miniPlayLeftPx = with(density) { (maxWidth - 84.dp).toPx() }
+        val miniPlayLeftPx = with(density) { (boxMaxWidth - 84.dp).toPx() }
         val miniPlayTopPx = with(density) { 11.dp.toPx() }
-        val fullPlayLeftPx = with(density) { (maxWidth / 2 - 36.dp).toPx() }
+        val fullPlayLeftPx = with(density) { (boxMaxWidth / 2 - 36.dp).toPx() }
 
-        val miniNextLeftPx = with(density) { (maxWidth - 44.dp).toPx() }
+        val miniNextLeftPx = with(density) { (boxMaxWidth - 44.dp).toPx() }
         val miniNextTopPx = with(density) { 11.dp.toPx() }
-        val fallbackNextLeftPx = with(density) { (maxWidth / 2 + 76.dp).toPx() }
+        val fallbackNextLeftPx = with(density) { (boxMaxWidth / 2 + 76.dp).toPx() }
         val fullNextLeftPx = if (playerNextVisualLeftPx > 0f) playerNextVisualLeftPx else fallbackNextLeftPx
         val fullNextTopPx = if (playerNextVisualTopPx > 0f) playerNextVisualTopPx else fullPlayTopPx
 
@@ -1623,8 +1628,8 @@ fun ITuneMusicPlayer(
         val startStarTopPx = startTitleTopPx + titleActionsTopOffsetPx
         // Keep Star vertically centered with 58dp avatar (centerY = statusBarTopDp + 63dp -> top = 63 - 18 = 45dp)
         val targetStarTopPx = with(density) { (statusBarTopDp + 45.dp).toPx() }
-        val startStarLeftPx = with(density) { (maxWidth - 104.dp).toPx() }
-        val targetStarLeftPx = with(density) { (maxWidth - 104.dp).toPx() }
+        val startStarLeftPx = with(density) { (boxMaxWidth - 104.dp).toPx() }
+        val targetStarLeftPx = with(density) { (boxMaxWidth - 104.dp).toPx() }
 
         val curStarTopPx = lerpFloat(startStarTopPx, targetStarTopPx, panelProgress)
         val curStarLeftPx = lerpFloat(startStarLeftPx, targetStarLeftPx, panelProgress)
@@ -1666,12 +1671,17 @@ fun ITuneMusicPlayer(
         val startMoreTopPx = startTitleTopPx + titleActionsTopOffsetPx
         // Keep 3-dot vertically centered with 58dp avatar (centerY = statusBarTopDp + 63dp -> top = 63 - 18 = 45dp)
         val targetMoreTopPx = with(density) { (statusBarTopDp + 45.dp).toPx() }
-        val startMoreLeftPx = with(density) { (maxWidth - 60.dp).toPx() }
-        val targetMoreLeftPx = with(density) { (maxWidth - 60.dp).toPx() }
+        val startMoreLeftPx = with(density) { (boxMaxWidth - 60.dp).toPx() }
+        val targetMoreLeftPx = with(density) { (boxMaxWidth - 60.dp).toPx() }
 
         val curMoreTopPx = lerpFloat(startMoreTopPx, targetMoreTopPx, panelProgress)
         val curMoreLeftPx = lerpFloat(startMoreLeftPx, targetMoreLeftPx, panelProgress)
         val curMoreSizeDp = 36.dp
+        moreAnchorXPx = curMoreLeftPx + with(density) { (curMoreSizeDp / 2).toPx() }
+        moreAnchorYPx = curMoreTopPx + fullElementsTransY +
+            (canvasSlideDownPx + compactTitleNudgePx) * (1f - panelProgress) * sp +
+            with(density) { (curMoreSizeDp / 2).toPx() }
+        restingTitleRowTopDp = with(density) { startTitleTopPx.toDp() }
         val curMoreIconSizeDp = 22.dp
         val curMoreBgAlpha = 0.16f
 
@@ -2247,12 +2257,6 @@ fun ITuneMusicPlayer(
         }
 
         // ── 8. Apple-Styled Floating More Options Popup (Water-Drop Flow Origin from 3-Dot Button) ──
-        val moreAnchorXPx = curMoreLeftPx + with(density) { (curMoreSizeDp / 2).toPx() }
-        val moreAnchorYPx = curMoreTopPx + fullElementsTransY +
-            (canvasSlideDownPx + compactTitleNudgePx) * (1f - panelProgress) * sp +
-            with(density) { (curMoreSizeDp / 2).toPx() }
-        val restingTitleRowTopDp = with(density) { startTitleTopPx.toDp() }
-
         AppleMoreOptionsPopup(
             visible = isMoreMenuOpen,
             track = track,
