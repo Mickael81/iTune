@@ -106,7 +106,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private const val EdgeCoverFraction = 0.63f
-private const val FrostedEdgeFadeFraction = 0.18f
+private const val FrostedEdgeFadeFraction = 0.22f
 private const val CoverSideFadeFraction = 0.20f
 private const val BackdropSolidAt = 0.18f
 
@@ -829,6 +829,29 @@ fun FlagshipPlayerScreen(
                 ) * effectiveCanvasMin
 
             if (baseChromeAlpha > 0.005f) {
+                val dockScrimAlpha = pageEased * controlsAlpha
+                if (dockScrimAlpha > 0.004f) {
+                    val dockH = contentBottomInsetDp + 56.dp
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(dockH)
+                            .graphicsLayer {
+                                alpha = dockScrimAlpha
+                                translationY = controlsHidden * with(density) { 48.dp.toPx() }
+                            }
+                            .background(
+                                Brush.verticalGradient(
+                                    0.00f to Color.Transparent,
+                                    0.22f to ambient.seam().copy(alpha = 0.56f),
+                                    0.55f to ambient.seam().copy(alpha = 0.78f),
+                                    1.00f to Color.Black.copy(alpha = 0.48f),
+                                ),
+                            ),
+                    )
+                }
+
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -874,7 +897,7 @@ fun FlagshipPlayerScreen(
                             )
 
                             val showVolume = !settingsState.hideVolumeBar
-                            Spacer(Modifier.height(if (showVolume) 12.dp else 18.dp))
+                            Spacer(Modifier.height(if (showVolume) 26.dp else 30.dp))
 
                             FlagshipTransportRow(
                                 layoutMode = transportMode,
@@ -911,7 +934,7 @@ fun FlagshipPlayerScreen(
                                     },
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
-                                    Spacer(Modifier.height(if (showVolume) 12.dp else 18.dp))
+                                    Spacer(Modifier.height(if (showVolume) 20.dp else 30.dp))
 
                                     if (!useCardDeck) {
                                         FlagshipBottomBar(
@@ -937,14 +960,14 @@ fun FlagshipPlayerScreen(
                                             },
                                             onLyricsPillBounds = { lyricsPillBounds = it },
                                             onQueuePillBounds = { queuePillBounds = it },
-                                            modifier = Modifier.padding(bottom = navBottomDp + 12.dp),
+                                            modifier = Modifier.padding(bottom = navBottomDp + 16.dp),
                                         )
                                     } else {
                                         if (showVolume) {
                                             FlagshipVolumeRow(
                                                 modifier = Modifier.padding(horizontal = FlagshipHorizontalPadding),
                                             )
-                                            Spacer(Modifier.height(12.dp))
+                                            Spacer(Modifier.height(16.dp))
                                         }
                                         FlagshipPlayerCardDeck(
                                             deck = deck,
@@ -973,7 +996,7 @@ fun FlagshipPlayerScreen(
                                             modifier = Modifier.padding(
                                                 start = 26.dp,
                                                 end = 26.dp,
-                                                bottom = (navBottomDp + if (showVolume) 6.dp else 12.dp).coerceAtLeast(10.dp),
+                                                bottom = (navBottomDp + if (showVolume) 10.dp else 18.dp).coerceAtLeast(14.dp),
                                             ),
                                         )
                                     }

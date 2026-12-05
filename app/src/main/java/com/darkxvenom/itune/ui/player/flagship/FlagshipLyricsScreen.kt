@@ -509,12 +509,13 @@ internal fun FlagshipLyricsScreen(
                         val insetPx = (contentBottomInset * (1f - immersion)).roundToPx().coerceAtLeast(0)
                         val h = (constraints.maxHeight - insetPx).coerceAtLeast(0)
                         val placeable = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
-                        layout(placeable.width, placeable.height) {
+                        layout(placeable.width, constraints.maxHeight) {
                             placeable.placeRelative(0, 0)
                         }
                     }
                     .onGloballyPositioned { coords ->
-                        listPadding.heightPx = coords.size.height
+                        val insetPx = (contentBottomInset * (1f - immersion)).roundToPx().coerceAtLeast(0)
+                        listPadding.heightPx = (coords.size.height - insetPx).coerceAtLeast(0)
                         listPadding.densityValue = density.density
                         listCoords[0] = coords
                     },

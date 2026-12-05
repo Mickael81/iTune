@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,6 +91,7 @@ import com.darkxvenom.itune.backend.MusicTrack
 import com.darkxvenom.itune.backend.highQualityThumbnail
 import com.darkxvenom.itune.ui.components.AnimatedEqualizer
 import com.darkxvenom.itune.ui.player.SFProDisplay
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -103,6 +105,7 @@ private val SwipeActionThreshold = 84.dp
 private val ListTopFade = 18.dp
 private val ListBottomFade = 96.dp
 private const val ImmersiveScrollPx = 24f
+private const val QueueImmersiveDelayMs = 3_500L
 
 /**
  * Flagship Player's dedicated Queue Screen:
@@ -140,10 +143,19 @@ internal fun FlagshipQueueScreen(
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = if (historyTracks.isNotEmpty()) historyTracks.size + 1 else 0,
     )
+    val isDragged by listState.interactionSource.collectIsDraggedAsState()
     var immersive by remember { mutableStateOf(false) }
 
     LaunchedEffect(isActivePage) {
         if (!isActivePage) immersive = false
+    }
+
+    LaunchedEffect(isActivePage, immersive, isDragged, listState.isScrollInProgress, queue.isEmpty()) {
+        if (!isActivePage || immersive || isDragged || listState.isScrollInProgress || queue.isEmpty()) {
+            return@LaunchedEffect
+        }
+        delay(QueueImmersiveDelayMs)
+        immersive = true
     }
 
     LaunchedEffect(immersive) {
@@ -251,7 +263,7 @@ internal fun FlagshipQueueScreen(
                         val insetPx = (contentBottomInset * (1f - immersion)).roundToPx().coerceAtLeast(0)
                         val h = (constraints.maxHeight - insetPx).coerceAtLeast(0)
                         val placeable = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
-                        layout(placeable.width, placeable.height) {
+                        layout(placeable.width, constraints.maxHeight) {
                             placeable.placeRelative(0, 0)
                         }
                     }
