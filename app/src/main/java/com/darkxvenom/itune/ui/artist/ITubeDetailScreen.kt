@@ -129,8 +129,6 @@ import coil.decode.SvgDecoder
 import coil.request.ImageRequest
 import coil.size.Size
 import com.darkxvenom.itune.R
-import com.darkxvenom.itune.ui.components.CardZoomRegistry
-import com.darkxvenom.itune.ui.components.cardZoomSource
 import com.darkxvenom.itune.data.artist.AppleArtistArt
 import com.darkxvenom.itune.data.artist.AppleArtistArtRepository
 import com.darkxvenom.itune.data.artist.ArtistSignature
@@ -1958,22 +1956,8 @@ private fun SectionCard(
     }
     Column(
         modifier = modifier
-            .cardZoomSource(
-                key = item.browseId ?: "name:${item.title.trim().lowercase()}",
-                cornerRadiusDp = 10f,
-                isCircle = false,
-                thumbnailUrl = item.thumbnailUrl,
-            )
             .longPressMenuClickable(
-                onClick = {
-                    CardZoomRegistry.captureTap(
-                        key = item.browseId ?: "name:${item.title.trim().lowercase()}",
-                        cornerRadiusDp = 10f,
-                        isCircle = false,
-                        thumbnailUrl = item.thumbnailUrl,
-                    )
-                    onClick()
-                },
+                onClick = onClick,
                 onLongClick = onLongPress,
             ),
     ) {

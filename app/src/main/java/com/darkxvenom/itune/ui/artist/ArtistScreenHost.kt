@@ -269,8 +269,13 @@ class ArtistHostController internal constructor(
         if (request.preloadedSongs.isNotEmpty()) {
             val resolvedId = rawId ?: "home_shelf:${request.name.trim()}"
             val mappedSongs = request.preloadedSongs.map { it.toArtistSong() }
-            CardZoomRegistry.consumeOrigin(resolvedId, "name:${request.name.trim().lowercase()}")?.let {
-                zoomOrigins[resolvedId] = it
+            if (detailStack.isEmpty()) {
+                CardZoomRegistry.consumeOrigin(resolvedId, "name:${request.name.trim().lowercase()}")?.let {
+                    zoomOrigins[resolvedId] = it
+                }
+            } else {
+                CardZoomRegistry.clearPending()
+                zoomOrigins.remove(resolvedId)
             }
             detailStack.removeAll { it.browseId == resolvedId }
             detailStack += DetailPage(
@@ -339,8 +344,13 @@ class ArtistHostController internal constructor(
             return
         }
         val resolvedType = browseTypeOf(browseId, type)
-        CardZoomRegistry.consumeOrigin(browseId, "name:${title.trim().lowercase()}")?.let {
-            zoomOrigins[browseId] = it
+        if (detailStack.isEmpty()) {
+            CardZoomRegistry.consumeOrigin(browseId, "name:${title.trim().lowercase()}")?.let {
+                zoomOrigins[browseId] = it
+            }
+        } else {
+            CardZoomRegistry.clearPending()
+            zoomOrigins.remove(browseId)
         }
         detailStack += DetailPage(
             browseId = browseId,
@@ -802,6 +812,7 @@ fun ArtistScreenOverlayContent(
             key("${page.browseId}_$index") {
                 ArtistDetailStackLayer(
                     page = page,
+                    isRootLayer = index == 0,
                     isTopLayer = isTopLayer,
                     controller = controller,
                     hasMiniPlayer = hasMiniPlayer,
@@ -821,6 +832,7 @@ fun ArtistScreenOverlayContent(
 @Composable
 private fun ArtistDetailStackLayer(
     page: DetailPage,
+    isRootLayer: Boolean,
     isTopLayer: Boolean,
     controller: ArtistHostController,
     hasMiniPlayer: Boolean,
@@ -866,7 +878,7 @@ private fun ArtistDetailStackLayer(
         val isArtist = effectivePage.type == BrowseType.ARTIST
         val isRelease = !isArtist
 
-        val zoomOrigin = controller.zoomOrigins[effectivePage.browseId]
+        val zoomOrigin = if (isRootLayer) controller.zoomOrigins[effectivePage.browseId] else null
         val openAnim = remember(effectivePage.browseId) { Animatable(if (zoomOrigin != null) 0f else 1f) }
         val isClosing = isTopLayer && controller.closingPageId == effectivePage.browseId
         LaunchedEffect(effectivePage.browseId, isClosing) {

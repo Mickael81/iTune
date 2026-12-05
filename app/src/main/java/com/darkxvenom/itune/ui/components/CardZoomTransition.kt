@@ -77,17 +77,15 @@ object CardZoomRegistry {
         pendingOrigin = fromCoords ?: recorded
     }
 
-    fun consumeOrigin(primaryKey: String?, fallbackKey: String? = null): CardZoomOrigin? {
+    fun clearPending() {
+        pendingOrigin = null
+    }
+
+    fun consumeOrigin(primaryKey: String? = null, fallbackKey: String? = null): CardZoomOrigin? {
         val pending = pendingOrigin
         if (pending != null) {
             pendingOrigin = null
             return pending
-        }
-        if (!primaryKey.isNullOrBlank()) {
-            sources[primaryKey]?.let { return it }
-        }
-        if (!fallbackKey.isNullOrBlank()) {
-            sources[fallbackKey]?.let { return it }
         }
         return null
     }
