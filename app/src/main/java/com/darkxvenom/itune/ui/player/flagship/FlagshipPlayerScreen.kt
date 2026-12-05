@@ -93,7 +93,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private const val EdgeCoverFraction = 0.63f
-private const val FrostedEdgeFadeFraction = 0.13f
+private const val FrostedEdgeFadeFraction = 0.18f
 private const val CoverSideFadeFraction = 0.20f
 private const val BackdropSolidAt = 0.18f
 
@@ -645,7 +645,8 @@ fun FlagshipPlayerScreen(
                                 onSeek = { MusicPlayerState.seekTo(it) },
                             )
 
-                            Spacer(Modifier.height(16.dp))
+                            val showVolume = !settingsState.hideVolumeBar
+                            Spacer(Modifier.height(if (showVolume) 12.dp else 18.dp))
 
                             FlagshipTransportRow(
                                 layoutMode = transportMode,
@@ -671,7 +672,7 @@ fun FlagshipPlayerScreen(
                                 onToggleRepeat = { MusicPlayerState.toggleRepeat() },
                             )
 
-                            Spacer(Modifier.height(16.dp))
+                            Spacer(Modifier.height(if (showVolume) 12.dp else 18.dp))
 
                             if (!useCardDeck) {
                                 FlagshipBottomBar(
@@ -700,6 +701,12 @@ fun FlagshipPlayerScreen(
                                     modifier = Modifier.padding(bottom = navBottomDp + 12.dp),
                                 )
                             } else {
+                                if (showVolume) {
+                                    FlagshipVolumeRow(
+                                        modifier = Modifier.padding(horizontal = FlagshipHorizontalPadding),
+                                    )
+                                    Spacer(Modifier.height(12.dp))
+                                }
                                 FlagshipPlayerCardDeck(
                                     deck = deck,
                                     lyricsLines = MusicPlayerState.lyrics.toList(),
@@ -727,7 +734,7 @@ fun FlagshipPlayerScreen(
                                     modifier = Modifier.padding(
                                         start = 26.dp,
                                         end = 26.dp,
-                                        bottom = (navBottomDp - 14.dp).coerceAtLeast(0.dp),
+                                        bottom = (navBottomDp + if (showVolume) 6.dp else 12.dp).coerceAtLeast(10.dp),
                                     ),
                                 )
                             }

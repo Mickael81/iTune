@@ -529,7 +529,7 @@ internal fun FlagshipBlurredCoverPicture(
     )
 }
 
-private const val MirrorStrength = 0.92f
+private const val MirrorStrength = 1.0f
 private const val MirrorFadeEnd = 0.92f
 private const val MirrorMeshRows = 32
 

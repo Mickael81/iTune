@@ -174,9 +174,9 @@ private data class FrostBandSpec(
 )
 
 private val ProgressiveFrostBands = listOf(
-    FrostBandSpec(radiusFraction = 0.24f, bandStart = 0.00f, bandEnd = 0.44f),
-    FrostBandSpec(radiusFraction = 0.56f, bandStart = 0.18f, bandEnd = 0.72f),
-    FrostBandSpec(radiusFraction = 1.00f, bandStart = 0.42f, bandEnd = 1.00f),
+    FrostBandSpec(radiusFraction = 0.25f, bandStart = 0.00f, bandEnd = 0.15f),
+    FrostBandSpec(radiusFraction = 0.58f, bandStart = 0.06f, bandEnd = 0.26f),
+    FrostBandSpec(radiusFraction = 1.00f, bandStart = 0.14f, bandEnd = 0.38f),
 )
 
 /**
@@ -292,7 +292,7 @@ private fun buildSmoothstepStops(
     bottomFraction: Float,
     steps: Int,
 ): Array<Pair<Float, Color>> {
-    val safeSpan = (bottomFraction - topFraction).coerceAtLeast(0.01f)
+    val safeSpan = ((bottomFraction - topFraction) * 0.38f).coerceAtLeast(0.01f)
     return Array(steps + 2) { idx ->
         when (idx) {
             0 -> 0f to Color.Transparent
