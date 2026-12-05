@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -70,7 +71,11 @@ class FlagshipAmbientColors internal constructor(
         List(ToneCount) { if (it == ToneGlare) Color.Black else DefaultFlagshipTone },
     )
     private var targetTones: List<Color>? = null
+    private var pictureTones: List<Color>? = null
     private var fadeJob: Job? = null
+
+    var isLive by mutableStateOf(false)
+        private set
 
     fun tone(index: Int): Color = shownTones[index]
 
@@ -94,6 +99,27 @@ class FlagshipAmbientColors internal constructor(
             green = (left.green + right.green) * 0.5f,
             blue = (left.blue + right.blue) * 0.5f,
         )
+    }
+
+    internal fun picture(next: List<Color>) {
+        pictureTones = next
+        if (!isLive) applyTones(next)
+    }
+
+    internal fun live(next: List<Color>) {
+        isLive = true
+        applyTones(next)
+    }
+
+    internal fun forgetLive() {
+        isLive = false
+        pictureTones = null
+    }
+
+    internal fun endLive() {
+        if (!isLive) return
+        isLive = false
+        pictureTones?.let(::applyTones)
     }
 
     internal fun applyTones(next: List<Color>) {
@@ -134,10 +160,20 @@ fun rememberFlagshipAmbientColors(): FlagshipAmbientColors {
 fun FollowArtworkAmbient(colors: FlagshipAmbientColors, url: String?) {
     val context = LocalContext.current
     LaunchedEffect(colors, url) {
+        colors.forgetLive()
         if (url.isNullOrBlank()) return@LaunchedEffect
         val tones = loadPictureTones(context, url) ?: return@LaunchedEffect
-        colors.applyTones(tones)
+        colors.picture(tones)
     }
+}
+
+internal suspend fun extractLiveVideoTones(frame: ImageBitmap): List<Color>? = withContext(Dispatchers.Default) {
+    val w = frame.width
+    val h = frame.height
+    if (w <= 1 || h <= 1) return@withContext null
+    val pixels = IntArray(w * h)
+    frame.readPixels(pixels, startX = 0, startY = 0, width = w, height = h)
+    computeAmbientTones(pixels, w, h)
 }
 
 private val ambientToneCache = LruCache<String, List<Color>>(48)

@@ -20,9 +20,6 @@ import android.graphics.Shader
 import android.os.Build
 import android.util.LruCache
 import androidx.annotation.RequiresApi
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
@@ -35,11 +32,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -48,21 +43,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import coil.imageLoader
@@ -743,79 +734,6 @@ internal fun FlagshipControlsShade(
                     val glare = currentGlare().coerceIn(0f, 1f)
                     if (glare > 0.004f) drawRect(glareDark, alpha = shown * glare)
                 }
-            },
-    )
-}
-
-/**
- * Continuous live video-driven backdrop for Lyrics & Queue screens when a Canvas video is playing.
- * Crossfades freshly sampled hardware frames cleanly and applies optical blur + soft legibility wash
- * so Lyrics and Queue track every color shift and scene transition in the live video.
- */
-@Composable
-internal fun FlagshipLiveCanvasBackdrop(
-    frame: ImageBitmap?,
-    alpha: () -> Float,
-    modifier: Modifier = Modifier,
-) {
-    var prevFrame by remember { mutableStateOf<ImageBitmap?>(null) }
-    var currFrame by remember { mutableStateOf<ImageBitmap?>(null) }
-    val blend = remember { Animatable(1f) }
-    val currentAlpha by rememberUpdatedState(alpha)
-
-    LaunchedEffect(frame) {
-        if (frame == null) return@LaunchedEffect
-        if (currFrame === frame) return@LaunchedEffect
-        prevFrame = currFrame
-        currFrame = frame
-        blend.snapTo(0f)
-        blend.animateTo(1f, tween(durationMillis = 120, easing = LinearEasing))
-    }
-
-    val blurEffect = remember { FlagshipBlurCache.get(46f, allowLargeRadius = true) }
-
-    Spacer(
-        modifier = modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                compositingStrategy = CompositingStrategy.Offscreen
-                if (blurEffect != null) renderEffect = blurEffect
-            }
-            .drawBehind {
-                val a = currentAlpha().coerceIn(0f, 1f)
-                if (a <= 0.004f) return@drawBehind
-                val next = currFrame ?: return@drawBehind
-                val prev = prevFrame
-                val mix = blend.value.coerceIn(0f, 1f)
-
-                fun drawCropped(bmp: ImageBitmap, drawAlpha: Float) {
-                    if (drawAlpha <= 0.004f || bmp.width <= 0 || bmp.height <= 0) return
-                    val w = size.width
-                    val h = size.height
-                    if (w <= 0f || h <= 0f) return
-                    val bw = bmp.width.toFloat()
-                    val bh = bmp.height.toFloat()
-                    val scale = max(w / bw, h / bh) * 1.16f
-                    val dw = (bw * scale).roundToInt().coerceAtLeast(1)
-                    val dh = (bh * scale).roundToInt().coerceAtLeast(1)
-                    val dx = ((w - dw) * 0.5f).roundToInt()
-                    val dy = ((h - dh) * 0.5f).roundToInt()
-                    drawImage(
-                        image = bmp,
-                        dstOffset = IntOffset(dx, dy),
-                        dstSize = IntSize(dw, dh),
-                        alpha = drawAlpha,
-                        filterQuality = FilterQuality.Medium,
-                    )
-                }
-
-                if (prev != null && mix < 0.995f) {
-                    drawCropped(prev, a * (1f - mix))
-                    drawCropped(next, a * mix)
-                } else {
-                    drawCropped(next, a)
-                }
-                drawRect(Color.Black.copy(alpha = 0.44f * a))
             },
     )
 }

@@ -182,7 +182,7 @@ fun FlagshipPlayerScreen(
     if (!isLyricsOpen) lyricsImmersive = false
     if (!isQueueOpen) queueImmersive = false
 
-    // ── Canvas Video State & Auto-Minimize ──
+    // ── Canvas Video State & One-Tap Control Minimize ──
     val canvas = rememberTrackCanvasArtwork(
         track = track,
         animatedArtworkEnabled = settingsState.animatedArtwork,
@@ -194,32 +194,46 @@ fun FlagshipPlayerScreen(
     var canvasRendered by remember(canvas?.url) { mutableStateOf(false) }
     val canvasCover = remember(canvas?.url) { mutableFloatStateOf(0f) }
     var liveCanvasFrame by remember(canvas?.url) { mutableStateOf<ImageBitmap?>(null) }
-    var canvasControlsOpen by remember(canvas?.url) { mutableStateOf(true) }
+    var controlsMinimized by remember(track.id) { mutableStateOf(false) }
 
     val isSpotifyCanvas = canvas?.source == CanvasSource.SPOTIFY
     val isPortraitCanvas = !isSpotifyCanvas && canvas != null && canvasAspect > 0f && canvasAspect < 0.92f
     val hasRenderedCanvas = canvas != null && canvasRendered
     val canvasPresentation = hasRenderedCanvas && !isPageOpen && sp > 0.85f
+    val canMinimizePlayer = !isPageOpen && sp > 0.85f && !anyPopupOpen
 
+    // Extract live colorful ambient grid from Canvas video frames continuously
+    LaunchedEffect(liveCanvasFrame, hasRenderedCanvas) {
+        val frame = liveCanvasFrame
+        if (!hasRenderedCanvas || frame == null) return@LaunchedEffect
+        val tones = extractLiveVideoTones(frame) ?: return@LaunchedEffect
+        ambient.live(tones)
+    }
+
+    LaunchedEffect(hasRenderedCanvas) {
+        if (!hasRenderedCanvas) ambient.endLive()
+    }
+
+    // Auto-minimize after 5s of Canvas playback when idle; always restore full controls on page switch/collapse
     LaunchedEffect(
         canvasPresentation,
-        canvasControlsOpen,
+        controlsMinimized,
         settingsState.spotifyCanvasAutoHide,
         isPlaying,
         isPageOpen,
         anyPopupOpen,
     ) {
-        if (!canvasPresentation || !canvasControlsOpen ||
+        if (!canvasPresentation || controlsMinimized ||
             !settingsState.spotifyCanvasAutoHide || !isPlaying ||
             isPageOpen || anyPopupOpen
         ) return@LaunchedEffect
         delay(5_000L)
-        canvasControlsOpen = false
+        controlsMinimized = true
     }
 
-    LaunchedEffect(canvasPresentation, isPageOpen) {
-        if (canvasPresentation && !isPageOpen) {
-            canvasControlsOpen = true
+    LaunchedEffect(isPageOpen, sp < 0.85f) {
+        if (isPageOpen || sp < 0.85f) {
+            controlsMinimized = false
         }
     }
 
@@ -232,13 +246,13 @@ fun FlagshipPlayerScreen(
     }
 
     val canvasMinimizeProgress by animateFloatAsState(
-        targetValue = if (canvasPresentation && !canvasControlsOpen) 1f else 0f,
+        targetValue = if (canMinimizePlayer && controlsMinimized) 1f else 0f,
         animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
-        label = "flagshipCanvasMinimize",
+        label = "flagshipControlsMinimize",
     )
     val showCanvasKineticLyrics = settingsState.showSyncedLyricsOverCanvas &&
         canvasPresentation &&
-        !canvasControlsOpen &&
+        controlsMinimized &&
         !isPageOpen &&
         !anyPopupOpen
     val canvasKineticLyricsAlpha by animateFloatAsState(
@@ -250,13 +264,13 @@ fun FlagshipPlayerScreen(
         label = "flagshipCanvasKineticLyrics",
     )
     val canvasDimAlpha by animateFloatAsState(
-        targetValue = if (canvasPresentation && isSpotifyCanvas && canvasControlsOpen) 0.44f else 0f,
+        targetValue = if (canvasPresentation && isSpotifyCanvas && !controlsMinimized) 0.44f else 0f,
         animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
         label = "flagshipCanvasDim",
     )
 
     val activeClock = rememberFlagshipAmbientClock(
-        running = sp > 0.02f && backdropMode == SettingsStore.FLAGSHIP_BACKDROP_AMBIENT && !hasRenderedCanvas,
+        running = sp > 0.02f && (backdropMode == SettingsStore.FLAGSHIP_BACKDROP_AMBIENT || (ambient.isLive && isPageOpen)),
     )
     val glassState = rememberFlagshipGlassState()
 
@@ -360,8 +374,8 @@ fun FlagshipPlayerScreen(
                 )
                 .clip(RoundedCornerShape(sheetCornerDp))
                 .toggleCanvasControlsOnTap(
-                    enabled = canvasPresentation && !anyPopupOpen && !isPageOpen,
-                    onToggle = { canvasControlsOpen = !canvasControlsOpen },
+                    enabled = canMinimizePlayer,
+                    onToggle = { controlsMinimized = !controlsMinimized },
                 ),
         ) {
             // ── Layer 1: Mini pill glass shell during sp <= 0.18f handover ──
@@ -396,12 +410,16 @@ fun FlagshipPlayerScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
 
-                // Continuous live blurred video-driven backdrop for Lyrics & Queue whenever Canvas video is active
-                if (canvas != null && hasRenderedCanvas && pageEased > 0.002f) {
-                    FlagshipLiveCanvasBackdrop(
-                        frame = liveCanvasFrame,
-                        alpha = { pageEased * 0.96f },
-                        modifier = Modifier.fillMaxSize(),
+                // When backdrop isn't already Ambient (e.g. Gradient), crossfade live video-driven colorful ambient blur on Lyrics & Queue
+                if (ambient.isLive && backdropMode != SettingsStore.FLAGSHIP_BACKDROP_AMBIENT &&
+                    backdropMode != SettingsStore.FLAGSHIP_BACKDROP_BLACK && pageEased > 0.002f
+                ) {
+                    FlagshipAmbientBackdrop(
+                        colors = ambient,
+                        time = activeClock,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = pageEased },
                     )
                 }
 
@@ -438,12 +456,14 @@ fun FlagshipPlayerScreen(
                         )
                         .clip(RoundedCornerShape(artCornerDp))
                         .background(Color.White.copy(alpha = 0.06f))
-                        .pointerInput(track.id, isPageOpen, sp) {
+                        .pointerInput(track.id, isPageOpen, sp, anyPopupOpen) {
                             detectTapGestures(
                                 onTap = {
                                     if (isPageOpen) {
                                         MusicPlayerState.lyricsOpen = false
                                         MusicPlayerState.queueOpen = false
+                                    } else if (sp > 0.85f && !anyPopupOpen) {
+                                        controlsMinimized = !controlsMinimized
                                     }
                                 },
                                 onDoubleTap = { tapOffset ->
@@ -555,8 +575,8 @@ fun FlagshipPlayerScreen(
                         resumeDelayMs = if (isSpotifyCanvas) 1_000L else 0L,
                         onRenderedChanged = { canvasRendered = it },
                         onCoverChanged = { canvasCover.floatValue = it },
-                        frameCapturePx = 64,
-                        refreshFrameEveryMs = if (isPageOpen) 110L else 280L,
+                        frameCapturePx = 32,
+                        refreshFrameEveryMs = if (hasRenderedCanvas && isPlaying && sp > 0.85f) 320L else null,
                         onFrameCaptured = { liveCanvasFrame = it },
                         bottomFade = when {
                             isSpotifyCanvas -> 0f
