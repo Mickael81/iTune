@@ -17,6 +17,11 @@ import com.darkxvenom.itune.diagnostics.CrashReports
 import android.content.Context
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.View
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -123,8 +128,44 @@ class MainActivity : ComponentActivity() {
         handleIncomingShareIntent(intent)
         handleRecognitionIntent(intent)
         enableEdgeToEdge()
+        val contentRoot = findViewById<View>(android.R.id.content)
+        var cachedStatusBarInsets: Insets? = null
+        ViewCompat.setOnApplyWindowInsetsListener(contentRoot) { view, insets ->
+            val visibleStatus = insets.getInsets(WindowInsetsCompat.Type.statusBars())
+            val ignoringStatus = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars())
+            if (visibleStatus.top > 0) {
+                cachedStatusBarInsets = visibleStatus
+            } else if (ignoringStatus.top > 0) {
+                cachedStatusBarInsets = ignoringStatus
+            }
+            if (SettingsStore.state.value.hideStatusBar) {
+                val fallbackTop = resources.getIdentifier("status_bar_height", "dimen", "android")
+                    .takeIf { it > 0 }
+                    ?.let { resources.getDimensionPixelSize(it) }
+                    ?: 0
+                val preserved = cachedStatusBarInsets
+                    ?: Insets.of(0, fallbackTop, 0, 0)
+                val patched = WindowInsetsCompat.Builder(insets)
+                    .setInsets(WindowInsetsCompat.Type.statusBars(), preserved)
+                    .build()
+                ViewCompat.onApplyWindowInsets(view, patched)
+            } else {
+                ViewCompat.onApplyWindowInsets(view, insets)
+            }
+        }
         setContent {
             val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
+            LaunchedEffect(settingsState.hideStatusBar) {
+                val controller = WindowInsetsControllerCompat(window, window.decorView)
+                if (settingsState.hideStatusBar) {
+                    controller.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(WindowInsetsCompat.Type.statusBars())
+                } else {
+                    controller.show(WindowInsetsCompat.Type.statusBars())
+                }
+                ViewCompat.requestApplyInsets(contentRoot)
+            }
             LaunchedEffect(settingsState.disableScreenshot) {
                 if (settingsState.disableScreenshot) {
                     window.setFlags(
@@ -504,6 +545,16 @@ class MainActivity : ComponentActivity() {
         DynamicIslandStore.refreshOverlayPermission(this)
         DeveloperNewsManager.checkOnAppOpen()
         com.darkxvenom.itune.data.festival.FestivalManager.refresh()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && SettingsStore.state.value.hideStatusBar) {
+            val controller = WindowInsetsControllerCompat(window, window.decorView)
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+        }
     }
 
     override fun onStop() {

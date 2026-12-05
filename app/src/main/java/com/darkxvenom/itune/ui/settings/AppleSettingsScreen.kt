@@ -3822,6 +3822,15 @@ private fun buildSettingsSections(
                 onToggle = { onToggleBool(SettingsStore.KEY_LIQUID_GLASS_NAV, it) },
             ),
             SettingsEntry.Toggle(
+                id = "hide_status_bar",
+                title = "Hide status bar",
+                subtitle = "Hide the system status bar across the app without shifting screen layouts",
+                iconRes = R.drawable.ic_settings_liquid_glass,
+                keywords = listOf("status", "bar", "hide", "fullscreen", "notch", "top", "system", "clock", "battery"),
+                checked = state.hideStatusBar,
+                onToggle = { onToggleBool(SettingsStore.KEY_HIDE_STATUS_BAR, it) },
+            ),
+            SettingsEntry.Toggle(
                 id = "time_synced_lyrics",
                 title = context.getString(R.string.settings_time_synced_lyrics),
                 subtitle = context.getString(R.string.settings_follow_word_and_line_lyrics_in_real_time),

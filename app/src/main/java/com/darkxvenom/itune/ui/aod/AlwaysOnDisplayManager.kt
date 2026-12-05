@@ -147,7 +147,12 @@ object AlwaysOnDisplayManager {
             }
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            controller.show(WindowInsetsCompat.Type.systemBars())
+            if (SettingsStore.state.value.hideStatusBar) {
+                controller.show(WindowInsetsCompat.Type.navigationBars())
+                controller.hide(WindowInsetsCompat.Type.statusBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
         }
     }
 }
