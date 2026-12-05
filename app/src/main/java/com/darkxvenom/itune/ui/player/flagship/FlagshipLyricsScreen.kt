@@ -514,7 +514,7 @@ internal fun FlagshipLyricsScreen(
                         }
                     }
                     .onGloballyPositioned { coords ->
-                        val insetPx = (contentBottomInset * (1f - immersion)).roundToPx().coerceAtLeast(0)
+                        val insetPx = with(density) { (contentBottomInset * (1f - immersion)).roundToPx() }.coerceAtLeast(0)
                         listPadding.heightPx = (coords.size.height - insetPx).coerceAtLeast(0)
                         listPadding.densityValue = density.density
                         listCoords[0] = coords
