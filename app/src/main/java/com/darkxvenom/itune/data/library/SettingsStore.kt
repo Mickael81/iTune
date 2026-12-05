@@ -68,6 +68,7 @@ data class SettingsUiState(
     val flagshipBackdrop: String = SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
     val flagshipCoverStyle: String = SettingsStore.FLAGSHIP_COVER_EDGE,
     val flagshipTransportLayout: String = SettingsStore.FLAGSHIP_TRANSPORT_THREE,
+    val flagshipBarStyle: String = SettingsStore.FLAGSHIP_BAR_VOLUME,
     val playerDynamicColoring: Boolean = true,
     val fullScreenCoverArt: Boolean = true,
     val coverCornerRadius: Int = 8,
@@ -248,7 +249,11 @@ object SettingsStore {
     const val FLAGSHIP_COVER_SQUARED = "Squared"
     const val KEY_FLAGSHIP_TRANSPORT = "flagship_transport"
     const val FLAGSHIP_TRANSPORT_THREE = "Three"
-    const val FLAGSHIP_TRANSPORT_COMPACT = "Compact"
+    const val FLAGSHIP_TRANSPORT_TEN_SEC = "10s"
+    const val FLAGSHIP_TRANSPORT_QUEUE_REPEAT = "Queue"
+    const val KEY_FLAGSHIP_BAR_STYLE = "flagship_bar_style"
+    const val FLAGSHIP_BAR_VOLUME = "Volume"
+    const val FLAGSHIP_BAR_STACK = "Cards"
     const val KEY_LIQUID_GLASS = "liquid_glass_chrome"
     const val KEY_SETTINGS_MINIMISED = "settings_minimised"
     const val KEY_TACTILE_HAPTICS = "tactile_haptics"
@@ -494,6 +499,7 @@ object SettingsStore {
             KEY_FLAGSHIP_BACKDROP -> normalizeFlagshipBackdrop(trimmed)
             KEY_FLAGSHIP_COVER_STYLE -> normalizeFlagshipCoverStyle(trimmed)
             KEY_FLAGSHIP_TRANSPORT -> normalizeFlagshipTransport(trimmed)
+            KEY_FLAGSHIP_BAR_STYLE -> normalizeFlagshipBarStyle(trimmed)
             else -> trimmed
         }
         prefs?.edit()?.putString(key, normalized)?.apply()
@@ -513,6 +519,7 @@ object SettingsStore {
             KEY_FLAGSHIP_BACKDROP -> cur.copy(flagshipBackdrop = normalized)
             KEY_FLAGSHIP_COVER_STYLE -> cur.copy(flagshipCoverStyle = normalized)
             KEY_FLAGSHIP_TRANSPORT -> cur.copy(flagshipTransportLayout = normalized)
+            KEY_FLAGSHIP_BAR_STYLE -> cur.copy(flagshipBarStyle = normalized)
             KEY_TOP_CARD_TYPE -> cur.copy(
                 topCardType = when {
                     normalized.equals(TOP_CARD_TYPE_LANDSCAPE, ignoreCase = true) -> TOP_CARD_TYPE_LANDSCAPE
@@ -764,8 +771,14 @@ object SettingsStore {
     }
 
     private fun normalizeFlagshipTransport(value: String): String = when {
-        value.equals(FLAGSHIP_TRANSPORT_COMPACT, ignoreCase = true) -> FLAGSHIP_TRANSPORT_COMPACT
+        value.equals(FLAGSHIP_TRANSPORT_TEN_SEC, ignoreCase = true) -> FLAGSHIP_TRANSPORT_TEN_SEC
+        value.equals(FLAGSHIP_TRANSPORT_QUEUE_REPEAT, ignoreCase = true) -> FLAGSHIP_TRANSPORT_QUEUE_REPEAT
         else -> FLAGSHIP_TRANSPORT_THREE
+    }
+
+    private fun normalizeFlagshipBarStyle(value: String): String = when {
+        value.equals(FLAGSHIP_BAR_STACK, ignoreCase = true) -> FLAGSHIP_BAR_STACK
+        else -> FLAGSHIP_BAR_VOLUME
     }
 
     fun isPermanentShuffleEnabled(): Boolean = _state.value.permanentShuffle
@@ -923,6 +936,7 @@ object SettingsStore {
             flagshipBackdrop = normalizeFlagshipBackdrop(p.getString(KEY_FLAGSHIP_BACKDROP, FLAGSHIP_BACKDROP_AMBIENT) ?: FLAGSHIP_BACKDROP_AMBIENT),
             flagshipCoverStyle = normalizeFlagshipCoverStyle(p.getString(KEY_FLAGSHIP_COVER_STYLE, FLAGSHIP_COVER_EDGE) ?: FLAGSHIP_COVER_EDGE),
             flagshipTransportLayout = normalizeFlagshipTransport(p.getString(KEY_FLAGSHIP_TRANSPORT, FLAGSHIP_TRANSPORT_THREE) ?: FLAGSHIP_TRANSPORT_THREE),
+            flagshipBarStyle = normalizeFlagshipBarStyle(p.getString(KEY_FLAGSHIP_BAR_STYLE, FLAGSHIP_BAR_VOLUME) ?: FLAGSHIP_BAR_VOLUME),
             playerDynamicColoring = p.getBoolean(KEY_PLAYER_DYNAMIC_COLORING, true),
             fullScreenCoverArt = p.getBoolean(KEY_FULL_SCREEN_COVER_ART, true),
             coverCornerRadius = p.getInt(KEY_COVER_CORNER_RADIUS, 8),

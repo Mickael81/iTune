@@ -14,16 +14,16 @@ package com.darkxvenom.itune.ui.player.flagship
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.RuntimeShader
-import android.graphics.Shader
 import android.os.Build
 import android.util.LruCache
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -33,68 +33,42 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import coil.imageLoader
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import coil.size.Size
+import com.darkxvenom.itune.data.library.SettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
-
-internal object FlagshipBlurCache {
-    private val composeCache = ConcurrentHashMap<Int, RenderEffect>()
-
-    fun get(
-        radius: Float,
-        tileMode: Shader.TileMode = Shader.TileMode.CLAMP,
-        allowLargeRadius: Boolean = false,
-    ): RenderEffect? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || radius <= 0.5f) return null
-        val capped = if (Build.VERSION.SDK_INT <= 34 && !allowLargeRadius) radius.coerceAtMost(54f) else radius
-        val quant = when {
-            capped <= 16f -> 0.5f
-            capped <= 32f -> 1.0f
-            capped <= 64f -> 2.0f
-            else -> 4.0f
-        }
-        val step = (capped / quant).roundToInt().coerceAtLeast(1)
-        val key = (step * 100) + (quant * 10).toInt() + tileMode.ordinal
-        return composeCache.getOrPut(key) {
-            val r = step * quant
-            android.graphics.RenderEffect.createBlurEffect(r, r, tileMode).asComposeRenderEffect()
-        }
-    }
-}
 
 private const val LoopSeconds = 100f
 private const val BackdropDownscale = 4
@@ -165,6 +139,27 @@ private val sharedAmbientShader: RuntimeShader? by lazy {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         runCatching { RuntimeShader(AmbientMeshShaderSource) }.getOrNull()
     } else null
+}
+
+@Composable
+internal fun FlagshipSheetBackdrop(
+    backdropMode: String,
+    url: String?,
+    colors: FlagshipAmbientColors,
+    time: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    when (backdropMode) {
+        SettingsStore.FLAGSHIP_BACKDROP_BLACK -> {
+            Spacer(modifier = modifier.fillMaxSize().background(Color.Black))
+        }
+        SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> {
+            FlagshipCoverGradientBackdrop(url = url, fallbackColors = colors, modifier = modifier)
+        }
+        else -> {
+            FlagshipAmbientBackdrop(colors = colors, time = time, modifier = modifier)
+        }
+    }
 }
 
 @Composable
@@ -239,7 +234,7 @@ internal fun Modifier.downscaledBackdropLayer(): Modifier = layout { measurable,
     val width = constraints.maxWidth
     val height = constraints.maxHeight
     val small = measurable.measure(
-        androidx.compose.ui.unit.Constraints.fixed(
+        Constraints.fixed(
             ((width + BackdropDownscale - 1) / BackdropDownscale).coerceAtLeast(1),
             ((height + BackdropDownscale - 1) / BackdropDownscale).coerceAtLeast(1),
         ),
@@ -254,114 +249,96 @@ internal fun Modifier.downscaledBackdropLayer(): Modifier = layout { measurable,
     }
 }
 
-private const val BlurredCoverSamplePx = 96
-private const val BlurredCoverRadiusPx = 6
-private val blurredCoverCache = LruCache<String, Bitmap>(24)
+internal const val BlurredCoverSamplePx = 96
+internal const val BlurredCoverRadiusPx = 6
+private val blurredCoverCache = LruCache<String, Bitmap>(28)
 
 internal suspend fun loadBlurredCoverBitmap(
     context: Context,
     url: String,
-    samplePx: Int = BlurredCoverSamplePx,
-    blurRadius: Int = BlurredCoverRadiusPx,
+    samplePx: Int,
+    blurRadius: Int,
 ): Bitmap? {
     val cacheKey = "$url#$samplePx#$blurRadius"
     blurredCoverCache.get(cacheKey)?.let { return it }
-    val raw = withContext(Dispatchers.IO) {
-        runCatching {
-            val req = ImageRequest.Builder(context)
+    return withContext(Dispatchers.IO) {
+        val result = context.imageLoader.execute(
+            ImageRequest.Builder(context)
                 .data(url)
                 .size(Size(samplePx, samplePx))
                 .allowHardware(false)
-                .memoryCachePolicy(CachePolicy.DISABLED)
-                .build()
-            val res = context.imageLoader.execute(req) as? SuccessResult ?: return@withContext null
-            res.drawable.toBitmap(
-                width = res.drawable.intrinsicWidth.coerceIn(16, samplePx),
-                height = res.drawable.intrinsicHeight.coerceIn(16, samplePx),
-                config = Bitmap.Config.ARGB_8888,
-            )
-        }.getOrNull()
-    } ?: return null
-
-    return withContext(Dispatchers.Default) {
-        fastBoxBlurBitmap(raw, blurRadius)
+                .diskCachePolicy(CachePolicy.ENABLED)
+                .memoryCachePolicy(CachePolicy.ENABLED)
+                .build(),
+        )
+        val drawable = (result as? SuccessResult)?.drawable ?: return@withContext null
+        val src = drawable.toBitmap(config = Bitmap.Config.ARGB_8888)
+        val w = src.width.coerceAtLeast(1)
+        val h = src.height.coerceAtLeast(1)
+        val out = src.copy(Bitmap.Config.ARGB_8888, true) ?: return@withContext src
+        fastBoxBlur(out, w, h, blurRadius)
+        fastBoxBlur(out, w, h, blurRadius)
+        out
     }?.also { blurredCoverCache.put(cacheKey, it) }
 }
 
-/**
- * Multi-pass separable integer blur that runs cleanly off the main thread on all Android API levels.
- */
-internal fun fastBoxBlurBitmap(source: Bitmap, radius: Int): Bitmap? {
-    if (radius < 1) return source
-    val w = source.width
-    val h = source.height
-    if (w <= 0 || h <= 0) return null
-    val pix = IntArray(w * h)
-    source.getPixels(pix, 0, w, 0, 0, w, h)
-    val tmp = IntArray(w * h)
-    repeat(3) {
-        horizontalBoxBlur(pix, tmp, w, h, radius)
-        verticalBoxBlur(tmp, pix, w, h, radius)
-    }
-    return Bitmap.createBitmap(pix, w, h, Bitmap.Config.ARGB_8888)
-}
+private fun fastBoxBlur(bitmap: Bitmap, w: Int, h: Int, radius: Int) {
+    if (radius < 1 || w < 2 || h < 2) return
+    val pixels = IntArray(w * h)
+    val temp = IntArray(w * h)
+    bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+    val window = radius * 2 + 1
 
-private fun horizontalBoxBlur(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int) {
-    val div = 2 * r + 1
     for (y in 0 until h) {
-        val row = y * w
-        var aSum = 0
-        var rSum = 0
-        var gSum = 0
-        var bSum = 0
-        for (i in -r..r) {
-            val c = src[row + i.coerceIn(0, w - 1)]
+        val rowOffset = y * w
+        var aSum = 0; var rSum = 0; var gSum = 0; var bSum = 0
+        for (i in -radius..radius) {
+            val c = pixels[rowOffset + i.coerceIn(0, w - 1)]
             aSum += (c ushr 24) and 0xFF
             rSum += (c ushr 16) and 0xFF
             gSum += (c ushr 8) and 0xFF
             bSum += c and 0xFF
         }
         for (x in 0 until w) {
-            dst[row + x] = ((aSum / div) shl 24) or ((rSum / div) shl 16) or ((gSum / div) shl 8) or (bSum / div)
-            val addC = src[row + (x + r + 1).coerceAtMost(w - 1)]
-            val subC = src[row + (x - r).coerceAtLeast(0)]
+            temp[rowOffset + x] =
+                ((aSum / window) shl 24) or ((rSum / window) shl 16) or ((gSum / window) shl 8) or (bSum / window)
+            val addX = (x + radius + 1).coerceAtMost(w - 1)
+            val subX = (x - radius).coerceAtLeast(0)
+            val addC = pixels[rowOffset + addX]
+            val subC = pixels[rowOffset + subX]
             aSum += ((addC ushr 24) and 0xFF) - ((subC ushr 24) and 0xFF)
             rSum += ((addC ushr 16) and 0xFF) - ((subC ushr 16) and 0xFF)
             gSum += ((addC ushr 8) and 0xFF) - ((subC ushr 8) and 0xFF)
             bSum += (addC and 0xFF) - (subC and 0xFF)
         }
     }
-}
 
-private fun verticalBoxBlur(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int) {
-    val div = 2 * r + 1
     for (x in 0 until w) {
-        var aSum = 0
-        var rSum = 0
-        var gSum = 0
-        var bSum = 0
-        for (i in -r..r) {
-            val c = src[i.coerceIn(0, h - 1) * w + x]
+        var aSum = 0; var rSum = 0; var gSum = 0; var bSum = 0
+        for (i in -radius..radius) {
+            val c = temp[i.coerceIn(0, h - 1) * w + x]
             aSum += (c ushr 24) and 0xFF
             rSum += (c ushr 16) and 0xFF
             gSum += (c ushr 8) and 0xFF
             bSum += c and 0xFF
         }
         for (y in 0 until h) {
-            dst[y * w + x] = ((aSum / div) shl 24) or ((rSum / div) shl 16) or ((gSum / div) shl 8) or (bSum / div)
-            val addC = src[(y + r + 1).coerceAtMost(h - 1) * w + x]
-            val subC = src[(y - r).coerceAtLeast(0) * w + x]
+            pixels[y * w + x] =
+                ((aSum / window) shl 24) or ((rSum / window) shl 16) or ((gSum / window) shl 8) or (bSum / window)
+            val addY = (y + radius + 1).coerceAtMost(h - 1)
+            val subY = (y - radius).coerceAtLeast(0)
+            val addC = temp[addY * w + x]
+            val subC = temp[subY * w + x]
             aSum += ((addC ushr 24) and 0xFF) - ((subC ushr 24) and 0xFF)
             rSum += ((addC ushr 16) and 0xFF) - ((subC ushr 16) and 0xFF)
             gSum += ((addC ushr 8) and 0xFF) - ((subC ushr 8) and 0xFF)
             bSum += (addC and 0xFF) - (subC and 0xFF)
         }
     }
+
+    bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
 }
 
-/**
- * Blurred full-bleed artwork gradient backdrop when user chooses Gradient backdrop in Flagship Customize.
- */
 @Composable
 internal fun FlagshipCoverGradientBackdrop(
     url: String?,
@@ -406,12 +383,56 @@ internal fun FlagshipCoverGradientBackdrop(
     )
 }
 
+/**
+ * Blurred backing copy of cover rendered behind crisp CoverPicture inside CoverBox,
+ * revealed gently through the bottom 13% quintic DST_OUT edge feather so zero dark seam occurs.
+ */
+@Composable
+internal fun FlagshipBlurredCoverPicture(
+    url: String?,
+    alpha: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    if (url.isNullOrBlank()) return
+    val context = LocalContext.current
+    val picture by produceState<Bitmap?>(null, url) {
+        value = loadBlurredCoverBitmap(context, url, samplePx = BlurredCoverSamplePx, blurRadius = BlurredCoverRadiusPx)
+    }
+    Spacer(
+        modifier = modifier.drawWithCache {
+            val paint = android.graphics.Paint().apply { isFilterBitmap = true }
+            val dstRect = android.graphics.RectF()
+            onDrawBehind {
+                val bmp = picture ?: return@onDrawBehind
+                val a = alpha().coerceIn(0f, 1f)
+                if (a <= 0.004f) return@onDrawBehind
+                val w = size.width
+                val h = size.height
+                if (w <= 0f || h <= 0f) return@onDrawBehind
+                val bw = bmp.width.toFloat()
+                val bh = bmp.height.toFloat()
+                val fit = max(w / bw, h / bh)
+                val dw = bw * fit
+                val dh = bh * fit
+                val dx = (w - dw) * 0.5f
+                val dy = (h - dh) * 0.5f
+                dstRect.set(dx, dy, dx + dw, dy + dh)
+                paint.alpha = (a * 255f).roundToInt().coerceIn(0, 255)
+                drawIntoCanvas { canvas ->
+                    canvas.nativeCanvas.drawBitmap(bmp, null, dstRect, paint)
+                }
+            }
+        },
+    )
+}
+
 private const val MirrorStrength = 0.92f
 private const val MirrorFadeEnd = 0.92f
 private const val MirrorMeshRows = 32
 
 /**
- * Mirrored blurred cover extending downward beneath edge-to-edge artwork so artwork spills naturally into controls.
+ * Mirrored blurred cover extending flush beneath edge-to-edge artwork with exact ContentScale.Crop
+ * coordinate alignment ([steady] keeps full-width crop proportions stable while magnifying/animating).
  */
 @Composable
 internal fun FlagshipCoverReflection(
@@ -419,6 +440,7 @@ internal fun FlagshipCoverReflection(
     coverHeight: () -> Float,
     magnify: () -> Float,
     alpha: () -> Float,
+    steady: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     if (url.isNullOrBlank()) return
@@ -428,12 +450,14 @@ internal fun FlagshipCoverReflection(
     }
     val mesh = remember { FlagshipReflectionMesh() }
     Spacer(
-        modifier = modifier.drawBehind {
-            val bitmap = picture ?: return@drawBehind
-            val a = alpha().coerceIn(0f, 1f)
-            if (a <= 0.004f) return@drawBehind
-            mesh.draw(this, bitmap, coverHeight(), magnify(), a)
-        },
+        modifier = modifier
+            .clipToBounds()
+            .drawBehind {
+                val bitmap = picture ?: return@drawBehind
+                val a = alpha().coerceIn(0f, 1f)
+                if (a <= 0.004f) return@drawBehind
+                mesh.draw(this, bitmap, coverHeight(), magnify(), a, steady)
+            },
     )
 }
 
@@ -442,32 +466,45 @@ private class FlagshipReflectionMesh {
     private val colors = IntArray((MirrorMeshRows + 1) * 2)
     private val paint = android.graphics.Paint().apply { isFilterBitmap = true }
 
-    fun draw(scope: DrawScope, bitmap: Bitmap, coverHeight: Float, magnify: Float, alpha: Float): Unit = with(scope) {
+    fun draw(
+        scope: DrawScope,
+        bitmap: Bitmap,
+        coverHeight: Float,
+        magnify: Float,
+        alpha: Float,
+        steady: Boolean,
+    ): Unit = with(scope) {
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f || coverHeight <= 0f) return
         val bw = bitmap.width.toFloat()
         val bh = bitmap.height.toFloat()
 
-        val xLeft = w * 0.5f * (1f - magnify)
-        val xRight = w - xLeft
+        val fit = max(w / bw, coverHeight / bh)
+        val scale = if (steady) fit else fit * magnify
+        val drawnW = bw * scale
+        val drawnH = bh * scale
+        val visH = (coverHeight / (bh * fit)).coerceIn(0f, 1f)
+        val srcBottom = (0.5f + visH * 0.5f).coerceIn(0f, 1f)
+
+        val xLeft = (w - drawnW) * 0.5f
+        val xRight = (w + drawnW) * 0.5f
+
         var vi = 0
         var ci = 0
-        // Row 0 samples top of bitmap -> mapped to bottom of reflection box (y = h, alpha = 0).
-        // Row MirrorMeshRows samples bottom of bitmap -> mapped to seam at top of reflection box (y = 0, full strength).
         for (row in 0..MirrorMeshRows) {
             val texFrac = row.toFloat() / MirrorMeshRows
-            val distFromSeam = 1f - texFrac
-            val y = h * distFromSeam
+            val y = (srcBottom - texFrac) * drawnH
 
             verts[vi++] = xLeft
             verts[vi++] = y
             verts[vi++] = xRight
             verts[vi++] = y
 
+            val distFromSeam = (y / h).coerceIn(0f, 1f)
             val t = (distFromSeam / MirrorFadeEnd).coerceIn(0f, 1f)
             val smooth = 1f - t * t * (3f - 2f * t)
-            val rowAlpha = (MirrorStrength * alpha * smooth * 255f).roundToInt().coerceIn(0, 255)
+            val rowAlpha = if (y < -1f) 0 else (MirrorStrength * alpha * smooth * 255f).roundToInt().coerceIn(0, 255)
             val colorInt = (rowAlpha shl 24) or 0xFFFFFF
             colors[ci++] = colorInt
             colors[ci++] = colorInt
@@ -501,6 +538,53 @@ internal fun FlagshipCoverVeil(
             }
         },
     )
+}
+
+private const val FrostTopFraction = 0.50f
+private const val FrostBottomFraction = 1.03f
+private val FrostBlurRadius = 40.dp
+
+/**
+ * Progressive optical frost washing downward from 50% of screen height through controls,
+ * dissolving any hard edge at the cover boundary using 3-band variable AGSL blur (API 33+)
+ * or 9-step smoothstep clamped blur (API 31-32).
+ */
+@Composable
+internal fun FlagshipCoverFrost(
+    glassState: FlagshipGlassState,
+    url: String?,
+    colors: FlagshipAmbientColors,
+    alpha: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        FlagshipProgressiveBlurBands(
+            state = glassState,
+            topFraction = FrostTopFraction,
+            bottomFraction = FrostBottomFraction,
+            maxBlurRadius = FrostBlurRadius,
+            alpha = alpha,
+            modifier = modifier,
+        )
+    } else {
+        // Fallback smooth ambient frost wash for API 21-30 without RenderEffect blur
+        val seam = colors.seam()
+        Spacer(
+            modifier = modifier.drawWithCache {
+                val h = size.height
+                val brush = Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    FrostTopFraction to Color.Transparent,
+                    0.66f to seam.copy(alpha = 0.36f),
+                    1f to seam.copy(alpha = 0.62f),
+                )
+                onDrawBehind {
+                    val a = alpha().coerceIn(0f, 1f)
+                    if (a > 0.004f && h > 1f) drawRect(brush, alpha = a)
+                }
+            },
+        )
+    }
 }
 
 private const val ShadeTopFraction = 0.538f

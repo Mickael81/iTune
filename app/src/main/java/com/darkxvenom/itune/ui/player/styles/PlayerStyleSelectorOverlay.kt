@@ -1058,10 +1058,21 @@ private fun PlayerStyleCustomizeSheet(
                         label = "Transport Row",
                         options = listOf(
                             SettingsStore.FLAGSHIP_TRANSPORT_THREE,
-                            SettingsStore.FLAGSHIP_TRANSPORT_COMPACT,
+                            SettingsStore.FLAGSHIP_TRANSPORT_TEN_SEC,
+                            SettingsStore.FLAGSHIP_TRANSPORT_QUEUE_REPEAT,
                         ),
                         selected = state.flagshipTransportLayout,
                         onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_TRANSPORT, it) },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    CustomizeChipsRow(
+                        label = "Bottom Bar",
+                        options = listOf(
+                            SettingsStore.FLAGSHIP_BAR_VOLUME,
+                            SettingsStore.FLAGSHIP_BAR_STACK,
+                        ),
+                        selected = state.flagshipBarStyle,
+                        onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_BAR_STYLE, it) },
                     )
                 }
                 SettingsStore.PLAYER_STYLE_IPOD -> {

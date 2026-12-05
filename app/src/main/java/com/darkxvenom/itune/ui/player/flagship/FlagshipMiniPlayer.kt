@@ -11,18 +11,11 @@
 
 package com.darkxvenom.itune.ui.player.flagship
 
-import androidx.compose.animation.AnimatedContent
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -44,21 +37,23 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,16 +71,22 @@ import com.darkxvenom.itune.ui.artist.components.ExplicitBadge
 import com.darkxvenom.itune.ui.artist.components.backdrop.Backdrop
 import com.darkxvenom.itune.ui.artist.components.liquidGlass
 import com.darkxvenom.itune.ui.player.SFProDisplay
+import kotlinx.coroutines.launch
 
-internal val FlagshipMiniHeight = 58.dp
-internal val FlagshipMiniHorizontalMargin = 14.dp
-internal val FlagshipMiniCornerRadius = 29.dp
-internal val FlagshipMiniArtSize = 42.dp
-internal val FlagshipMiniArtRadius = 11.dp
+internal val FlagshipMiniHeight = 64.dp
+internal val FlagshipMiniHorizontalMargin = 12.dp
+internal val FlagshipMiniCornerRadius = 20.dp
+internal val FlagshipMiniArtSize = 48.dp
+internal val FlagshipMiniArtInset = 8.dp
+internal val FlagshipMiniArtRadius = 10.dp
+
+private const val PillMaxTiltDeg = 6f
+private const val PillPressedScale = 0.97f
 
 /**
- * Flagship Player's own frosted floating mini player bar docked above Home navigation bar.
- * Morphs smoothly 1:1 into [FlagshipPlayerScreen] when expanded and back when minimized.
+ * Flagship Player's frosted dark chrome floating mini pill docked cleanly above navigation chrome.
+ * Matches exact 64.dp height, 20.dp corners, 48.dp art inset 8.dp, fine procedural grain,
+ * press-tilt feedback, and small animated Play/Skip glyphs without a bottom progress hairline.
  */
 @Composable
 fun FlagshipMiniPlayerBar(
@@ -100,73 +101,100 @@ fun FlagshipMiniPlayerBar(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
     val artUrl = track.thumbnailUrl?.highQualityThumbnail() ?: track.thumbnailUrl
-    val ambient = rememberFlagshipAmbientColors()
-    FollowArtworkAmbient(ambient, artUrl)
-
-    val duration = MusicPlayerState.durationMs.coerceAtLeast(1L)
-    val progressFrac = (MusicPlayerState.positionMs.toFloat() / duration).coerceIn(0f, 1f)
     val playbackState = MusicPlayerState.playbackState
+    val nextCycle = remember { FlagshipSkipCycleState() }
 
     val pillShape = RoundedCornerShape(FlagshipMiniCornerRadius)
-    val seamTint = ambient.seam()
+    val pillInteraction = remember { MutableInteractionSource() }
+    val pillPressed by pillInteraction.collectIsPressedAsState()
+    var pillWidthPx by remember { mutableFloatStateOf(1f) }
+    var tapNormX by remember { mutableFloatStateOf(0f) }
+
+    val pillScale by animateFloatAsState(
+        targetValue = if (pillPressed && !showEmptyPlaceholder) PillPressedScale else 1f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 480f),
+        label = "flagshipMiniScale",
+    )
+    val tiltDeg by animateFloatAsState(
+        targetValue = if (pillPressed && !showEmptyPlaceholder) tapNormX * PillMaxTiltDeg else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f),
+        label = "flagshipMiniTilt",
+    )
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = FlagshipMiniHorizontalMargin)
             .height(FlagshipMiniHeight)
+            .onSizeChanged { pillWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(showEmptyPlaceholder) {
+                if (showEmptyPlaceholder) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val down = event.changes.firstOrNull { it.pressed }
+                        if (down != null) {
+                            tapNormX = ((down.position.x / pillWidthPx) - 0.5f).coerceIn(-0.5f, 0.5f) * 2f
+                        }
+                    }
+                }
+            }
+            .graphicsLayer {
+                scaleX = pillScale
+                scaleY = pillScale
+                rotationY = tiltDeg
+                cameraDistance = 14f * density
+            }
             .then(
-                if (liquidGlassBackdrop != null) {
-                    Modifier.liquidGlass(CircleShape, backdropOverride = liquidGlassBackdrop)
+                if (showEmptyPlaceholder) {
+                    Modifier
                 } else {
                     Modifier
                         .shadow(
-                            elevation = 18.dp,
+                            elevation = 20.dp,
                             shape = pillShape,
-                            ambientColor = Color.Black.copy(alpha = 0.6f),
-                            spotColor = Color.Black.copy(alpha = 0.6f),
+                            ambientColor = Color.Black.copy(alpha = 0.65f),
+                            spotColor = Color.Black.copy(alpha = 0.65f),
+                        )
+                        .then(
+                            if (liquidGlassBackdrop != null) {
+                                Modifier.liquidGlass(pillShape, backdropOverride = liquidGlassBackdrop)
+                            } else {
+                                Modifier.flagshipFrostedChromeGlass(
+                                    shape = pillShape,
+                                    tintColor = Color(0xFF131313),
+                                    tintAlpha = 0.78f,
+                                    outlineAlpha = 0.05f,
+                                    outlineWidthPx = 2f,
+                                    grainAlpha = 0.45f,
+                                )
+                            },
                         )
                         .clip(pillShape)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    Color(0xE816161B),
-                                    seamTint.copy(alpha = 0.34f),
-                                    Color(0xE8141418),
-                                ),
-                            ),
+                        .clickable(
+                            interactionSource = pillInteraction,
+                            indication = null,
+                            onClick = onClick,
                         )
-                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), pillShape)
                 },
-            )
-            .clickable(enabled = !showEmptyPlaceholder, onClick = onClick),
+            ),
     ) {
         if (!showEmptyPlaceholder) {
-            // Subtle glossy top highlight inside the frosted capsule
-            Canvas(Modifier.fillMaxSize()) {
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = 0.08f),
-                        0.45f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.18f),
-                    ),
-                )
-            }
-
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 8.dp, end = 10.dp),
+                    .padding(start = FlagshipMiniArtInset, end = 12.dp),
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(FlagshipMiniArtSize)
                         .clip(RoundedCornerShape(FlagshipMiniArtRadius))
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(FlagshipMiniArtRadius)),
+                        .background(Color.White.copy(alpha = 0.08f)),
                 ) {
                     if (!artUrl.isNullOrBlank()) {
                         AsyncImage(
@@ -184,7 +212,7 @@ fun FlagshipMiniPlayerBar(
                             painter = painterResource(R.drawable.ic_itune_waves),
                             contentDescription = null,
                             tint = Color.White.copy(alpha = 0.6f),
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
@@ -195,18 +223,7 @@ fun FlagshipMiniPlayerBar(
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier
                         .weight(1f)
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(
-                                Brush.horizontalGradient(
-                                    0f to Color.Black,
-                                    0.86f to Color.Black,
-                                    1f to Color.Transparent,
-                                ),
-                                blendMode = BlendMode.DstIn,
-                            )
-                        },
+                        .flagshipTrailingFade(0.14f),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -214,7 +231,7 @@ fun FlagshipMiniPlayerBar(
                             color = Color.White,
                             fontFamily = SFProDisplay,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
+                            fontSize = 15.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Clip,
                             modifier = Modifier.weight(1f, fill = false),
@@ -224,80 +241,67 @@ fun FlagshipMiniPlayerBar(
                             ExplicitBadge(color = Color.White.copy(alpha = 0.72f))
                         }
                     }
-                    val subtitle = listOfNotNull(
-                        track.artists.takeIf { it.isNotBlank() },
-                        track.album?.takeIf { it.isNotBlank() },
-                    ).joinToString(" — ")
-                    if (subtitle.isNotBlank()) {
+                    if (track.artists.isNotBlank()) {
                         Text(
-                            text = subtitle,
-                            color = Color.White.copy(alpha = 0.68f),
+                            text = track.artists,
+                            color = Color.White.copy(alpha = 0.66f),
                             fontFamily = SFProDisplay,
                             fontWeight = FontWeight.Normal,
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Clip,
                         )
                     }
                 }
 
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(6.dp))
 
-                MiniTransportIconButton(onClick = onPlayPauseClick) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = Color.White,
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        val iconRes = when {
-                            playbackState == Player.STATE_ENDED -> R.drawable.replay
-                            isPlaying -> R.drawable.pause
-                            else -> R.drawable.play
+                MiniTransportGlyphButton(
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        onPlayPauseClick()
+                    },
+                ) {
+                    when {
+                        isLoading -> {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                            )
                         }
-                        AnimatedContent(
-                            targetState = iconRes,
-                            transitionSpec = {
-                                (fadeIn(tween(140)) + scaleIn(initialScale = 0.72f, animationSpec = tween(140)))
-                                    .togetherWith(fadeOut(tween(110)) + scaleOut(targetScale = 0.72f, animationSpec = tween(110)))
-                            },
-                            label = "flagshipMiniPlayState",
-                        ) { targetRes ->
-                            Icon(
-                                painter = painterResource(targetRes),
-                                contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = Color.White,
-                                modifier = Modifier.size(21.dp),
+                        playbackState == Player.STATE_ENDED && !isPlaying -> {
+                            Image(
+                                painter = painterResource(R.drawable.flagship_replay),
+                                contentDescription = "Replay",
+                                colorFilter = ColorFilter.tint(Color.White),
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                        else -> {
+                            FlagshipPlayGlyph(
+                                playing = isPlaying,
+                                color = Color.White,
+                                height = 18.dp,
+                                small = true,
                             )
                         }
                     }
                 }
 
-                MiniTransportIconButton(onClick = onNextClick) {
-                    Icon(
-                        painter = painterResource(R.drawable.skip_next),
-                        contentDescription = "Next",
-                        tint = Color.White,
-                        modifier = Modifier.size(width = 24.dp, height = 16.dp),
-                    )
-                }
-            }
-
-            // Sleek hairline progress bar anchored to the bottom of the Flagship pill
-            Canvas(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .height(2.dp),
-            ) {
-                drawRect(Color.White.copy(alpha = 0.14f), size = Size(size.width, 1.5f))
-                if (progressFrac > 0f) {
-                    drawRect(
-                        Color.White.copy(alpha = 0.78f),
-                        topLeft = Offset.Zero,
-                        size = Size(size.width * progressFrac, 1.5f),
+                MiniTransportGlyphButton(
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        scope.launch { nextCycle.trigger() }
+                        onNextClick()
+                    },
+                ) {
+                    FlagshipSkipGlyph(
+                        cycle = nextCycle,
+                        backwards = false,
+                        color = Color.White,
+                        width = 24.dp,
+                        small = true,
                     )
                 }
             }
@@ -306,7 +310,7 @@ fun FlagshipMiniPlayerBar(
 }
 
 @Composable
-private fun MiniTransportIconButton(
+private fun MiniTransportGlyphButton(
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -314,13 +318,13 @@ private fun MiniTransportIconButton(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.82f else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 460f),
-        label = "miniIconScale",
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 480f),
+        label = "flagshipMiniBtnScale",
     )
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(38.dp)
+            .size(36.dp)
             .clip(CircleShape)
             .graphicsLayer {
                 scaleX = scale

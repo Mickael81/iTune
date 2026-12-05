@@ -1532,7 +1532,8 @@ fun HomeScreen(
             if (p > 0.001f) {
                 val isFlagshipPlayer = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP
                 val fallbackBottomDp = if (showFloatingNavBar) 66.dp + 2.dp else 8.dp
-                val fallbackMiniTopPx = screenHeightPx - with(density) { (fallbackBottomDp + 54.dp).toPx() }
+                val fallbackBarH = if (isFlagshipPlayer) FlagshipMiniHeight else 54.dp
+                val fallbackMiniTopPx = screenHeightPx - with(density) { (fallbackBottomDp + fallbackBarH).toPx() }
                 val targetMiniTopPx = if (miniPlayerSlotTopPx > 0f) miniPlayerSlotTopPx else fallbackMiniTopPx
 
                 if (isFlagshipPlayer) {
