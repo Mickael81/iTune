@@ -213,6 +213,12 @@ fun SquareCardShelf(
                     Column(
                         Modifier
                             .width(cardSize)
+                            .cardZoomSource(
+                                key = item.browseId ?: "name:${item.title.trim().lowercase()}",
+                                cornerRadiusDp = 10f,
+                                isCircle = false,
+                                thumbnailUrl = item.thumbnailUrl,
+                            )
                             .onGloballyPositioned { coords ->
                                 if (coords.isAttached) {
                                     val pos = coords.positionInWindow()
@@ -224,7 +230,15 @@ fun SquareCardShelf(
                             }
                             .clip(RoundedCornerShape(12.dp))
                             .combinedClickable(
-                                onClick = { onItemClick(item) },
+                                onClick = {
+                                    CardZoomRegistry.captureTap(
+                                        key = item.browseId ?: "name:${item.title.trim().lowercase()}",
+                                        cornerRadiusDp = 10f,
+                                        isCircle = false,
+                                        thumbnailUrl = item.thumbnailUrl,
+                                    )
+                                    onItemClick(item)
+                                },
                                 onLongClick = { onItemMenuClick(item, cardCenter) },
                             ),
                     ) {
@@ -313,6 +327,12 @@ fun ArtistCircleShelf(
                     Column(
                         Modifier
                             .width(diameter)
+                            .cardZoomSource(
+                                key = item.browseId ?: "name:${item.title.trim().lowercase()}",
+                                cornerRadiusDp = diameter.value * 0.5f,
+                                isCircle = true,
+                                thumbnailUrl = item.thumbnailUrl,
+                            )
                             .onGloballyPositioned { coords ->
                                 if (coords.isAttached) {
                                     val pos = coords.positionInWindow()
@@ -324,7 +344,15 @@ fun ArtistCircleShelf(
                             }
                             .clip(CircleShape)
                             .combinedClickable(
-                                onClick = { onItemClick(item) },
+                                onClick = {
+                                    CardZoomRegistry.captureTap(
+                                        key = item.browseId ?: "name:${item.title.trim().lowercase()}",
+                                        cornerRadiusDp = diameter.value * 0.5f,
+                                        isCircle = true,
+                                        thumbnailUrl = item.thumbnailUrl,
+                                    )
+                                    onItemClick(item)
+                                },
                                 onLongClick = { onItemMenuClick(item, itemCenter) },
                             ),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -389,6 +417,12 @@ fun WideCardShelf(
                     Column(
                         Modifier
                             .width(cardWidth)
+                            .cardZoomSource(
+                                key = item.browseId ?: "name:${item.title.trim().lowercase()}",
+                                cornerRadiusDp = 10f,
+                                isCircle = false,
+                                thumbnailUrl = item.thumbnailUrl,
+                            )
                             .onGloballyPositioned { coords ->
                                 if (coords.isAttached) {
                                     val pos = coords.positionInWindow()
@@ -400,7 +434,15 @@ fun WideCardShelf(
                             }
                             .clip(RoundedCornerShape(12.dp))
                             .combinedClickable(
-                                onClick = { onItemClick(item) },
+                                onClick = {
+                                    CardZoomRegistry.captureTap(
+                                        key = item.browseId ?: "name:${item.title.trim().lowercase()}",
+                                        cornerRadiusDp = 10f,
+                                        isCircle = false,
+                                        thumbnailUrl = item.thumbnailUrl,
+                                    )
+                                    onItemClick(item)
+                                },
                                 onLongClick = { onItemMenuClick(item, itemCenter) },
                             ),
                     ) {
@@ -610,6 +652,12 @@ fun LiveFeaturedHeroCarousel(
                     Column(
                         Modifier
                             .width(320.dp)
+                            .cardZoomSource(
+                                key = card.item.browseId ?: "name:${card.title.trim().lowercase()}",
+                                cornerRadiusDp = 18f,
+                                isCircle = false,
+                                thumbnailUrl = card.imageUrl,
+                            )
                             .onGloballyPositioned { coords ->
                                 if (coords.isAttached) {
                                     val pos = coords.positionInWindow()
@@ -621,7 +669,15 @@ fun LiveFeaturedHeroCarousel(
                             }
                             .clip(RoundedCornerShape(18.dp))
                             .combinedClickable(
-                                onClick = { onCardClick(card) },
+                                onClick = {
+                                    CardZoomRegistry.captureTap(
+                                        key = card.item.browseId ?: "name:${card.title.trim().lowercase()}",
+                                        cornerRadiusDp = 18f,
+                                        isCircle = false,
+                                        thumbnailUrl = card.imageUrl,
+                                    )
+                                    onCardClick(card)
+                                },
                                 onLongClick = { onCardMenuClick(card, cardCenter) },
                             ),
                     ) {
@@ -725,6 +781,12 @@ private fun PortraitHeroCardItem(
         modifier = modifier
             .width(235.dp)
             .height(325.dp)
+            .cardZoomSource(
+                key = card.item.browseId ?: "name:${card.title.trim().lowercase()}",
+                cornerRadiusDp = 26f,
+                isCircle = false,
+                thumbnailUrl = card.imageUrl,
+            )
             .onGloballyPositioned { coords ->
                 if (coords.isAttached) {
                     val pos = coords.positionInWindow()
@@ -737,7 +799,15 @@ private fun PortraitHeroCardItem(
             .clip(RoundedCornerShape(26.dp))
             .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(26.dp))
             .combinedClickable(
-                onClick = onClick,
+                onClick = {
+                    CardZoomRegistry.captureTap(
+                        key = card.item.browseId ?: "name:${card.title.trim().lowercase()}",
+                        cornerRadiusDp = 26f,
+                        isCircle = false,
+                        thumbnailUrl = card.imageUrl,
+                    )
+                    onClick()
+                },
                 onLongClick = { onMenuClick(cardCenter) },
             ),
     ) {
@@ -906,6 +976,12 @@ private fun AppleHeroCardItem(
             modifier = Modifier
                 .width(AppleHeroWidth)
                 .height(AppleHeroHeight)
+                .cardZoomSource(
+                    key = card.item.browseId ?: "name:${card.title.trim().lowercase()}",
+                    cornerRadiusDp = 8f,
+                    isCircle = false,
+                    thumbnailUrl = card.imageUrl,
+                )
                 .onGloballyPositioned { coords ->
                     if (coords.isAttached) {
                         val pos = coords.positionInWindow()
@@ -917,7 +993,15 @@ private fun AppleHeroCardItem(
                 }
                 .clip(AppleHeroShape)
                 .combinedClickable(
-                    onClick = onClick,
+                    onClick = {
+                        CardZoomRegistry.captureTap(
+                            key = card.item.browseId ?: "name:${card.title.trim().lowercase()}",
+                            cornerRadiusDp = 8f,
+                            isCircle = false,
+                            thumbnailUrl = card.imageUrl,
+                        )
+                        onClick()
+                    },
                     onLongClick = { onMenuClick(cardCenter) },
                 ),
         ) {

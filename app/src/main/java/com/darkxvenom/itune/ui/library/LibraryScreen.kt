@@ -96,6 +96,8 @@ import com.darkxvenom.itune.ui.artist.components.ExplicitBadge
 import com.darkxvenom.itune.ui.artist.components.ShimmerBox
 import com.darkxvenom.itune.ui.artist.icons.SfIcons
 import com.darkxvenom.itune.ui.components.AppleMemojiAvatar
+import com.darkxvenom.itune.ui.components.CardZoomRegistry
+import com.darkxvenom.itune.ui.components.cardZoomSource
 import com.darkxvenom.itune.ui.components.TopSpringLoadingBar
 import com.darkxvenom.itune.ui.components.rememberSpringOverscrollState
 import com.darkxvenom.itune.ui.components.springOverscroll
@@ -733,10 +735,24 @@ private fun LibraryFavoriteArtistCard(
 ) {
     Column(
         modifier = modifier
+            .cardZoomSource(
+                key = artist.browseId,
+                cornerRadiusDp = 9f,
+                isCircle = false,
+                thumbnailUrl = artist.thumbnailUrl,
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
-            ) { onClick() },
+            ) {
+                CardZoomRegistry.captureTap(
+                    key = artist.browseId,
+                    cornerRadiusDp = 9f,
+                    isCircle = false,
+                    thumbnailUrl = artist.thumbnailUrl,
+                )
+                onClick()
+            },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(

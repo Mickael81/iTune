@@ -13,6 +13,7 @@ package com.darkxvenom.itune.ui.player
 
 
 import androidx.compose.ui.res.stringResource
+import com.darkxvenom.itune.ui.components.AppBackdropRecede
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -766,6 +767,11 @@ fun ITuneMusicPlayer(
         // Let the cover continue just through the lyric preview, where it dissolves into blur.
         val fullBleedHeight = maxHeight * 0.58f
 
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(with(AppBackdropRecede) { Modifier.backdropRecedeLayer() })
+        ) {
         // ── 1. Fullscreen Ambient Blurred Artwork Layer / Static Mesh Layer ──
         val blurScale by animateFloatAsState(
             targetValue = lerpFloat(1.34f, 1.47f, panelProgress),
@@ -2227,6 +2233,17 @@ fun ITuneMusicPlayer(
                 }
             }
             }
+        }
+        }
+
+        val playerBackdropDim = AppBackdropRecede.presence
+        if (playerBackdropDim > 0.001f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.42f * playerBackdropDim))
+                    .zIndex(79f)
+            )
         }
 
         // ── 8. Apple-Styled Floating More Options Popup (Water-Drop Flow Origin from 3-Dot Button) ──

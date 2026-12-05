@@ -139,6 +139,7 @@ import com.darkxvenom.itune.ui.components.HomeTrackShelf
 import com.darkxvenom.itune.ui.components.NavTab
 import com.darkxvenom.itune.ui.components.RadioStationsSection
 import com.darkxvenom.itune.ui.components.TopHeaderBar
+import com.darkxvenom.itune.ui.components.AppBackdropRecede
 import com.darkxvenom.itune.ui.components.TopSpringLoadingBar
 import com.darkxvenom.itune.ui.components.rememberSpringOverscrollState
 import com.darkxvenom.itune.ui.components.springOverscroll
@@ -636,6 +637,7 @@ fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(with(AppBackdropRecede) { Modifier.backdropRecedeLayer() })
                 .then(if (liquidNav) Modifier.layerBackdrop(navBackdrop) else Modifier),
         ) {
         // SCREEN 1: HOME SCREEN (Retained in GPU layer, 0ms switch time)
@@ -1416,6 +1418,15 @@ fun HomeScreen(
                     )
                 }
             }
+        }
+
+        val backdropDimAlpha = AppBackdropRecede.presence
+        if (backdropDimAlpha > 0.001f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.48f * backdropDimAlpha)),
+            )
         }
 
         // iTube Frosted Popups (HeldContextMenu & IosMenuPopover) over bottom bars

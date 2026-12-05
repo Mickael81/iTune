@@ -33,9 +33,12 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.DisposableEffect
+import com.darkxvenom.itune.ui.components.AppBackdropRecede
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -208,6 +211,13 @@ internal fun AppleFrostedPopupOverlay(
     var dragDismissOffsetPx by remember { mutableFloatStateOf(0f) }
 
     val openProgress = remember { Animatable(0f) }
+    val recedeKey = remember { "frosted_${java.util.UUID.randomUUID()}" }
+    LaunchedEffect(shouldRender, openProgress.value) {
+        AppBackdropRecede.update(recedeKey, if (shouldRender) openProgress.value else 0f)
+    }
+    DisposableEffect(recedeKey) {
+        onDispose { AppBackdropRecede.clear(recedeKey) }
+    }
     val rippleProgress = remember { Animatable(0f) }
     val liquidFlowProgress = remember { Animatable(0f) }
 
@@ -241,8 +251,9 @@ internal fun AppleFrostedPopupOverlay(
             openProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = spring(
-                    dampingRatio = 0.72f,
-                    stiffness = 200f
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessLow,
+                    visibilityThreshold = 0.0005f,
                 )
             )
         } else if (shouldRender) {
@@ -253,7 +264,7 @@ internal fun AppleFrostedPopupOverlay(
                 targetValue = 0f,
                 animationSpec = tween(
                     durationMillis = 280,
-                    easing = FastOutSlowInEasing
+                    easing = CubicBezierEasing(0.4f, 0f, 0.1f, 1f)
                 )
             )
             shouldRender = false

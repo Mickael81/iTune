@@ -17,6 +17,11 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -25,11 +30,16 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Close
@@ -53,17 +63,27 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.darkxvenom.itune.R
+import com.darkxvenom.itune.ui.components.AppBackdropRecede
+import com.darkxvenom.itune.ui.components.CardZoomOrigin
+import com.darkxvenom.itune.ui.components.CardZoomRegistry
+import kotlin.math.roundToInt
 import com.darkxvenom.itune.backend.AudioDownloader
 import com.darkxvenom.itune.backend.MusicBackend
 import com.darkxvenom.itune.backend.MusicPlayerState
@@ -161,6 +181,8 @@ class ArtistHostController internal constructor(
     internal val activeShelfByPage = mutableStateMapOf<String, HomeShelf?>()
     internal val songSortByPage = mutableStateMapOf<String, SongSort>()
     internal var searchingPageId by mutableStateOf<String?>(null)
+    internal val zoomOrigins = mutableStateMapOf<String, CardZoomOrigin>()
+    internal var closingPageId by mutableStateOf<String?>(null)
 
     internal var songActions by mutableStateOf<Song?>(null)
     internal var songMenuOrigin by mutableStateOf<HeldItem?>(null)
@@ -220,11 +242,24 @@ class ArtistHostController internal constructor(
             activeShelfByPage[top.browseId] = null
             return true
         }
-        activeShelfByPage.remove(top.browseId)
-        songSortByPage.remove(top.browseId)
-        listStates.remove(top.browseId)
-        detailStack.removeAt(detailStack.lastIndex)
+        if (zoomOrigins.containsKey(top.browseId) && closingPageId != top.browseId) {
+            closingPageId = top.browseId
+            return true
+        }
+        finishPop(top.browseId)
         return true
+    }
+
+    fun finishPop(browseId: String) {
+        if (closingPageId == browseId) closingPageId = null
+        activeShelfByPage.remove(browseId)
+        songSortByPage.remove(browseId)
+        listStates.remove(browseId)
+        zoomOrigins.remove(browseId)
+        val idx = detailStack.indexOfLast { it.browseId == browseId }
+        if (idx >= 0) {
+            detailStack.removeAt(idx)
+        }
     }
 
     fun openFromNav(request: PendingArtistNav) {
@@ -233,6 +268,9 @@ class ArtistHostController internal constructor(
         if (request.preloadedSongs.isNotEmpty()) {
             val resolvedId = rawId ?: "home_shelf:${request.name.trim()}"
             val mappedSongs = request.preloadedSongs.map { it.toArtistSong() }
+            CardZoomRegistry.consumeOrigin(resolvedId, "name:${request.name.trim().lowercase()}")?.let {
+                zoomOrigins[resolvedId] = it
+            }
             detailStack.removeAll { it.browseId == resolvedId }
             detailStack += DetailPage(
                 browseId = resolvedId,
@@ -300,6 +338,9 @@ class ArtistHostController internal constructor(
             return
         }
         val resolvedType = browseTypeOf(browseId, type)
+        CardZoomRegistry.consumeOrigin(browseId, "name:${title.trim().lowercase()}")?.let {
+            zoomOrigins[browseId] = it
+        }
         detailStack += DetailPage(
             browseId = browseId,
             title = title,
@@ -791,15 +832,86 @@ fun ArtistScreenOverlayContent(
         val currentArtistSong = MusicPlayerState.currentTrack?.toArtistSong()
         val isPlaying = MusicPlayerState.isPlaying
 
+        val zoomOrigin = controller.zoomOrigins[effectivePage.browseId]
+        val openAnim = remember(effectivePage.browseId) { Animatable(if (zoomOrigin != null) 0f else 1f) }
+        LaunchedEffect(effectivePage.browseId, controller.closingPageId) {
+            if (controller.closingPageId == effectivePage.browseId) {
+                openAnim.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 460, easing = CubicBezierEasing(0.4f, 0f, 0.1f, 1f)),
+                )
+                controller.finishPop(effectivePage.browseId)
+            } else if (zoomOrigin != null && openAnim.value < 0.999f) {
+                openAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = 0.88f,
+                        stiffness = 150f,
+                        visibilityThreshold = 0.0005f,
+                    ),
+                )
+            }
+        }
+
+        val density = LocalDensity.current
+
         CompositionLocalProvider(
             LocalAppBackdrop provides controller.appBackdrop,
             LocalLiquidGlassEnabled provides glassActive,
             LocalReduceDynamicBlur provides false,
         ) {
-            Box(modifier.fillMaxSize()) {
+            BoxWithConstraints(modifier.fillMaxSize()) {
+                val screenW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+                val screenH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+                val t = openAnim.value.coerceIn(0f, 1f)
+                val isMorphing = zoomOrigin != null && t < 0.999f
+
+                if (isMorphing && zoomOrigin != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.55f * t)),
+                    )
+                }
+
+                val curLeft = if (isMorphing && zoomOrigin != null) lerp(zoomOrigin.rect.left, 0f, t) else 0f
+                val curTop = if (isMorphing && zoomOrigin != null) lerp(zoomOrigin.rect.top, 0f, t) else 0f
+                val curW = if (isMorphing && zoomOrigin != null) lerp(zoomOrigin.rect.width, screenW, t).coerceAtLeast(1f) else screenW
+                val curH = if (isMorphing && zoomOrigin != null) lerp(zoomOrigin.rect.height, screenH, t).coerceAtLeast(1f) else screenH
+                val startRadiusPx = if (zoomOrigin != null) {
+                    if (zoomOrigin.isCircle) zoomOrigin.rect.width * 0.5f else with(density) { zoomOrigin.cornerRadiusDp.dp.toPx() }
+                } else 0f
+                val curRadiusDp = with(density) { lerp(startRadiusPx, 0f, t).coerceAtLeast(0f).toDp() }
+
+                Box(
+                    modifier = Modifier
+                        .then(
+                            if (isMorphing) {
+                                Modifier
+                                    .offset { IntOffset(curLeft.roundToInt(), curTop.roundToInt()) }
+                                    .size(with(density) { curW.toDp() }, with(density) { curH.toDp() })
+                                    .clip(RoundedCornerShape(curRadiusDp))
+                            } else {
+                                Modifier.fillMaxSize()
+                            },
+                        ),
+                ) {
                 Box(
                     Modifier
-                        .fillMaxSize()
+                        .then(
+                            if (isMorphing) {
+                                Modifier
+                                    .requiredSize(with(density) { screenW.toDp() }, with(density) { screenH.toDp() })
+                                    .graphicsLayer {
+                                        val s = lerp(0.90f, 1f, t)
+                                        scaleX = s
+                                        scaleY = s
+                                        alpha = ((t - 0.06f) / 0.34f).coerceIn(0f, 1f)
+                                    }
+                            } else {
+                                Modifier.fillMaxSize()
+                            },
+                        )
                         .snapshotBackdropSource(controller.pageBackdrop, floor = chromePageColor)
                         .layerBackdrop(controller.appBackdrop)
                         .hazeSource(state = controller.hazeState),
@@ -1036,6 +1148,21 @@ fun ArtistScreenOverlayContent(
                     pageColor = chromePageColor,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
+
+                if (isMorphing && zoomOrigin != null && !zoomOrigin.thumbnailUrl.isNullOrBlank()) {
+                    val coverAlpha = (1f - ((t - 0.08f) / 0.36f)).coerceIn(0f, 1f)
+                    if (coverAlpha > 0.01f) {
+                        AsyncImage(
+                            model = zoomOrigin.thumbnailUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = coverAlpha },
+                        )
+                    }
+                }
+            }
             }
         }
     }
@@ -1045,6 +1172,22 @@ fun ArtistScreenOverlayContent(
 fun ArtistScreenOverlayPopups(
     controller: ArtistHostController,
 ) {
+    val menuPresence by animateFloatAsState(
+        targetValue = if (controller.hasAnyPopupOpen()) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessLow,
+            visibilityThreshold = 0.0005f,
+        ),
+        label = "artistMenuBackdropRecede",
+    )
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { AppBackdropRecede.clear("artist_popups") }
+    }
+    LaunchedEffect(menuPresence) {
+        AppBackdropRecede.update("artist_popups", menuPresence)
+    }
+
     if (!controller.isOpen && !controller.hasAnyPopupOpen()) return
     val glassActive = isGlassSupported()
     val favoriteIdsSnapshot = MusicPlayerState.favoriteIds

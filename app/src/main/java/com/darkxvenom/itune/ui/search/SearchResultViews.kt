@@ -176,17 +176,28 @@ internal fun SearchUnifiedRow(
 ) {
     val context = LocalContext.current
     var moreBtnCenter by remember { mutableStateOf(Offset.Zero) }
+    var thumbCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .clickable(onClick = {
+                    com.darkxvenom.itune.ui.components.CardZoomRegistry.captureTap(
+                        key = "name:${title.trim().lowercase()}",
+                        fallbackCoords = thumbCoords,
+                        cornerRadiusDp = 7f,
+                        isCircle = false,
+                        thumbnailUrl = thumbnailUrl,
+                    )
+                    onClick()
+                })
                 .padding(start = 16.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
                     .size(48.dp)
+                    .onGloballyPositioned { thumbCoords = it }
                     .clip(RoundedCornerShape(7.dp))
                     .background(Color(0xFF1C1C1E))
             ) {

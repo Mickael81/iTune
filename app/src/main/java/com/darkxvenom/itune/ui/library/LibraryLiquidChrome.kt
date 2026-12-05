@@ -20,7 +20,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.DisposableEffect
+import com.darkxvenom.itune.ui.components.AppBackdropRecede
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -1213,6 +1218,22 @@ fun LibraryScreenOverlayPopups(
             (controller.userPlaylistActions != null && controller.userPlaylistMenuOrigin == null) ||
             controller.topMenuRequest != null ||
             controller.sortMenuRequest != null
+
+    val libraryMenuPresence by animateFloatAsState(
+        targetValue = if (controller.hasAnyPopupOpen()) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessLow,
+            visibilityThreshold = 0.0005f,
+        ),
+        label = "library_menu_recede_presence",
+    )
+    LaunchedEffect(libraryMenuPresence) {
+        AppBackdropRecede.update("library_popups", libraryMenuPresence)
+    }
+    DisposableEffect(Unit) {
+        onDispose { AppBackdropRecede.clear("library_popups") }
+    }
 
     LaunchedEffect(pageMenuUp) {
         if (pageMenuUp && glassActive) {
