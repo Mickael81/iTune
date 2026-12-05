@@ -983,7 +983,7 @@ private fun AirBeatsAnimatedWordV2(
     }
 }
 
-private fun synthesizeWordTimestamps(
+internal fun synthesizeWordTimestamps(
     text: String,
     startTimeMs: Long,
     durationMs: Long,

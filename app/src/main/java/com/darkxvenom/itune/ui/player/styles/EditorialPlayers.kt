@@ -47,6 +47,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -439,7 +440,7 @@ fun PosterPlayerStyle(
     val track = MusicPlayerState.currentTrack
     val artworkUrl = track?.thumbnailUrl?.highQualityThumbnail() ?: track?.thumbnailUrl
     val title = track?.title?.ifBlank { "No Track Playing" } ?: "Not Playing"
-    val artist = track?.artists?.ifBlank { track.albumName }.orEmpty()
+    val artist = track?.artists?.ifBlank { track.album.orEmpty() }.orEmpty()
     val tones = rememberStyleTones(artworkUrl, dynamicColoring = true)
     val r = rememberResponsive()
     val position = rememberLivePosition(animated = !previewMode, active = !previewMode)
@@ -881,7 +882,7 @@ fun TimelinePlayerStyle(
     val track = MusicPlayerState.currentTrack
     val artworkUrl = track?.thumbnailUrl?.highQualityThumbnail() ?: track?.thumbnailUrl
     val title = track?.title?.ifBlank { "No Track Playing" } ?: "Not Playing"
-    val artist = track?.artists?.ifBlank { track.albumName }.orEmpty()
+    val artist = track?.artists?.ifBlank { track.album.orEmpty() }.orEmpty()
     val tones = rememberStyleTones(artworkUrl, dynamicColoring = true)
     val position = rememberLivePosition(animated = !previewMode, active = !previewMode)
     val r = rememberResponsive()

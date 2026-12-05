@@ -796,7 +796,7 @@ fun IpodPlayerStyle(
             .map { it.toMusicTrack() }
     }
     val allAlbums = remember(allSongs, savedAlbums) {
-        val grouped = allSongs.filter { !it.albumName.isNullOrBlank() }.groupBy { it.albumName!! }
+        val grouped = allSongs.filter { !it.album.isNullOrBlank() }.groupBy { it.album!! }
         val derived = grouped.entries.map { (name, tracks) ->
             IpodAlbumItem(
                 title = name,
@@ -1507,9 +1507,9 @@ private fun IpodNowPlayingView(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!track?.albumName.isNullOrBlank()) {
+                if (!track?.album.isNullOrBlank()) {
                     Text(
-                        text = track?.albumName.orEmpty(),
+                        text = track?.album.orEmpty(),
                         color = look.screen.softInk,
                         fontFamily = SFProDisplay,
                         fontWeight = FontWeight.Normal,

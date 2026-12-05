@@ -673,7 +673,7 @@ fun TurntablePlayerStyle(
     val track = MusicPlayerState.currentTrack
     val artworkUrl = track?.thumbnailUrl?.highQualityThumbnail() ?: track?.thumbnailUrl
     val title = track?.title?.ifBlank { "No Track Playing" } ?: "Not Playing"
-    val artist = track?.artists?.ifBlank { track.albumName }.orEmpty()
+    val artist = track?.artists?.ifBlank { track.album.orEmpty() }.orEmpty()
     val playing = MusicPlayerState.isPlaying
     val liked = track != null && MusicPlayerState.isFavorite(track.id)
 

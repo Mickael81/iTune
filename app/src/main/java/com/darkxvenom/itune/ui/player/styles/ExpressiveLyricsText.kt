@@ -270,6 +270,7 @@ fun ExpressiveLyrics(
     val nextLine = if (activeIdx >= 0) lines.getOrNull(activeIdx + 1) else lines.firstOrNull()
 
     BoxWithConstraints(modifier = modifier) {
+        val canShowNextLine = maxHeight > 120.dp
         val fittedBase = when {
             maxWidth.value < 220f -> (baseSize.value * 0.72f).coerceIn(20f, 34f).sp
             lines.getOrNull(activeIdx)?.text?.length ?: 0 > 46 -> (baseSize.value * 0.76f).coerceIn(22f, 38f).sp
@@ -328,7 +329,7 @@ fun ExpressiveLyrics(
                 }
             }
 
-            if (nextLine != null && nextLine.text.isNotBlank() && maxHeight > 120.dp) {
+            if (nextLine != null && nextLine.text.isNotBlank() && canShowNextLine) {
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = nextLine.text,

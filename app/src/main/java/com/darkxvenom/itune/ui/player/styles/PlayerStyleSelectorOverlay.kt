@@ -357,7 +357,7 @@ private object Api31VibratorHelper {
 }
 
 @Suppress("DEPRECATION")
-private fun Context.playHoldRampHaptic() {
+fun Context.playHoldRampHaptic() {
     runCatching {
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             Api31VibratorHelper.getVibrator(this)
