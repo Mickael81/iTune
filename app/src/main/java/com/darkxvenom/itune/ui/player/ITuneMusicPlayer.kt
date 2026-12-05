@@ -108,6 +108,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -191,6 +192,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import com.darkxvenom.itune.ui.artist.icons.SfIcons
 import com.darkxvenom.itune.ui.artist.theme.rememberArtworkPalette
 import com.darkxvenom.itune.ui.player.styles.AlternatePlayerRouter
+import com.darkxvenom.itune.ui.player.styles.LocalStyleInteractive
 import com.darkxvenom.itune.ui.player.styles.PlayerStyleSelectorOverlay
 import com.darkxvenom.itune.ui.player.styles.StyleActions
 import com.darkxvenom.itune.ui.player.styles.holdAnywhereToOpenSelector
@@ -806,17 +808,20 @@ fun ITuneMusicPlayer(
                 .then(with(AppBackdropRecede) { Modifier.backdropRecedeLayer() })
                 .studioSheetLayer(studioController)
         ) {
-        if (!isAlternateStyle || sp < 0.72f) {
+        val universalPanelVisible = !isAlternateStyle || sp < 0.72f || panelProgress > 0.001f
+        val headerMorph = if (isAlternateStyle && sp >= 0.72f) 1f else panelProgress
+        if (universalPanelVisible) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    alpha = if (!isAlternateStyle) 1f else (1f - ((sp - 0.30f) / 0.40f).coerceIn(0f, 1f))
+                    val baseCollapseAlpha = if (!isAlternateStyle) 1f else (1f - ((sp - 0.30f) / 0.40f).coerceIn(0f, 1f))
+                    alpha = maxOf(baseCollapseAlpha, panelProgress).coerceIn(0f, 1f)
                 }
         ) {
         // ── 1. Fullscreen Ambient Blurred Artwork Layer / Static Mesh Layer ──
         val blurScale by animateFloatAsState(
-            targetValue = lerpFloat(1.34f, 1.47f, panelProgress),
+            targetValue = lerpFloat(1.34f, 1.47f, headerMorph),
             animationSpec = spring(dampingRatio = 0.88f, stiffness = 92f),
             label = "blurScale"
         )
@@ -910,7 +915,7 @@ fun ITuneMusicPlayer(
         )
 
         // ── 2b. Animated Canvas Video Layer (Spotify, Apple Music, Tidal & Community) ──
-        val canvasMounted = canvas != null && (!isPanelOpen || panelProgress < 0.95f) && sp > 0.1f
+        val canvasMounted = !isAlternateStyle && canvas != null && (!isPanelOpen || panelProgress < 0.95f) && sp > 0.1f
         if (canvasMounted && canvas != null) {
             val clipBottomPx = remember(isPortraitCanvas, playerBoundsPx, canvasAspect) {
                 if (isPortraitCanvas && playerBoundsPx.width > 0 && playerBoundsPx.height > 0 && canvasAspect > 0f) {
@@ -1109,7 +1114,7 @@ fun ITuneMusicPlayer(
         val squareArtStart = (boxMaxWidth - squareArtSize) / 2
         val squareArtRadius = settingsState.coverCornerRadius.dp.coerceAtLeast(0.dp)
 
-        val progressClamped = panelProgress.coerceIn(0f, 1f)
+        val progressClamped = headerMorph.coerceIn(0f, 1f)
 
         // Resting dimensions before queue/lyrics open (interpolating between square and full bleed based on coverZoomProgress)
         val restingArtStart = lerpDp(squareArtStart, 0.dp, coverZoomProgress)
@@ -1119,10 +1124,10 @@ fun ITuneMusicPlayer(
         val restingArtRadius = lerpDp(squareArtRadius, 0.dp, coverZoomProgress)
 
         // Morphing dimensions when queue or lyrics panel opens (collapses to 58dp top thumbnail)
-        val fullArtStart = lerpDp(restingArtStart, 24.dp, panelProgress)
-        val fullArtTop = lerpDp(restingArtTop, statusBarTopDp + 34.dp, panelProgress)
-        val fullArtWidth = lerpDp(restingArtWidth, 58.dp, panelProgress).coerceAtLeast(1.dp)
-        val fullArtHeight = lerpDp(restingArtHeight, 58.dp, panelProgress).coerceAtLeast(1.dp)
+        val fullArtStart = lerpDp(restingArtStart, 24.dp, headerMorph)
+        val fullArtTop = lerpDp(restingArtTop, statusBarTopDp + 34.dp, headerMorph)
+        val fullArtWidth = lerpDp(restingArtWidth, 58.dp, headerMorph).coerceAtLeast(1.dp)
+        val fullArtHeight = lerpDp(restingArtHeight, 58.dp, headerMorph).coerceAtLeast(1.dp)
         val fullArtRadius = lerpDp(restingArtRadius, 6.dp, progressClamped).coerceAtLeast(0.dp)
 
         val miniArtStart = 10.dp
@@ -1139,36 +1144,36 @@ fun ITuneMusicPlayer(
 
         val effectiveScale = if (coverZoomProgress < 0.5f) squarePlayPauseScale else 1.0f
 
-        val isCanvasActive = (canvas != null && (canvasRendered || canvasCover.floatValue > 0.05f)) && panelProgress < 0.85f
+        val isCanvasActive = !isAlternateStyle && (canvas != null && (canvasRendered || canvasCover.floatValue > 0.05f)) && headerMorph < 0.85f
         Box(
             modifier = Modifier
                 .zIndex(if (isCanvasActive) 1f else 35f)
                 .offset { IntOffset(artStart.roundToPx(), artTop.roundToPx()) }
                 .size(width = artWidth, height = artHeight)
                 .graphicsLayer {
-                    val handoff = if (isCanvasActive) 1.0f else (canvasCover.floatValue * (1f - panelProgress * 2f).coerceIn(0f, 1f) *
+                    val handoff = if (isCanvasActive) 1.0f else (canvasCover.floatValue * (1f - headerMorph * 2f).coerceIn(0f, 1f) *
                         ((sp - 0.35f) / 0.65f).coerceIn(0f, 1f))
-                    alpha = if (isCanvasActive && panelProgress < 0.1f) 0f else (1f - handoff).coerceIn(0f, 1f)
+                    alpha = if (isCanvasActive && headerMorph < 0.1f) 0f else (1f - handoff).coerceIn(0f, 1f)
                     scaleX = effectiveScale
                     scaleY = effectiveScale
                 }
                 .shadow(
-                    elevation = lerpDp(16.dp, 0.dp, coverZoomProgress) * (1f - panelProgress) * sp,
+                    elevation = lerpDp(16.dp, 0.dp, coverZoomProgress) * (1f - headerMorph) * sp,
                     shape = RoundedCornerShape(artRadius),
                     clip = false
                 )
                 .clip(RoundedCornerShape(artRadius))
                 .border(
                     width = 0.8.dp,
-                    color = Color.White.copy(alpha = (0.24f * (1f - coverZoomProgress) * (1f - panelProgress) * sp).coerceIn(0f, 1f)),
+                    color = Color.White.copy(alpha = (0.24f * (1f - coverZoomProgress) * (1f - headerMorph) * sp).coerceIn(0f, 1f)),
                     shape = RoundedCornerShape(artRadius)
                 )
                 .then(
-                    if (panelProgress > 0.85f) {
+                    if (headerMorph > 0.85f) {
                         Modifier
                             .border(
                                 width = 1.dp,
-                                color = Color.White.copy(alpha = (0.22f * panelProgress).coerceIn(0f, 1f)),
+                                color = Color.White.copy(alpha = (0.22f * headerMorph).coerceIn(0f, 1f)),
                                 shape = RoundedCornerShape(artRadius),
                             )
                             .clickable {
@@ -1203,7 +1208,7 @@ fun ITuneMusicPlayer(
                 }
             }
 
-            val playerFadeWeight = (1f - panelProgress * 8f).coerceIn(0f, 1f)
+            val playerFadeWeight = (1f - headerMorph * 8f).coerceIn(0f, 1f)
             // Move the sharp-to-ambient morph well up the cover so blur reaches the
             // title and controls region in both Dynamic and Static player modes.
             val fadeStart = lerpFloat(1.0f, 0.14f, playerFadeWeight)
@@ -1301,10 +1306,10 @@ fun ITuneMusicPlayer(
             }
         }
 
-        val fullTitleStartPx = lerpFloat(with(density) { 24.dp.toPx() }, with(density) { 96.dp.toPx() }, panelProgress)
+        val fullTitleStartPx = lerpFloat(with(density) { 24.dp.toPx() }, with(density) { 96.dp.toPx() }, headerMorph)
         // Center Title + Artist vertically against the 58dp header avatar (centerY = statusBarTopDp + 63dp)
-        val fullTitleTopPx = lerpFloat(startTitleTopPx, with(density) { (statusBarTopDp + 43.dp).toPx() }, panelProgress)
-        val fullTitleEndPx = lerpFloat(with(density) { 114.dp.toPx() }, with(density) { 112.dp.toPx() }, panelProgress)
+        val fullTitleTopPx = lerpFloat(startTitleTopPx, with(density) { (statusBarTopDp + 43.dp).toPx() }, headerMorph)
+        val fullTitleEndPx = lerpFloat(with(density) { 114.dp.toPx() }, with(density) { 112.dp.toPx() }, headerMorph)
         val fullTitleFontSize = lerpSp(24.sp, 16.5.sp, progressClamped)
         val fullTitleTargetLineHeight = lerpSp(28.sp, 21.sp, progressClamped)
         val fullArtistFontSize = lerpSp(15.sp, 13.5.sp, progressClamped)
@@ -1332,19 +1337,19 @@ fun ITuneMusicPlayer(
                 .zIndex(45f)
                 .offset { IntOffset(curTitleLeftPx.roundToInt(), curTitleTopPx.roundToInt()) }
                 .graphicsLayer {
-                    translationY = (canvasSlideDownPx + compactTitleNudgePx) * (1f - panelProgress) * sp
+                    translationY = (canvasSlideDownPx + compactTitleNudgePx) * (1f - headerMorph) * sp
                 }
                 .width(curTitleWidthDp)
                 .height(
                     when {
                         sp < 0.5f -> 38.dp
-                        panelProgress >= 0.80f -> 48.dp
+                        headerMorph >= 0.80f -> 48.dp
                         isSecondaryExpanded -> 84.dp
                         else -> 96.dp
                     }
                 )
                 .then(
-                    if (panelProgress > 0.80f) {
+                    if (headerMorph > 0.80f) {
                         Modifier.clickable(
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() }
@@ -1361,7 +1366,7 @@ fun ITuneMusicPlayer(
                     .fillMaxWidth(),
                 verticalArrangement = Arrangement.Top
             ) {
-                if (isSecondaryExpanded && panelProgress < 0.80f) {
+                if (isSecondaryExpanded && headerMorph < 0.80f) {
                     val activeAccount by MultiAccountManager.activeAccount.collectAsStateWithLifecycle()
                     val userDisplayName = settingsState.displayName.ifBlank { activeAccount?.displayName ?: "Dark" }
                     Row(
@@ -1405,7 +1410,7 @@ fun ITuneMusicPlayer(
                             fontWeight = FontWeight.Bold,
                             fontSize = curTitleFontSize,
                             lineHeight = curTitleLineHeight,
-                            letterSpacing = lerpSp((-0.2).sp, (-0.3).sp, panelProgress)
+                            letterSpacing = lerpSp((-0.2).sp, (-0.3).sp, headerMorph)
                         ),
                         color = Color.White,
                         maxLines = 1,
@@ -1415,12 +1420,12 @@ fun ITuneMusicPlayer(
                             .basicMarquee()
                     )
                 }
-                Spacer(Modifier.height(lerpDp(lerpDp(1.dp, 2.dp, sp), 1.5.dp, panelProgress)))
+                Spacer(Modifier.height(lerpDp(lerpDp(1.dp, 2.dp, sp), 1.5.dp, headerMorph)))
                 Text(
                     text = displayArtists,
                     style = TextStyle(
                         fontFamily = SFProDisplay,
-                        fontWeight = if (panelProgress > 0.5f) FontWeight.W500 else FontWeight.SemiBold,
+                        fontWeight = if (headerMorph > 0.5f) FontWeight.W500 else FontWeight.SemiBold,
                         fontSize = curArtistFontSize,
                         lineHeight = curArtistLineHeight
                     ),
@@ -1440,7 +1445,7 @@ fun ITuneMusicPlayer(
                 )
 
                 AnimatedVisibility(
-                    visible = !isSecondaryExpanded && sp >= 0.5f && panelProgress < 0.80f && canvasMinimizeProgress < 0.85f,
+                    visible = !isSecondaryExpanded && sp >= 0.5f && headerMorph < 0.80f && canvasMinimizeProgress < 0.85f,
                     enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 3 },
                     exit = fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it / 3 }
                 ) {
@@ -1668,8 +1673,8 @@ fun ITuneMusicPlayer(
         val startStarLeftPx = with(density) { (boxMaxWidth - 104.dp).toPx() }
         val targetStarLeftPx = with(density) { (boxMaxWidth - 104.dp).toPx() }
 
-        val curStarTopPx = lerpFloat(startStarTopPx, targetStarTopPx, panelProgress)
-        val curStarLeftPx = lerpFloat(startStarLeftPx, targetStarLeftPx, panelProgress)
+        val curStarTopPx = lerpFloat(startStarTopPx, targetStarTopPx, headerMorph)
+        val curStarLeftPx = lerpFloat(startStarLeftPx, targetStarLeftPx, headerMorph)
         val curStarSizeDp = 36.dp
         val curStarIconSizeDp = 20.dp
         val curStarBgAlpha = if (isFavorite) 0.22f else 0.16f
@@ -1681,7 +1686,7 @@ fun ITuneMusicPlayer(
                 .size(curStarSizeDp)
                 .graphicsLayer {
                     alpha = fullElementsAlpha
-                    translationY = (canvasSlideDownPx + compactTitleNudgePx) * (1f - panelProgress) * sp
+                    translationY = (canvasSlideDownPx + compactTitleNudgePx) * (1f - headerMorph) * sp
                 }
                 .clip(CircleShape)
                 .background(playerAccentColor.copy(alpha = curStarBgAlpha))
@@ -1711,12 +1716,12 @@ fun ITuneMusicPlayer(
         val startMoreLeftPx = with(density) { (boxMaxWidth - 60.dp).toPx() }
         val targetMoreLeftPx = with(density) { (boxMaxWidth - 60.dp).toPx() }
 
-        val curMoreTopPx = lerpFloat(startMoreTopPx, targetMoreTopPx, panelProgress)
-        val curMoreLeftPx = lerpFloat(startMoreLeftPx, targetMoreLeftPx, panelProgress)
+        val curMoreTopPx = lerpFloat(startMoreTopPx, targetMoreTopPx, headerMorph)
+        val curMoreLeftPx = lerpFloat(startMoreLeftPx, targetMoreLeftPx, headerMorph)
         val curMoreSizeDp = 36.dp
         moreAnchorXPx = curMoreLeftPx + with(density) { (curMoreSizeDp / 2).toPx() }
         moreAnchorYPx = curMoreTopPx + fullElementsTransY +
-            (canvasSlideDownPx + compactTitleNudgePx) * (1f - panelProgress) * sp +
+            (canvasSlideDownPx + compactTitleNudgePx) * (1f - headerMorph) * sp +
             with(density) { (curMoreSizeDp / 2).toPx() }
         restingTitleRowTopDp = with(density) { startTitleTopPx.toDp() }
         val curMoreIconSizeDp = 22.dp
@@ -1729,7 +1734,7 @@ fun ITuneMusicPlayer(
                 .size(curMoreSizeDp)
                 .graphicsLayer {
                     alpha = fullElementsAlpha
-                    translationY = (canvasSlideDownPx + compactTitleNudgePx) * (1f - panelProgress) * sp
+                    translationY = (canvasSlideDownPx + compactTitleNudgePx) * (1f - headerMorph) * sp
                 }
                 .clip(CircleShape)
                 .background(playerAccentColor.copy(alpha = curMoreBgAlpha))
@@ -1772,7 +1777,7 @@ fun ITuneMusicPlayer(
             )
 
             // Full Header Tap Target to collapse back to main player in Queue or Lyrics mode
-            if (panelProgress > 0.8f) {
+            if (headerMorph > 0.8f) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2283,79 +2288,49 @@ fun ITuneMusicPlayer(
         }
         }
         }
-        if (isAlternateStyle && sp >= 0.30f) {
+        if (isAlternateStyle && sp >= 0.30f && panelProgress < 0.999f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(68f)
                     .graphicsLayer {
-                        alpha = ((sp - 0.30f) / 0.40f).coerceIn(0f, 1f)
+                        alpha = ((sp - 0.30f) / 0.40f).coerceIn(0f, 1f) * (1f - panelProgress)
                     }
             ) {
-                AlternatePlayerRouter(
-                    style = settingsState.playerStyle,
-                    actions = StyleActions(
-                        onOtherMenu = { isMoreMenuOpen = true },
-                        onCustomize = {
-                            studioController.open()
-                            studioController.customizeStyleId = settingsState.playerStyle
-                        },
-                        onLyrics = {
-                            MusicPlayerState.queueOpen = false
-                            MusicPlayerState.lyricsOpen = true
-                        },
-                        onQueue = {
-                            MusicPlayerState.lyricsOpen = false
-                            MusicPlayerState.queueOpen = true
-                        },
-                        onCollapse = onCollapse,
-                        onSwitchStyle = {
-                            context.playHoldRampHaptic()
-                            studioController.open()
-                        },
-                    ),
-                    modifier = Modifier.fillMaxSize(),
-                )
-
-                if (isPanelOpen && panelProgress > 0.001f) {
-                    AlternateStylePanelOverlay(
-                        track = track,
-                        artUrl = currentArtUrl,
-                        isLyricsOpen = isLyricsOpen,
-                        isQueueOpen = isQueueOpen,
-                        panelProgress = panelProgress,
-                        statusBarTopDp = statusBarTopDp,
-                        navBottomDp = navBottomDp,
-                        onSwitchTab = { toLyrics ->
-                            MusicPlayerState.lyricsOpen = toLyrics
-                            MusicPlayerState.queueOpen = !toLyrics
-                        },
-                        onClose = {
-                            MusicPlayerState.lyricsOpen = false
-                            MusicPlayerState.queueOpen = false
-                        },
-                        onLyricsInteraction = onLyricsInteraction,
-                        isSeeking = isSeeking,
-                        seekPosition = seekPosition,
-                        queueContent = {
-                            InPlayerQueueContent(
-                                currentTrack = track,
-                                queue = MusicPlayerState.queue,
-                                currentIndex = MusicPlayerState.queueIndex,
-                                isPlaying = isPlaying,
-                                onTrackClick = { clickedTrack: MusicTrack ->
-                                    MusicPlayerState.play(clickedTrack, null)
-                                },
-                                onRemoveTrack = { idx: Int ->
-                                    MusicPlayerState.removeFromQueue(idx)
-                                },
-                                onMoveTrack = { from, to ->
-                                    MusicPlayerState.moveUpcomingTrack(from, to)
-                                },
-                                onUserInteraction = onLyricsInteraction,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        },
+                CompositionLocalProvider(
+                    LocalStyleInteractive provides {
+                        sp >= 0.92f &&
+                            !isPanelOpen &&
+                            !isMoreMenuOpen &&
+                            !isISharePopupOpen &&
+                            !isAudioOutputPopupOpen &&
+                            !isAudioEnginePopupOpen &&
+                            !studioController.isOpen
+                    },
+                ) {
+                    AlternatePlayerRouter(
+                        style = settingsState.playerStyle,
+                        actions = StyleActions(
+                            onOtherMenu = { isMoreMenuOpen = true },
+                            onCustomize = {
+                                studioController.open()
+                                studioController.customizeStyleId = settingsState.playerStyle
+                            },
+                            onLyrics = {
+                                MusicPlayerState.queueOpen = false
+                                MusicPlayerState.lyricsOpen = true
+                            },
+                            onQueue = {
+                                MusicPlayerState.lyricsOpen = false
+                                MusicPlayerState.queueOpen = true
+                            },
+                            onCollapse = onCollapse,
+                            onSwitchStyle = {
+                                context.playHoldRampHaptic()
+                                studioController.open()
+                            },
+                        ),
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
@@ -2479,154 +2454,6 @@ fun ITuneMusicPlayer(
                 .fillMaxSize()
                 .zIndex(90f),
         )
-    }
-}
-
-@Composable
-private fun AlternateStylePanelOverlay(
-    track: MusicTrack,
-    artUrl: String?,
-    isLyricsOpen: Boolean,
-    isQueueOpen: Boolean,
-    panelProgress: Float,
-    statusBarTopDp: Dp,
-    navBottomDp: Dp,
-    onSwitchTab: (toLyrics: Boolean) -> Unit,
-    onClose: () -> Unit,
-    onLyricsInteraction: () -> Unit,
-    isSeeking: Boolean,
-    seekPosition: Long,
-    queueContent: @Composable () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .zIndex(72f)
-            .graphicsLayer { alpha = panelProgress }
-            .background(Color(0xFF0A0A0D).copy(alpha = 0.94f)),
-    ) {
-        if (!artUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = artUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .blur(64.dp)
-                    .graphicsLayer { alpha = 0.34f },
-            )
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = statusBarTopDp + 12.dp, bottom = navBottomDp + 16.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.12f)),
-                ) {
-                    if (!artUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = artUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = track.title,
-                        color = Color.White,
-                        fontFamily = SFProDisplay,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = track.artists,
-                        color = Color.White.copy(alpha = 0.65f),
-                        fontFamily = SFProDisplay,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (isLyricsOpen) Color.White else Color.White.copy(alpha = 0.14f))
-                        .clickable { onSwitchTab(true) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    Text(
-                        text = "Lyrics",
-                        color = if (isLyricsOpen) Color.Black else Color.White,
-                        fontFamily = SFProDisplay,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
-                    )
-                }
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (isQueueOpen) Color.White else Color.White.copy(alpha = 0.14f))
-                        .clickable { onSwitchTab(false) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    Text(
-                        text = "Queue",
-                        color = if (isQueueOpen) Color.Black else Color.White,
-                        fontFamily = SFProDisplay,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .clickable { onClose() },
-                ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(18.dp))
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (isLyricsOpen) {
-                    AirBeatsLyricsV2Content(
-                        lyrics = MusicPlayerState.lyrics,
-                        sliderPositionProvider = { if (isSeeking) seekPosition else null },
-                        onSeek = { seekPos ->
-                            onLyricsInteraction()
-                            MusicPlayerState.seekTo(seekPos)
-                        },
-                        onUserInteraction = onLyricsInteraction,
-                        onScrollDirection = {},
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else if (isQueueOpen) {
-                    queueContent()
-                }
-            }
-        }
     }
 }
 

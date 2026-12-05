@@ -7,10 +7,13 @@ import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.text.format.DateFormat
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -26,13 +29,18 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +49,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -50,7 +59,6 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
@@ -59,11 +67,6 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.NightsStay
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
@@ -73,6 +76,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -81,6 +85,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -89,6 +95,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -110,7 +117,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -119,6 +128,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
@@ -136,15 +146,16 @@ import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.SuccessResult
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.backend.highQualityThumbnail
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.ui.artist.theme.rememberArtworkPalette
-import com.darkxvenom.itune.ui.player.AirBeatsLyricsEntry
 import com.darkxvenom.itune.ui.player.SFProDisplay
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Locale
@@ -152,6 +163,59 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
+
+// ---- Layout & Timing Constants -----------------------------------------------------------
+
+private const val MusicTileShare = 0.54f
+private const val DotsLingerMs = 1_400L
+private const val ChromeLingerMs = 4_000L
+private const val RestAfterMs = 15_000L
+private const val ShowMs = 260
+private const val HideMs = 700
+private const val SleepInMs = 2_400
+private const val DriftEveryMs = 60_000L
+private const val DriftMoveMs = 4_000
+private val DriftRange = 8.dp
+private const val InkDim = 0.50f
+private const val CoverDim = 0.65f
+private const val SoftAlpha = 0.55f
+private val Luma = floatArrayOf(0.2126f, 0.7152f, 0.0722f)
+
+private val StandbyOrange = Color(0xFFF4A68C)
+private const val TileLyricScale = 0.75f
+private const val LyricsRecenterDurationMs = 520
+
+private val BigClockButtonSize = 40.dp
+private val BigClockEdgeGap = 18.dp
+private val SplitTileMenuButton = 34.dp
+private val SplitTileEdgeGap = 16.dp
+private val BarWidth = 14.dp
+private val BarGap = 20.dp
+private val BarRest = 14.dp
+private val TileButtonBox = 44.dp
+private val ThumbShape = RoundedCornerShape(8.dp)
+private val CardShape = RoundedCornerShape(26.dp)
+private val CardCoverShape = RoundedCornerShape(14.dp)
+private val CardFill = Color(0xFF1C1C1E)
+
+private val HandSpring = spring<Float>(dampingRatio = 0.62f, stiffness = 140f)
+private val DigitSlide = spring<IntOffset>(dampingRatio = 0.85f, stiffness = 260f)
+
+@Immutable
+private class StandbyInsets(val start: Dp, val top: Dp, val end: Dp, val bottom: Dp)
+
+@Composable
+private fun standbyInsets(landscape: Boolean): StandbyInsets {
+    val direction = LocalLayoutDirection.current
+    val sides = WindowInsets.navigationBars.union(WindowInsets.displayCutout).asPaddingValues()
+    val status = if (landscape) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    return StandbyInsets(
+        start = sides.calculateStartPadding(direction),
+        top = status,
+        end = sides.calculateEndPadding(direction),
+        bottom = sides.calculateBottomPadding(),
+    )
+}
 
 // ---- Clock Time & Night Ink --------------------------------------------------------------
 
@@ -211,40 +275,38 @@ private fun rememberStandbyTime(live: Boolean): StandbyTime {
     return remember(now) { buildStandbyTime(context, now) }
 }
 
-private val StandbyOrange = Color(0xFFF4A68C)
-
-@Stable
-private class StandbyInk(
-    val accent: Color,
-    val sleep: () -> Float,
-    val nightTinted: Boolean,
-) {
-    fun mainInk(): Color {
-        val s = sleep().coerceIn(0f, 1f)
-        val dim = 1f - 0.5f * s
-        return accent.copy(alpha = dim)
-    }
-
-    fun softInk(): Color = mainInk().let { it.copy(alpha = it.alpha * 0.56f) }
-
-    val mainProducer = ColorProducer { mainInk() }
-    val softProducer = ColorProducer { softInk() }
-}
-
 private fun coverInkTone(seed: Color): Color {
     val hsl = FloatArray(3)
     ColorUtils.colorToHSL(seed.toArgb(), hsl)
-    hsl[1] = hsl[1].coerceAtMost(0.45f)
-    hsl[2] = hsl[2].coerceIn(0.68f, 0.85f)
-    return Color(ColorUtils.HSLToColor(hsl))
+    if (hsl[1] < 0.12f) return StandbyOrange
+    return Color(ColorUtils.HSLToColor(floatArrayOf(hsl[0], 0.85f, 0.62f)))
+}
+
+private fun tintMatrix(tint: Color, amount: Float, bright: Float): ColorMatrix {
+    val keep = 1f - amount
+    val channels = floatArrayOf(tint.red, tint.green, tint.blue)
+    val values = FloatArray(20)
+    for (row in 0..2) {
+        for (column in 0..2) {
+            val mixed = amount * channels[row] * Luma[column] + if (row == column) keep else 0f
+            values[row * 5 + column] = mixed * bright
+        }
+    }
+    values[18] = 1f
+    return ColorMatrix(values)
 }
 
 @Stable
 private class StandbyRest(live: Boolean) {
     var fingerDown by mutableStateOf(false)
     var wakes by mutableIntStateOf(0)
+        private set
     var chromeShown by mutableStateOf(live)
+        private set
     var resting by mutableStateOf(false)
+        private set
+    private var dotsShown by mutableStateOf(false)
+
     val chrome = Animatable(if (live) 1f else 0f)
     val dots = Animatable(0f)
     val sleep = Animatable(0f)
@@ -253,47 +315,147 @@ private class StandbyRest(live: Boolean) {
     fun wake() {
         wakes++
     }
+
+    suspend fun settle() {
+        chromeShown = true
+        dotsShown = true
+        resting = false
+        if (fingerDown) return
+        delay(DotsLingerMs)
+        dotsShown = false
+        delay(ChromeLingerMs - DotsLingerMs)
+        chromeShown = false
+        delay(RestAfterMs - ChromeLingerMs)
+        resting = true
+    }
+
+    suspend fun followDots() {
+        snapshotFlow { dotsShown }.collectLatest { shown ->
+            dots.animateTo(if (shown) 1f else 0f, tween(if (shown) ShowMs else HideMs))
+        }
+    }
 }
 
 @Composable
 private fun rememberStandbyRest(live: Boolean, saverEnabled: Boolean): StandbyRest {
     val rest = remember(live) { StandbyRest(live) }
-    val driftPx = with(LocalDensity.current) { 8.dp.toPx() }
-    LaunchedEffect(live, rest) {
-        if (!live) return@LaunchedEffect
-        snapshotFlow { rest.fingerDown to rest.wakes }.collectLatest {
-            rest.chromeShown = true
-            rest.resting = false
-            launch { rest.chrome.animateTo(1f, tween(240)) }
-            launch { rest.dots.animateTo(1f, tween(240)) }
-            if (rest.fingerDown) return@collectLatest
-            delay(1_400L)
-            launch { rest.dots.animateTo(0f, tween(550)) }
-            delay(2_600L)
-            rest.chromeShown = false
-            launch { rest.chrome.animateTo(0f, tween(600)) }
-            delay(11_000L)
-            rest.resting = true
+    if (!live) return rest
+    val driftPx = with(LocalDensity.current) { DriftRange.toPx() }
+    LaunchedEffect(rest) {
+        snapshotFlow { rest.fingerDown to rest.wakes }.collectLatest { rest.settle() }
+    }
+    LaunchedEffect(rest) {
+        snapshotFlow { rest.chromeShown }.collectLatest { shown ->
+            rest.chrome.animateTo(if (shown) 1f else 0f, tween(if (shown) ShowMs else HideMs))
         }
     }
-    LaunchedEffect(live, saverEnabled, rest) {
-        if (!live) return@LaunchedEffect
-        snapshotFlow { rest.resting && saverEnabled }.distinctUntilChanged().collectLatest { asleep ->
-            rest.sleep.animateTo(if (asleep) 1f else 0f, tween(if (asleep) 2200 else 300))
-            if (!asleep) {
-                rest.drift.animateTo(Offset.Zero, tween(300))
-            } else {
-                while (true) {
-                    delay(60_000L)
-                    rest.drift.animateTo(
-                        Offset((Random.nextFloat() * 2f - 1f) * driftPx, (Random.nextFloat() * 2f - 1f) * driftPx),
-                        tween(4_000),
-                    )
-                }
+    LaunchedEffect(rest) { rest.followDots() }
+    LaunchedEffect(rest) {
+        snapshotFlow { rest.resting }.collectLatest { resting ->
+            rest.sleep.animateTo(if (resting) 1f else 0f, tween(if (resting) SleepInMs else ShowMs))
+        }
+    }
+    LaunchedEffect(rest, saverEnabled, driftPx) {
+        snapshotFlow { rest.resting && saverEnabled }.distinctUntilChanged().collectLatest { drifting ->
+            if (!drifting) {
+                rest.drift.animateTo(Offset.Zero, tween(ShowMs))
+                return@collectLatest
+            }
+            while (true) {
+                delay(DriftEveryMs)
+                val target = Offset((Random.nextFloat() * 2f - 1f) * driftPx, (Random.nextFloat() * 2f - 1f) * driftPx)
+                rest.drift.animateTo(target, tween(DriftMoveMs))
             }
         }
     }
     return rest
+}
+
+@Stable
+private class StandbyInk(
+    private val rest: StandbyRest,
+    private val tint: State<Color?>,
+    private val saver: State<Boolean>,
+) {
+    fun mainInk(): Color {
+        val sleep = rest.sleep.value
+        val t = tint.value
+        val colour = if (t == null) Color.White else lerp(Color.White, t, sleep)
+        val dim = if (saver.value) 1f - InkDim * sleep else 1f
+        return colour.copy(alpha = dim.coerceIn(0f, 1f))
+    }
+
+    fun softInk(): Color = mainInk().let { it.copy(alpha = it.alpha * SoftAlpha) }
+
+    val mainProducer = ColorProducer { mainInk() }
+    val softProducer = ColorProducer { softInk() }
+
+    fun tinting(): Boolean = rest.sleep.value > 0f && (tint.value != null || saver.value)
+
+    private var greyAmount = -1f
+    private var grey: ColorFilter? = null
+
+    fun greyFilter(): ColorFilter? {
+        val amount = if (tint.value == null) 0f else rest.sleep.value
+        if (amount == 0f) return null
+        if (amount == greyAmount) return grey
+        greyAmount = amount
+        return ColorFilter.colorMatrix(tintMatrix(Color.White, amount, 1f)).also { grey = it }
+    }
+
+    private var builtAmount = -1f
+    private var builtBright = -1f
+    private var builtTint: Color? = null
+    private var built: ColorFilter? = null
+
+    fun coverFilter(): ColorFilter? {
+        val sleep = rest.sleep.value
+        val t = tint.value
+        val amount = if (t == null) 0f else sleep
+        val bright = if (saver.value) (1f - CoverDim * sleep).coerceIn(0f, 1f) else 1f
+        if (amount == 0f && bright == 1f) return null
+        if (amount == builtAmount && bright == builtBright && t == builtTint) return built
+        builtAmount = amount
+        builtBright = bright
+        builtTint = t
+        return ColorFilter.colorMatrix(tintMatrix(t ?: Color.White, amount, bright)).also { built = it }
+    }
+}
+
+@Composable
+private fun rememberStandbyInk(rest: StandbyRest, tint: Color?, saverEnabled: Boolean): StandbyInk {
+    val tintState = rememberUpdatedState(tint)
+    val saverState = rememberUpdatedState(saverEnabled)
+    return remember(rest) { StandbyInk(rest, tintState, saverState) }
+}
+
+private fun Modifier.nightTint(ink: StandbyInk): Modifier = this
+    .graphicsLayer {
+        compositingStrategy = if (ink.tinting()) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+    }
+    .drawWithContent {
+        drawContent()
+        if (ink.tinting()) drawRect(ink.mainInk(), blendMode = BlendMode.Modulate)
+    }
+
+private fun Modifier.standbyChrome(rest: StandbyRest): Modifier = graphicsLayer {
+    alpha = rest.chrome.value
+    compositingStrategy = CompositingStrategy.ModulateAlpha
+}
+
+private fun Modifier.watchStandbyTouches(rest: StandbyRest): Modifier = pointerInput(rest) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        rest.fingerDown = true
+        rest.wake()
+        try {
+            do {
+                val ev = awaitPointerEvent(PointerEventPass.Initial)
+            } while (ev.changes.any { it.pressed })
+        } finally {
+            rest.fingerDown = false
+        }
+    }
 }
 
 // ---- Clock Faces ---------------------------------------------------------------------------
@@ -331,15 +493,14 @@ private fun standbyLabelStyle(size: Dp, weight: FontWeight = FontWeight.Medium):
 
 @Composable
 private fun StandbyFlipDigits(text: String, style: TextStyle, color: ColorProducer) {
-    val digitSlide = spring<IntOffset>(dampingRatio = 0.85f, stiffness = 260f)
     Row {
         text.forEachIndexed { index, char ->
             key(text.length - index) {
                 AnimatedContent(
                     targetState = char,
                     transitionSpec = {
-                        (slideInVertically(digitSlide) { it / 3 } + fadeIn(tween(420))) togetherWith
-                            (slideOutVertically(digitSlide) { -it / 3 } + fadeOut(tween(260))) using
+                        (slideInVertically(DigitSlide) { it / 3 } + fadeIn(tween(420))) togetherWith
+                            (slideOutVertically(DigitSlide) { -it / 3 } + fadeOut(tween(260))) using
                             SizeTransform(clip = false)
                     },
                     contentAlignment = Alignment.Center,
@@ -371,14 +532,13 @@ private fun StandbyClockFaceView(
 @Composable
 private fun BigClockFace(time: StandbyTime, ink: StandbyInk, modifier: Modifier) {
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val digits = minOf(maxHeight * 0.46f, maxWidth / 3.0f)
+        val digits = minOf(maxHeight * 0.50f, maxWidth / 2.9f)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             BasicText(time.date, style = standbyLabelStyle(digits * 0.13f), color = ink.softProducer)
             Spacer(Modifier.height(digits * 0.04f))
             Row(verticalAlignment = Alignment.Top) {
                 StandbyFlipDigits("${time.hours}:${time.minutes}", standbyClockStyle(digits, FontWeight.SemiBold), ink.mainProducer)
                 time.period?.let {
-                    Spacer(Modifier.width(digits * 0.06f))
                     BasicText(it, style = standbyLabelStyle(digits * 0.14f), color = ink.softProducer)
                 }
             }
@@ -422,7 +582,7 @@ private fun StackedClockFace(time: StandbyTime, ink: StandbyInk, modifier: Modif
 private fun AnalogClockFace(time: StandbyTime, ink: StandbyInk, modifier: Modifier) {
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val landscape = maxWidth > maxHeight
-        val dial = if (landscape) maxHeight * 0.76f else minOf(maxWidth * 0.76f, maxHeight * 0.48f)
+        val dial = if (landscape) maxHeight * 0.78f else minOf(maxWidth * 0.78f, maxHeight * 0.50f)
         val dateText: @Composable () -> Unit = {
             BasicText(time.date, style = standbyLabelStyle(dial * 0.07f), color = ink.softProducer)
         }
@@ -447,7 +607,6 @@ private fun StandbyAnalogDial(
     modifier: Modifier,
     ring: Boolean = false,
 ) {
-    val handSpring = spring<Float>(dampingRatio = 0.62f, stiffness = 140f)
     val minuteAngleTarget = time.minute * 6f
     val hourAngleTarget = (time.hour % 12) * 30f + time.minute * 0.5f
     fun turnBetween(from: Float, to: Float) = ((to - from) % 360f + 540f) % 360f - 180f
@@ -455,8 +614,8 @@ private fun StandbyAnalogDial(
     val minuteTurn = remember { Animatable(minuteAngleTarget) }
     val hourTurn = remember { Animatable(hourAngleTarget) }
     LaunchedEffect(time.hour, time.minute) {
-        launch { minuteTurn.animateTo(minuteTurn.value + turnBetween(minuteTurn.value, minuteAngleTarget), handSpring) }
-        launch { hourTurn.animateTo(hourTurn.value + turnBetween(hourTurn.value, hourAngleTarget), handSpring) }
+        launch { minuteTurn.animateTo(minuteTurn.value + turnBetween(minuteTurn.value, minuteAngleTarget), HandSpring) }
+        launch { hourTurn.animateTo(hourTurn.value + turnBetween(hourTurn.value, hourAngleTarget), HandSpring) }
     }
 
     Spacer(
@@ -515,7 +674,7 @@ private fun CoverClockFace(
 ) {
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val digits = minOf(maxHeight * 0.54f, maxWidth / 2.75f)
+        val digits = minOf(maxHeight * 0.58f, maxWidth / 2.75f)
         val style = standbyClockStyle(digits, FontWeight.Black)
         val text = "${time.hours}:${time.minutes}"
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -524,7 +683,7 @@ private fun CoverClockFace(
             Spacer(
                 Modifier
                     .fillMaxWidth()
-                    .height(digits * 1.05f)
+                    .height(digits)
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .drawWithCache {
                         val layout = measurer.measure(text, style)
@@ -548,6 +707,7 @@ private fun CoverClockFace(
                                     image = image,
                                     dstOffset = IntOffset(((size.width - drawW) / 2f).toInt(), ((size.height - drawH) / 2f).toInt()),
                                     dstSize = IntSize(drawW, drawH),
+                                    colorFilter = ink.coverFilter(),
                                 )
                             }
                             drawText(layout, color = Color.Black, topLeft = topLeft, blendMode = BlendMode.DstIn)
@@ -570,7 +730,7 @@ private fun rememberCoverBitmap(url: String?): Bitmap? {
         val req = ImageRequest.Builder(context)
             .data(url)
             .allowHardware(false)
-            .size(640)
+            .size(1024)
             .build()
         val result = ImageLoader(context).execute(req)
         bitmap = ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
@@ -604,23 +764,19 @@ fun StandbyBigClockStyle(
         }
     }
 
-    val accent = remember(settingsState.standbyNightTint, paletteSeed) {
+    val tint = remember(settingsState.standbyNightTint, paletteSeed) {
         when (settingsState.standbyNightTint) {
             SettingsStore.STANDBY_TINT_ORANGE -> StandbyOrange
             SettingsStore.STANDBY_TINT_COVER -> coverInkTone(paletteSeed)
-            else -> Color.White
+            else -> null
         }
     }
-    val ink = remember(accent, rest, settingsState.standbyNightTint) {
-        StandbyInk(accent, { rest.sleep.value }, settingsState.standbyNightTint != SettingsStore.STANDBY_TINT_OFF)
-    }
-    val tones = remember(accent) {
-        StyleTones(Color.Black, Color.Black, accent, accent.copy(alpha = 0.6f), Color.White.copy(alpha = 0.16f))
+    val ink = rememberStandbyInk(rest, tint, settingsState.standbyScreenSaver)
+    val tones = remember {
+        StyleTones(Color.Black, Color.Black, Color.White, Color.White.copy(alpha = 0.6f), Color.White.copy(alpha = 0.22f))
     }
 
     val sections = rememberPagerState { 2 }
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var menuOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(rest) {
@@ -639,41 +795,33 @@ fun StandbyBigClockStyle(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
-            .then(
-                if (previewMode) Modifier else Modifier.pointerInput(rest) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        rest.fingerDown = true
-                        rest.wake()
-                        try {
-                            do {
-                                val ev = awaitPointerEvent(PointerEventPass.Initial)
-                            } while (ev.changes.any { it.pressed })
-                        } finally {
-                            rest.fingerDown = false
-                        }
-                    }
-                },
-            ),
+            .then(if (previewMode) Modifier else Modifier.watchStandbyTouches(rest)),
     ) {
+        val landscape = maxWidth > maxHeight
+        val insets = standbyInsets(landscape)
+        val driftMod = Modifier.graphicsLayer {
+            translationX = rest.drift.value.x
+            translationY = rest.drift.value.y
+        }
+
         VerticalPager(
             state = sections,
-            flingBehavior = PagerDefaults.flingBehavior(state = sections, snapPositionalThreshold = 0.2f),
+            flingBehavior = PagerDefaults.flingBehavior(
+                state = sections,
+                snapPositionalThreshold = 0.2f,
+                snapAnimationSpec = spring(dampingRatio = 0.92f, stiffness = 520f),
+            ),
+            beyondViewportPageCount = if (previewMode) 0 else 1,
             userScrollEnabled = !previewMode && !menuOpen,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    translationX = rest.drift.value.x
-                    translationY = rest.drift.value.y
-                },
+            modifier = Modifier.fillMaxSize().then(driftMod),
         ) { page ->
             val pageMod = Modifier
                 .fillMaxSize()
-                .padding(top = statusTop, bottom = navBottom, start = 16.dp, end = 16.dp)
+                .padding(start = insets.start, top = insets.top, end = insets.end, bottom = insets.bottom)
                 .then(
                     if (previewMode) Modifier else Modifier.pointerInput(Unit) {
                         detectTapGestures(onDoubleTap = { MusicPlayerState.togglePlayPause() })
@@ -686,7 +834,11 @@ fun StandbyBigClockStyle(
                     } else {
                         HorizontalPager(
                             state = facePager,
-                            flingBehavior = PagerDefaults.flingBehavior(state = facePager, snapPositionalThreshold = 0.2f),
+                            flingBehavior = PagerDefaults.flingBehavior(
+                                state = facePager,
+                                snapPositionalThreshold = 0.2f,
+                                snapAnimationSpec = spring(dampingRatio = 0.92f, stiffness = 520f),
+                            ),
                             modifier = Modifier.fillMaxSize(),
                         ) { fIdx ->
                             StandbyClockFaceView(ClockFacesOrder[fIdx], time, ink, coverBitmap, Modifier.fillMaxSize())
@@ -696,7 +848,7 @@ fun StandbyBigClockStyle(
                             selected = facePager.currentPage,
                             vertical = false,
                             alpha = rest.dots.value,
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp),
                         )
                     }
                 }
@@ -719,31 +871,37 @@ fun StandbyBigClockStyle(
                 selected = sections.currentPage,
                 vertical = true,
                 alpha = rest.dots.value,
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = insets.end + 12.dp),
             )
-            Box(
+            StyleCircle(
+                icon = Icons.Rounded.ExpandMore,
+                tones = tones,
+                size = BigClockButtonSize,
+                onClick = { actions.onCollapse?.invoke() },
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = statusTop + 10.dp, end = 18.dp)
-                    .graphicsLayer { alpha = rest.chrome.value },
-            ) {
-                StyleCircle(
-                    icon = Icons.Rounded.ExpandMore,
-                    tones = tones,
-                    size = 34.dp,
-                    onClick = { menuOpen = !menuOpen },
-                    modifier = Modifier.align(Alignment.TopEnd),
-                )
-            }
+                    .align(Alignment.TopStart)
+                    .padding(start = insets.start + BigClockEdgeGap, top = insets.top + BigClockEdgeGap)
+                    .standbyChrome(rest),
+            )
+            StyleCircle(
+                iconRes = R.drawable.more_horiz,
+                tones = tones,
+                size = BigClockButtonSize,
+                onClick = { menuOpen = !menuOpen },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = insets.end + BigClockEdgeGap, top = insets.top + BigClockEdgeGap)
+                    .standbyChrome(rest),
+            )
             StyleMenu(
                 open = menuOpen,
                 onOpenChange = { menuOpen = it },
                 tones = tones,
                 actions = actions,
                 atBottom = false,
-                end = 18.dp,
-                edge = statusTop + 10.dp,
-                buttonSize = 34.dp,
+                end = insets.end + BigClockEdgeGap,
+                edge = insets.top + BigClockEdgeGap,
+                buttonSize = BigClockButtonSize,
                 showButton = false,
                 extras = listOf(
                     StyleMenuExtra(
@@ -786,22 +944,16 @@ private fun StandbyNowPlayingPage(
     val track = MusicPlayerState.currentTrack
     val position = rememberLivePosition(animated = !previewMode, active = !previewMode)
     val duration = rememberDurationMs()
-    val playing = MusicPlayerState.isPlaying
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier
+            .fillMaxSize()
+            .styleSongGestures(enabled = !previewMode, interactive = { !previewMode }),
+    ) {
         val landscape = maxWidth > maxHeight
-        Text(
-            text = "${time.hours}:${time.minutes}",
-            color = ink.softInk(),
-            fontFamily = SFProDisplay,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 15.sp,
-            modifier = Modifier.align(Alignment.TopStart).padding(16.dp),
-        )
-
-        val artBox: @Composable (Dp) -> Unit = { size ->
+        val artBox: @Composable (Dp, Modifier) -> Unit = { size, artMod ->
             Box(
-                modifier = Modifier
+                modifier = artMod
                     .size(size)
                     .clip(RoundedCornerShape(22.dp))
                     .background(Color.White.copy(alpha = 0.06f)),
@@ -811,71 +963,76 @@ private fun StandbyNowPlayingPage(
                         model = artworkUrl,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
+                        colorFilter = ink.coverFilter(),
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
         }
 
-        val infoColumn: @Composable (Modifier) -> Unit = { colMod ->
-            Column(colMod, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
+        val songDetails: @Composable (Dp, Modifier) -> Unit = { titleSize, colMod ->
+            Column(colMod) {
+                BasicText(
+                    text = "${time.hours}:${time.minutes}",
+                    style = standbyLabelStyle(titleSize * 0.62f, FontWeight.SemiBold),
+                    color = ink.softProducer,
+                )
+                Spacer(Modifier.height(titleSize * 0.5f))
+                BasicText(
                     text = track?.title?.ifBlank { "No Track" } ?: "Not Playing",
-                    color = ink.mainInk(),
-                    fontFamily = SFProDisplay,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 24.sp,
-                    maxLines = 1,
+                    style = standbyLabelStyle(titleSize, FontWeight.Bold),
+                    color = ink.mainProducer,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (!track?.artists.isNullOrBlank()) {
-                    Text(
+                    Spacer(Modifier.height(titleSize * 0.2f))
+                    BasicText(
                         text = track?.artists.orEmpty(),
-                        color = ink.softInk(),
-                        fontFamily = SFProDisplay,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 16.sp,
+                        style = standbyLabelStyle(titleSize * 0.66f),
+                        color = ink.softProducer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                val fraction = (position.positionMs().toFloat() / duration).coerceIn(0f, 1f)
-                Canvas(Modifier.fillMaxWidth().height(4.dp)) {
-                    drawRoundRect(ink.softInk().copy(alpha = 0.25f), cornerRadius = CornerRadius(4f))
-                    drawRoundRect(ink.mainInk(), size = Size(size.width * fraction, size.height), cornerRadius = CornerRadius(4f))
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.graphicsLayer { alpha = rest.chrome.value },
-                ) {
-                    StyleCircle(Icons.Rounded.SkipPrevious, tones, size = 38.dp, onClick = { MusicPlayerState.skipPrevious() })
-                    StyleCircle(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, tones, size = 44.dp, onClick = { MusicPlayerState.togglePlayPause() })
-                    StyleCircle(Icons.Rounded.SkipNext, tones, size = 38.dp, onClick = { MusicPlayerState.skipNext() })
+                Spacer(Modifier.height(titleSize * 0.9f))
+                StandbyProgressLine(
+                    fraction = { (position.positionMs().toFloat() / duration).coerceIn(0f, 1f) },
+                    colour = ink::mainInk,
+                    modifier = Modifier.fillMaxWidth().height(4.dp),
+                )
+                if (!previewMode) {
+                    Spacer(Modifier.height(titleSize * 0.9f))
+                    Box(Modifier.standbyChrome(rest)) {
+                        TransportCircles(tones = tones, size = 46.dp, spacing = 16.dp)
+                    }
                 }
             }
         }
 
         if (landscape) {
-            val cover = minOf(maxHeight * 0.65f, maxWidth * 0.36f)
+            val pad = maxHeight * 0.12f
+            val cover = minOf(maxHeight * 0.70f, maxWidth * 0.38f)
+            val titleSize = maxHeight * 0.075f
             Row(
+                Modifier.fillMaxSize().padding(horizontal = pad * 1.3f),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 36.dp),
             ) {
-                artBox(cover)
-                Spacer(Modifier.width(28.dp))
-                infoColumn(Modifier.weight(1f))
+                artBox(cover, Modifier)
+                Spacer(Modifier.width(pad))
+                songDetails(titleSize, Modifier.weight(1f))
             }
         } else {
-            val cover = minOf(maxWidth * 0.72f, maxHeight * 0.42f)
+            val pad = maxWidth * 0.09f
+            val cover = minOf(maxWidth - pad * 2, maxHeight * 0.42f)
+            val titleSize = maxWidth * 0.068f
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
+                Modifier.fillMaxSize().padding(horizontal = pad),
                 verticalArrangement = Arrangement.Center,
-                modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 24.dp),
             ) {
-                artBox(cover)
-                Spacer(Modifier.height(22.dp))
-                infoColumn(Modifier.fillMaxWidth())
+                artBox(cover, Modifier.align(Alignment.CenterHorizontally))
+                Spacer(Modifier.height(pad))
+                songDetails(titleSize, Modifier.fillMaxWidth())
             }
         }
     }
@@ -906,24 +1063,20 @@ fun StandbyTilesStyle(
         }
     }
 
-    val accent = remember(settingsState.standbyNightTint, paletteSeed) {
+    val tint = remember(settingsState.standbyNightTint, paletteSeed) {
         when (settingsState.standbyNightTint) {
             SettingsStore.STANDBY_TINT_ORANGE -> StandbyOrange
             SettingsStore.STANDBY_TINT_COVER -> coverInkTone(paletteSeed)
-            else -> Color.White
+            else -> null
         }
     }
-    val ink = remember(accent, rest, settingsState.standbyNightTint) {
-        StandbyInk(accent, { rest.sleep.value }, settingsState.standbyNightTint != SettingsStore.STANDBY_TINT_OFF)
-    }
-    val tones = remember(accent) {
-        StyleTones(Color.Black, Color.Black, accent, accent.copy(alpha = 0.6f), Color.White.copy(alpha = 0.16f))
+    val ink = rememberStandbyInk(rest, tint, settingsState.standbyScreenSaver)
+    val tones = remember {
+        StyleTones(Color.Black, Color.Black, Color.White, Color.White.copy(alpha = 0.6f), Color.White.copy(alpha = 0.22f))
     }
 
     val musicPager = rememberPagerState { 2 }
     val infoPager = rememberPagerState(initialPage = if (previewMode) 1 else 0) { 5 }
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var menuOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(rest) {
@@ -934,27 +1087,24 @@ fun StandbyTilesStyle(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
-            .then(
-                if (previewMode) Modifier else Modifier.pointerInput(rest) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        rest.fingerDown = true
-                        rest.wake()
-                        try {
-                            do {
-                                val ev = awaitPointerEvent(PointerEventPass.Initial)
-                            } while (ev.changes.any { it.pressed })
-                        } finally {
-                            rest.fingerDown = false
-                        }
-                    }
-                },
-            ),
+            .then(if (previewMode) Modifier else Modifier.watchStandbyTouches(rest)),
     ) {
         val wide = maxWidth > maxHeight
+        val insets = standbyInsets(wide)
         val driftMod = Modifier.graphicsLayer {
             translationX = rest.drift.value.x
             translationY = rest.drift.value.y
+        }
+
+        val musicPad = if (wide) {
+            StandbyInsets(insets.start, insets.top, 0.dp, insets.bottom)
+        } else {
+            StandbyInsets(insets.start, insets.top, insets.end, 0.dp)
+        }
+        val infoPad = if (wide) {
+            StandbyInsets(0.dp, insets.top, insets.end, insets.bottom)
+        } else {
+            StandbyInsets(insets.start, 0.dp, insets.end, insets.bottom)
         }
 
         val musicTile: @Composable (Modifier) -> Unit = { mod ->
@@ -963,8 +1113,7 @@ fun StandbyTilesStyle(
                 ink = ink,
                 artworkUrl = artworkUrl,
                 wide = wide,
-                topInset = statusTop,
-                bottomInset = if (wide) navBottom else 0.dp,
+                padding = musicPad,
                 live = !previewMode,
                 dotsAlpha = rest.dots.value,
                 modifier = mod,
@@ -976,8 +1125,7 @@ fun StandbyTilesStyle(
                 pager = infoPager,
                 time = time,
                 ink = ink,
-                topInset = if (wide) statusTop else 0.dp,
-                bottomInset = navBottom,
+                padding = infoPad,
                 live = !previewMode,
                 dotsAlpha = rest.dots.value,
                 modifier = mod,
@@ -986,8 +1134,8 @@ fun StandbyTilesStyle(
 
         if (wide) {
             Row(Modifier.fillMaxSize().then(driftMod)) {
-                musicTile(Modifier.weight(0.45f).fillMaxHeight())
-                infoTile(Modifier.weight(0.55f).fillMaxHeight())
+                musicTile(Modifier.weight(MusicTileShare).fillMaxHeight())
+                infoTile(Modifier.weight(1f - MusicTileShare).fillMaxHeight())
             }
         } else {
             Column(Modifier.fillMaxSize().then(driftMod)) {
@@ -1000,16 +1148,23 @@ fun StandbyTilesStyle(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .then(if (wide) Modifier.fillMaxWidth(0.55f) else Modifier.fillMaxWidth())
-                    .padding(top = statusTop + 10.dp, end = 18.dp)
-                    .graphicsLayer { alpha = rest.chrome.value },
+                    .then(if (wide) Modifier.fillMaxWidth(1f - MusicTileShare) else Modifier.fillMaxWidth())
+                    .padding(top = insets.top, end = insets.end),
             ) {
+                StandbyTopHandle(
+                    rest = rest,
+                    onClose = { actions.onCollapse?.invoke() },
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
+                )
                 StyleCircle(
-                    icon = Icons.Rounded.ExpandMore,
+                    iconRes = R.drawable.more_horiz,
                     tones = tones,
-                    size = 34.dp,
+                    size = SplitTileMenuButton,
                     onClick = { menuOpen = !menuOpen },
-                    modifier = Modifier.align(Alignment.TopEnd),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = SplitTileEdgeGap, end = SplitTileEdgeGap)
+                        .standbyChrome(rest),
                 )
             }
             StyleMenu(
@@ -1018,9 +1173,9 @@ fun StandbyTilesStyle(
                 tones = tones,
                 actions = actions,
                 atBottom = false,
-                end = 18.dp,
-                edge = statusTop + 10.dp,
-                buttonSize = 34.dp,
+                end = insets.end + SplitTileEdgeGap,
+                edge = insets.top + SplitTileEdgeGap,
+                buttonSize = SplitTileMenuButton,
                 showButton = false,
                 extras = listOf(
                     StyleMenuExtra(
@@ -1051,143 +1206,204 @@ fun StandbyTilesStyle(
 }
 
 @Composable
+private fun StandbyTopHandle(
+    rest: StandbyRest,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(72.dp, 36.dp)
+            .standbyChrome(rest)
+            .pointerInput(onClose) { detectTapGestures { onClose() } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Spacer(
+            Modifier
+                .size(40.dp, 4.dp)
+                .drawBehind {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.45f),
+                        size = Size(size.width, size.height),
+                        cornerRadius = CornerRadius(size.height / 2f),
+                    )
+                },
+        )
+    }
+}
+
+@Composable
 private fun StandbyMusicTile(
     pager: PagerState,
     ink: StandbyInk,
     artworkUrl: String?,
     wide: Boolean,
-    topInset: Dp,
-    bottomInset: Dp,
+    padding: StandbyInsets,
     live: Boolean,
     dotsAlpha: Float,
     modifier: Modifier,
 ) {
     val track = MusicPlayerState.currentTrack
-    val playing = MusicPlayerState.isPlaying
     val liked = track != null && MusicPlayerState.isFavorite(track.id)
     val position = rememberLivePosition(animated = live, active = live)
     val duration = rememberDurationMs()
-    val tintMatrix = remember(ink.nightTinted) {
-        if (ink.nightTinted) ColorMatrix().apply { setToSaturation(0.25f) } else null
-    }
 
     Box(modifier.styleSongGestures(enabled = live, interactive = { live })) {
         VerticalPager(
             state = pager,
-            flingBehavior = PagerDefaults.flingBehavior(state = pager, snapPositionalThreshold = 0.2f),
+            flingBehavior = PagerDefaults.flingBehavior(
+                state = pager,
+                snapPositionalThreshold = 0.2f,
+                snapAnimationSpec = spring(dampingRatio = 0.92f, stiffness = 520f),
+            ),
+            beyondViewportPageCount = if (live) 1 else 0,
             userScrollEnabled = live,
             modifier = Modifier.fillMaxSize(),
         ) { page ->
             if (page == 0) {
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().nightTint(ink)) {
                     if (!artworkUrl.isNullOrBlank()) {
                         AsyncImage(
                             model = artworkUrl,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            colorFilter = tintMatrix?.let { ColorFilter.colorMatrix(it) },
+                            colorFilter = ink.greyFilter(),
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
                         Box(Modifier.fillMaxSize().background(Color(0xFF141417)))
                     }
-                    Box(
+                    Spacer(
                         Modifier
                             .fillMaxSize()
-                            .drawBehind {
-                                drawRect(Brush.verticalGradient(0.25f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.90f)))
-                                if (wide) drawRect(Brush.horizontalGradient(0.55f to Color.Transparent, 1f to Color.Black))
+                            .drawWithCache {
+                                val under = Brush.verticalGradient(0.30f to Color.Transparent, 1f to Color.Black.copy(alpha = if (wide) 0.88f else 0.96f))
+                                val beside = Brush.horizontalGradient(0.50f to Color.Transparent, 1f to Color.Black)
+                                onDrawBehind {
+                                    drawRect(under)
+                                    if (wide) drawRect(beside)
+                                }
                             },
                     )
                     Column(
                         Modifier
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
-                            .padding(start = 22.dp, end = 20.dp, top = topInset + 8.dp, bottom = bottomInset + 16.dp),
+                            .padding(
+                                start = padding.start + 30.dp,
+                                end = padding.end + 22.dp,
+                                bottom = padding.bottom + 18.dp,
+                            ),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.08f))) {
+                            Box(Modifier.size(44.dp).clip(ThumbShape).background(Color.White.copy(alpha = 0.12f))) {
                                 if (!artworkUrl.isNullOrBlank()) {
-                                    AsyncImage(model = artworkUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    AsyncImage(
+                                        model = artworkUrl,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        colorFilter = ink.greyFilter(),
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
                                 }
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 BasicText(
                                     text = track?.title?.ifBlank { "No Track" } ?: "Not Playing",
-                                    style = standbyLabelStyle(18.dp, FontWeight.Bold),
-                                    color = ink.mainProducer,
+                                    style = standbyLabelStyle(20.dp, FontWeight.Bold),
+                                    color = WhiteInk,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 BasicText(
                                     text = track?.artists.orEmpty(),
                                     style = standbyLabelStyle(13.dp),
-                                    color = ink.softProducer,
+                                    color = SoftWhiteInk,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Icon(
-                                imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = null,
-                                tint = if (liked) Color(0xFFFF375F) else ink.softInk(),
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clickable(enabled = live) { track?.let { MusicPlayerState.toggleFavorite(it) } },
-                            )
+                            StandbyTileButton(
+                                enabled = live && track != null,
+                                onClick = { track?.let { MusicPlayerState.toggleFavorite(it) } },
+                            ) {
+                                Icon(
+                                    imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = null,
+                                    tint = if (liked && !ink.tinting()) Color(0xFFFF375F) else Color.White,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                         }
+                        Spacer(Modifier.height(12.dp))
+                        StandbySongTimes(position = position, duration = duration)
+                        Spacer(Modifier.height(6.dp))
+                        StandbyProgressLine(
+                            fraction = { (position.positionMs().toFloat() / duration).coerceIn(0f, 1f) },
+                            colour = { Color.White },
+                            modifier = Modifier.fillMaxWidth().height(4.dp),
+                        )
                         Spacer(Modifier.height(10.dp))
-                        val frac = (position.positionMs().toFloat() / duration).coerceIn(0f, 1f)
-                        Canvas(Modifier.fillMaxWidth().height(4.dp)) {
-                            drawRoundRect(Color.White.copy(alpha = 0.25f), cornerRadius = CornerRadius(4f))
-                            drawRoundRect(ink.mainInk(), size = Size(size.width * frac, size.height), cornerRadius = CornerRadius(4f))
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(32.dp),
+                        StandbyTileTransport(
+                            live = live,
+                            gap = 36.dp,
                             modifier = Modifier.align(Alignment.CenterHorizontally),
-                        ) {
-                            Icon(Icons.Rounded.SkipPrevious, null, tint = ink.mainInk(), modifier = Modifier.size(26.dp).clickable(enabled = live) { MusicPlayerState.skipPrevious() })
-                            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = ink.mainInk(), modifier = Modifier.size(28.dp).clickable(enabled = live) { MusicPlayerState.togglePlayPause() })
-                            Icon(Icons.Rounded.SkipNext, null, tint = ink.mainInk(), modifier = Modifier.size(26.dp).clickable(enabled = live) { MusicPlayerState.skipNext() })
-                        }
+                        )
                     }
                 }
             } else {
                 BoxWithConstraints(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxSize().padding(top = topInset, bottom = bottomInset),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nightTint(ink)
+                        .padding(start = padding.start, top = padding.top, end = padding.end, bottom = padding.bottom),
                 ) {
-                    val coverSize = minOf(maxHeight - 130.dp, maxWidth - 150.dp).coerceAtLeast(64.dp)
+                    val coverSize = minOf(maxHeight - 160.dp, maxWidth - 170.dp).coerceAtLeast(72.dp)
+                    val innerWidth = coverSize + 16.dp + TileButtonBox
                     Column(
                         Modifier
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(Color(0xFF1C1C1E))
-                            .padding(16.dp),
+                            .clip(CardShape)
+                            .background(CardFill)
+                            .padding(18.dp)
+                            .width(innerWidth),
                     ) {
-                        BasicText("NOW PLAYING", style = standbyLabelStyle(10.dp, FontWeight.SemiBold), color = ink.softProducer)
+                        BasicText("NOW PLAYING", style = standbyLabelStyle(11.dp, FontWeight.SemiBold), color = SoftWhiteInk)
                         BasicText(
                             text = track?.title?.ifBlank { "No Track" } ?: "Not Playing",
-                            style = standbyLabelStyle(17.dp, FontWeight.Bold),
-                            color = ink.mainProducer,
+                            style = standbyLabelStyle(18.dp, FontWeight.Bold),
+                            color = WhiteInk,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.width(coverSize + 52.dp),
                         )
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(12.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(coverSize).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.08f))) {
+                            Box(Modifier.size(coverSize).clip(CardCoverShape).background(Color.White.copy(alpha = 0.12f))) {
                                 if (!artworkUrl.isNullOrBlank()) {
-                                    AsyncImage(model = artworkUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    AsyncImage(
+                                        model = artworkUrl,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        colorFilter = ink.greyFilter(),
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
                                 }
                             }
-                            Spacer(Modifier.width(14.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Icon(Icons.Rounded.SkipPrevious, null, tint = ink.mainInk(), modifier = Modifier.size(24.dp).clickable(enabled = live) { MusicPlayerState.skipPrevious() })
-                                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = ink.mainInk(), modifier = Modifier.size(26.dp).clickable(enabled = live) { MusicPlayerState.togglePlayPause() })
-                                Icon(Icons.Rounded.SkipNext, null, tint = ink.mainInk(), modifier = Modifier.size(24.dp).clickable(enabled = live) { MusicPlayerState.skipNext() })
-                            }
+                            Spacer(Modifier.width(16.dp))
+                            StandbyTileTransport(live = live, vertical = true, gap = 10.dp)
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            StandbyTimeLabel(ms = position.positionMs(), size = 11.dp, colour = SoftWhiteInk)
+                            Spacer(Modifier.width(10.dp))
+                            StandbyProgressLine(
+                                fraction = { (position.positionMs().toFloat() / duration).coerceIn(0f, 1f) },
+                                colour = { Color.White },
+                                modifier = Modifier.weight(1f).height(4.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            StandbyTimeLabel(ms = duration, size = 11.dp, colour = SoftWhiteInk)
                         }
                     }
                 }
@@ -1199,9 +1415,125 @@ private fun StandbyMusicTile(
                 selected = pager.currentPage,
                 vertical = true,
                 alpha = dotsAlpha,
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = 10.dp),
+                modifier = if (wide) {
+                    Modifier.align(Alignment.CenterStart).padding(start = padding.start + 10.dp)
+                } else {
+                    Modifier.align(Alignment.CenterEnd).padding(end = padding.end + 10.dp)
+                },
             )
         }
+    }
+}
+
+@Composable
+private fun StandbySongTimes(position: LivePosition, duration: Long) {
+    Row(Modifier.fillMaxWidth()) {
+        StandbyTimeLabel(ms = position.positionMs(), size = 12.dp, colour = WhiteInk)
+        Spacer(Modifier.weight(1f))
+        StandbyTimeLabel(ms = duration, size = 12.dp, colour = WhiteInk)
+    }
+}
+
+@Composable
+private fun StandbyTimeLabel(ms: Long, size: Dp, colour: ColorProducer) {
+    BasicText(
+        text = makeStyleTimeString(ms),
+        style = standbyLabelStyle(size, FontWeight.SemiBold),
+        color = colour,
+    )
+}
+
+@Composable
+private fun StandbyProgressLine(
+    fraction: () -> Float,
+    colour: () -> Color,
+    modifier: Modifier,
+) {
+    Box(
+        modifier.drawBehind {
+            val corner = CornerRadius(size.height / 2f)
+            val ink = colour()
+            drawRoundRect(ink.copy(alpha = ink.alpha * 0.22f), cornerRadius = corner)
+            drawRoundRect(ink, size = Size(size.width * fraction().coerceIn(0f, 1f), size.height), cornerRadius = corner)
+        },
+    )
+}
+
+@Composable
+private fun StandbyTileTransport(
+    live: Boolean,
+    modifier: Modifier = Modifier,
+    vertical: Boolean = false,
+    gap: Dp = 30.dp,
+    glyphSize: Dp = 22.dp,
+) {
+    val playing = MusicPlayerState.isPlaying
+    val queue = MusicPlayerState.queue
+    val canPrev = live && queue.isNotEmpty()
+    val canNext = live && (queue.size > 1 || MusicPlayerState.queueIndex < queue.lastIndex)
+    val buttons: @Composable () -> Unit = {
+        StandbyTileButton(enabled = canPrev, onClick = { MusicPlayerState.skipPrevious() }) {
+            StandbyTransportIcon(R.drawable.skip_previous, glyphSize)
+        }
+        StandbyTileButton(enabled = live, onClick = { MusicPlayerState.togglePlayPause() }) {
+            StandbyTransportIcon(if (playing) R.drawable.pause else R.drawable.play, glyphSize)
+        }
+        StandbyTileButton(enabled = canNext, onClick = { MusicPlayerState.skipNext() }) {
+            StandbyTransportIcon(R.drawable.skip_next, glyphSize)
+        }
+    }
+    if (vertical) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) { buttons() }
+    } else {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) { buttons() }
+    }
+}
+
+@Composable
+private fun StandbyTransportIcon(@DrawableRes iconRes: Int, size: Dp) {
+    Icon(
+        painter = painterResource(iconRes),
+        contentDescription = null,
+        tint = Color.White,
+        modifier = Modifier.size(size),
+    )
+}
+
+@Composable
+private fun StandbyTileButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val press = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    val interactive = LocalStyleInteractive.current
+    val currentOnClick by rememberUpdatedState(onClick)
+    Box(
+        modifier = modifier
+            .size(TileButtonBox)
+            .graphicsLayer {
+                scaleX = press.value
+                scaleY = press.value
+                alpha = if (enabled) 1f else 0.4f
+            }
+            .pointerInput(enabled, interactive) {
+                if (!enabled) return@pointerInput
+                whileStyleInteractive(interactive) {
+                    detectTapGestures(
+                        onPress = {
+                            scope.launch { press.animateTo(0.84f, spring(dampingRatio = 0.6f, stiffness = 900f)) }
+                            tryAwaitRelease()
+                            scope.launch { press.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 500f)) }
+                        },
+                        onTap = { currentOnClick() },
+                    )
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
     }
 }
 
@@ -1210,8 +1542,7 @@ private fun StandbyInfoTile(
     pager: PagerState,
     time: StandbyTime,
     ink: StandbyInk,
-    topInset: Dp,
-    bottomInset: Dp,
+    padding: StandbyInsets,
     live: Boolean,
     dotsAlpha: Float,
     modifier: Modifier,
@@ -1219,19 +1550,31 @@ private fun StandbyInfoTile(
     Box(modifier.background(Color.Black)) {
         VerticalPager(
             state = pager,
-            flingBehavior = PagerDefaults.flingBehavior(state = pager, snapPositionalThreshold = 0.2f),
+            flingBehavior = PagerDefaults.flingBehavior(
+                state = pager,
+                snapPositionalThreshold = 0.2f,
+                snapAnimationSpec = spring(dampingRatio = 0.92f, stiffness = 520f),
+            ),
+            beyondViewportPageCount = if (live) 1 else 0,
             userScrollEnabled = live,
             modifier = Modifier.fillMaxSize(),
         ) { page ->
-            val pageMod = Modifier.fillMaxSize().padding(top = topInset + 10.dp, bottom = bottomInset + 10.dp, start = 14.dp, end = 14.dp)
-            when (page) {
-                0 -> StandbyLyricsTilePage(ink = ink, live = live, modifier = pageMod)
-                1 -> StandbyStackedTilePage(time = time, ink = ink, modifier = pageMod)
-                2 -> BoxWithConstraints(pageMod, contentAlignment = Alignment.Center) {
+            val pageMod = Modifier.fillMaxSize()
+            when {
+                page == 0 && live -> StandbyLyricsTilePage(ink = ink, live = live, padding = padding, modifier = pageMod)
+                page == 2 -> BoxWithConstraints(
+                    pageMod.padding(start = padding.start, top = padding.top, end = padding.end, bottom = padding.bottom),
+                    contentAlignment = Alignment.Center,
+                ) {
                     StandbyAnalogDial(time, ink, Modifier.size(minOf(maxHeight * 0.76f, maxWidth * 0.72f)), ring = true)
                 }
-                3 -> StandbyBarsTilePage(time = time, ink = ink, analog = false, live = live, modifier = pageMod)
-                else -> StandbyBarsTilePage(time = time, ink = ink, analog = true, live = live, modifier = pageMod)
+                page == 3 -> StandbyBarsTilePage(time = time, ink = ink, padding = padding, analog = false, live = live, modifier = pageMod)
+                page == 4 -> StandbyBarsTilePage(time = time, ink = ink, padding = padding, analog = true, live = live, modifier = pageMod)
+                else -> StandbyStackedTilePage(
+                    time = time,
+                    ink = ink,
+                    modifier = pageMod.padding(start = padding.start, top = padding.top, end = padding.end, bottom = padding.bottom),
+                )
             }
         }
         if (live) {
@@ -1240,7 +1583,7 @@ private fun StandbyInfoTile(
                 selected = pager.currentPage,
                 vertical = true,
                 alpha = dotsAlpha,
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp),
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = padding.end + 10.dp),
             )
         }
     }
@@ -1250,6 +1593,7 @@ private fun StandbyInfoTile(
 private fun StandbyLyricsTilePage(
     ink: StandbyInk,
     live: Boolean,
+    padding: StandbyInsets,
     modifier: Modifier,
 ) {
     val entries = remember(MusicPlayerState.lyrics, MusicPlayerState.currentTrack?.id) { buildStyleLyricsEntries() }
@@ -1257,55 +1601,126 @@ private fun StandbyLyricsTilePage(
     val activeIdx by remember(entries, pos) {
         derivedStateOf { findActiveStyleLyricIndex(entries, pos.positionMs()).coerceAtLeast(0) }
     }
-    val listState = rememberLazyListState()
-
-    LaunchedEffect(activeIdx, entries.size) {
-        if (entries.isNotEmpty() && activeIdx in entries.indices) {
-            listState.animateScrollToItem(activeIdx)
-        }
-    }
 
     if (entries.isEmpty()) {
-        Box(modifier, contentAlignment = Alignment.Center) {
-            Text(
-                text = MusicPlayerState.currentTrack?.title ?: "StandBy Lyrics",
-                color = ink.softInk(),
-                fontFamily = SFProDisplay,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
+        Box(
+            modifier.padding(start = 18.dp, top = padding.top + 28.dp, end = padding.end + 30.dp, bottom = padding.bottom + 18.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(
+                text = MusicPlayerState.currentTrack?.title?.ifBlank { "No Lyrics" } ?: "No Lyrics",
+                style = standbyLabelStyle(18.dp, FontWeight.SemiBold),
+                color = ink.softProducer,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         return
     }
 
-    CompositionLocalProvider(LocalContentColor provides ink.mainInk()) {
-        LazyColumn(
-            state = listState,
-            userScrollEnabled = false,
-            contentPadding = PaddingValues(top = 28.dp, bottom = 120.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = modifier,
-        ) {
-            itemsIndexed(entries) { idx, entry ->
-                val state = when {
-                    idx == activeIdx -> AppleLyricsLineState.ACTIVE
-                    idx < activeIdx -> AppleLyricsLineState.PAST
-                    else -> AppleLyricsLineState.UPCOMING
+    val density = LocalDensity.current
+    val initialRow = remember(entries) { activeIdx.coerceIn(0, (entries.size - 1).coerceAtLeast(0)) }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialRow)
+    val stagger = remember(entries) { AppleLyricsStagger(entries.size + 1) }
+    LaunchedEffect(stagger) { stagger.run() }
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val restingOffset = maxHeight * 0.30f
+        val bottomPadding = maxHeight * 0.60f
+        val restingPx = with(density) { restingOffset.roundToPx() }
+
+        LaunchedEffect(entries, listState, restingPx) {
+            snapshotFlow { activeIdx }.collectLatest { target ->
+                if (target !in entries.indices) return@collectLatest
+                snapshotFlow { listState.layoutInfo.viewportSize.height }.first { it > 0 }
+                val layoutInfo = listState.layoutInfo
+                val visible = layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
+                if (visible == null) {
+                    val first = listState.firstVisibleItemIndex
+                    if (abs(target - first) > 8) {
+                        val staging = (target + if (target > first) -4 else 4).coerceIn(0, entries.lastIndex)
+                        listState.scrollToItem(staging, 0)
+                    }
+                    listState.animateScrollToItem(target, 0)
+                    return@collectLatest
                 }
-                AppleLyricsGlowLine(
-                    text = entry.text,
-                    words = entry.words,
-                    state = state,
-                    blurStage = if (abs(idx - activeIdx) <= 1) abs(idx - activeIdx) else 2,
-                    browsing = false,
-                    isSelected = false,
-                    positionProvider = { pos.positionMs() },
-                    fontSize = 22.sp,
-                    lineHeight = 28.sp,
-                    onClick = { if (live) MusicPlayerState.seekTo(entry.time) },
-                    onLongClick = {},
-                )
+                val current = visible.offset - layoutInfo.viewportStartOffset
+                val distance = (current - restingPx).toFloat()
+                if (abs(distance) <= 1f) return@collectLatest
+                stagger.anchorRow = target
+                listState.scroll {
+                    var previous = 0f
+                    animate(
+                        initialValue = 0f,
+                        targetValue = distance,
+                        animationSpec = tween(LyricsRecenterDurationMs, easing = FastOutSlowInEasing),
+                    ) { value, _ ->
+                        val consumed = scrollBy(value - previous)
+                        previous += consumed
+                        if (consumed != 0f) {
+                            for (item in listState.layoutInfo.visibleItemsInfo) {
+                                if (item.index > target) stagger.holdBack(item.index, consumed * 0.35f)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val scaledDensity = remember(density) { Density(density.density, density.fontScale * TileLyricScale) }
+        CompositionLocalProvider(
+            LocalDensity provides scaledDensity,
+            LocalContentColor provides Color.White,
+        ) {
+            LazyColumn(
+                state = listState,
+                userScrollEnabled = false,
+                contentPadding = PaddingValues(top = restingOffset, bottom = bottomPadding),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 18.dp, top = padding.top + 28.dp, end = padding.end + 30.dp)
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithCache {
+                        val fade = Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.12f to Color.Black,
+                            0.78f to Color.Black,
+                            1f to Color.Transparent,
+                        )
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(brush = fade, blendMode = BlendMode.DstIn)
+                            drawRect(color = ink.mainInk(), blendMode = BlendMode.Modulate)
+                        }
+                    },
+            ) {
+                itemsIndexed(entries) { idx, entry ->
+                    val state = when {
+                        idx == activeIdx -> AppleLyricsLineState.ACTIVE
+                        idx < activeIdx -> AppleLyricsLineState.PAST
+                        else -> AppleLyricsLineState.UPCOMING
+                    }
+                    val stage = when (abs(idx - activeIdx)) {
+                        0 -> 0
+                        1 -> 1
+                        else -> 2
+                    }
+                    AppleLyricsGlowLine(
+                        text = entry.text,
+                        words = entry.words,
+                        state = state,
+                        blurStage = stage,
+                        browsing = false,
+                        isSelected = false,
+                        positionProvider = { pos.positionMs() },
+                        fontSize = 32.sp,
+                        lineHeight = 40.sp,
+                        staggerLagProvider = { stagger.lagOf(idx) },
+                        onClick = { if (live) MusicPlayerState.seekTo(entry.time) },
+                        onLongClick = {},
+                        modifier = Modifier.padding(start = 4.dp, end = 22.dp, top = 8.dp, bottom = 8.dp),
+                    )
+                }
             }
         }
     }
@@ -1329,6 +1744,7 @@ private fun StandbyStackedTilePage(time: StandbyTime, ink: StandbyInk, modifier:
 private fun StandbyBarsTilePage(
     time: StandbyTime,
     ink: StandbyInk,
+    padding: StandbyInsets,
     analog: Boolean,
     live: Boolean,
     modifier: Modifier,
@@ -1344,7 +1760,8 @@ private fun StandbyBarsTilePage(
     }
 
     BoxWithConstraints(modifier) {
-        val digits = minOf(maxHeight * 0.18f, maxWidth * 0.16f)
+        val smallDigits = minOf(maxHeight * 0.17f, maxWidth * 0.15f)
+        val cornerPad = Modifier.padding(top = padding.top + 30.dp, end = padding.end + 34.dp)
         if (analog) {
             StandbyAnalogDial(
                 time = time,
@@ -1352,12 +1769,12 @@ private fun StandbyBarsTilePage(
                 ring = true,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 18.dp, end = 18.dp)
-                    .size(digits * 1.25f),
+                    .then(cornerPad)
+                    .size(smallDigits * 1.2f),
             )
         } else {
-            Box(Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 18.dp)) {
-                StandbyFlipDigits("${time.hours}:${time.minutes}", standbyClockStyle(digits, FontWeight.ExtraBold), ink.mainProducer)
+            Box(Modifier.align(Alignment.TopEnd).then(cornerPad)) {
+                StandbyFlipDigits("${time.hours}:${time.minutes}", standbyClockStyle(smallDigits, FontWeight.ExtraBold), ink.mainProducer)
             }
         }
 
@@ -1365,26 +1782,27 @@ private fun StandbyBarsTilePage(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(maxHeight * 0.42f)
-                .padding(horizontal = 8.dp),
+                .height(maxHeight * 0.40f)
+                .padding(horizontal = 12.dp),
         ) {
-            val count = ((size.width + 16.dp.toPx()) / 28.dp.toPx()).toInt().coerceIn(5, 16)
-            val gap = 14.dp.toPx()
-            val barW = ((size.width - gap * (count - 1)) / count).coerceAtLeast(6f)
-            val restH = 12.dp.toPx()
+            val width = BarWidth.toPx()
+            val gap = BarGap.toPx()
+            val count = ((size.width + gap) / (width + gap)).toInt().coerceIn(4, 24)
+            val start = (size.width - (count * width + (count - 1) * gap)) / 2f
+            val restH = BarRest.toPx()
             val col = ink.mainInk()
             for (i in 0 until count) {
                 val lvl = if (live && playing) {
-                    (0.2f + 0.72f * abs(sin(animTime * 3.4f + i * 0.72f)) * abs(cos(animTime * 2.1f + i * 0.35f))).coerceIn(0.08f, 1f)
+                    (0.22f + 0.72f * abs(sin(animTime * 3.4f + i * 0.72f)) * abs(cos(animTime * 2.1f + i * 0.35f))).coerceIn(0.08f, 1f)
                 } else {
-                    0.18f + 0.22f * abs(sin(i * 0.85f))
+                    (0.35f + 0.30f * sin(i * 0.9f) * sin(i * 0.37f + 1f)).coerceIn(0.12f, 0.85f)
                 }
                 val h = restH + (size.height - restH) * lvl
                 drawRoundRect(
                     color = col,
-                    topLeft = Offset(i * (barW + gap), size.height - h),
-                    size = Size(barW, h),
-                    cornerRadius = CornerRadius(barW / 2f),
+                    topLeft = Offset(start + i * (width + gap), size.height - h),
+                    size = Size(width, h + width),
+                    cornerRadius = CornerRadius(width / 2f),
                 )
             }
         }
@@ -1422,3 +1840,6 @@ private fun StandbyPageDots(
             },
     )
 }
+
+private val WhiteInk = ColorProducer { Color.White }
+private val SoftWhiteInk = ColorProducer { Color.White.copy(alpha = 0.6f) }

@@ -151,7 +151,7 @@ class AppleLyricsStagger(rowCount: Int) {
     private fun anyLag(): Boolean = lags.any { it != 0f }
 }
 
-private val BlurStageRadii = floatArrayOf(0f, 4.5f, 10.5f)
+private val BlurStageRadii = floatArrayOf(0f, 5f, 12f)
 private const val BlurQuantStepPx = 0.5f
 private val BlurEffectCache: Array<RenderEffect?> =
     arrayOfNulls((BlurStageRadii.max() / BlurQuantStepPx).toInt() + 2)
@@ -186,8 +186,8 @@ private val AppleLyricsLineHeight = 38.sp
 private val BackingVocalFontSize = 20.sp
 private val BackingVocalLineHeight = 25.sp
 private const val UpcomingAlpha = 0.50f
-private const val PastAlpha = 0.25f
-private const val DefaultAlpha = 0.42f
+private const val PastAlpha = 0.24f
+private const val DefaultAlpha = 0.38f
 private const val ActiveUnsungAlpha = 0.56f
 private val LyricsRestingWeight = FontWeight.Bold
 private val LyricsSungWeight = FontWeight.ExtraBold
@@ -1404,8 +1404,8 @@ fun AppleLyricsGlowLine(
     val targetScale = when (state) {
         AppleLyricsLineState.ACTIVE -> 1.06f
         AppleLyricsLineState.UPCOMING -> 0.98f
-        AppleLyricsLineState.PAST -> 0.94f
-        AppleLyricsLineState.DEFAULT -> 0.96f
+        AppleLyricsLineState.PAST -> 0.93f
+        AppleLyricsLineState.DEFAULT -> 0.95f
     }
 
     val alphaState = animateFloatAsState(targetValue = targetAlpha, animationSpec = animSpec, label = "appleLyricAlpha")

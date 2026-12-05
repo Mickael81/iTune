@@ -1,5 +1,6 @@
 package com.darkxvenom.itune.ui.player.styles
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -28,18 +29,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Lyrics
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -82,6 +73,7 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -90,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import androidx.media3.common.Player
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.ui.artist.theme.rememberArtworkPalette
 import com.darkxvenom.itune.ui.player.AirBeatsLyricsEntry
@@ -300,7 +293,8 @@ class StyleActions(
 @Immutable
 class StyleMenuExtra(
     val label: String,
-    val icon: ImageVector,
+    val icon: ImageVector? = null,
+    @DrawableRes val iconRes: Int = 0,
     val active: Boolean = false,
     val keepsOpen: Boolean = false,
     val onClick: () -> Unit,
@@ -308,10 +302,11 @@ class StyleMenuExtra(
 
 @Composable
 fun StyleCircle(
-    icon: ImageVector,
+    icon: ImageVector? = null,
     tones: StyleTones,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    @DrawableRes iconRes: Int = 0,
     size: Dp = 32.dp,
     enabled: Boolean = true,
     pill: Boolean = false,
@@ -350,12 +345,21 @@ fun StyleCircle(
                 onClick()
             },
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(size * 0.56f),
-        )
+        if (iconRes != 0) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(size * 0.56f),
+            )
+        } else if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(size * 0.56f),
+            )
+        }
     }
 }
 
@@ -370,20 +374,20 @@ fun TransportCircles(
     val queue = MusicPlayerState.queue
     val content: @Composable () -> Unit = {
         StyleCircle(
-            icon = Icons.Rounded.SkipPrevious,
+            iconRes = R.drawable.skip_previous,
             tones = tones,
             size = size,
             enabled = queue.isNotEmpty(),
             onClick = { MusicPlayerState.skipPrevious() },
         )
         StyleCircle(
-            icon = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+            iconRes = if (playing) R.drawable.pause else R.drawable.play,
             tones = tones,
             size = size,
             onClick = { MusicPlayerState.togglePlayPause() },
         )
         StyleCircle(
-            icon = Icons.Rounded.SkipNext,
+            iconRes = R.drawable.skip_next,
             tones = tones,
             size = size,
             enabled = queue.size > 1 || MusicPlayerState.queueIndex < queue.lastIndex,
@@ -399,7 +403,8 @@ fun TransportCircles(
 
 private class StyleMenuRow(
     val label: String,
-    val icon: ImageVector,
+    val icon: ImageVector? = null,
+    @DrawableRes val iconRes: Int = 0,
     val active: Boolean = false,
     val onClick: () -> Unit,
 )
@@ -442,34 +447,38 @@ fun BoxScope.StyleMenu(
 
         val shuffleEnabled = MusicPlayerState.shuffleEnabled
         val repeatMode = MusicPlayerState.repeatMode
-        val shuffleIcon = Icons.Rounded.Shuffle
-        val repeatIcon = if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat
+        val shuffleIconRes = if (shuffleEnabled) R.drawable.shuffle_on else R.drawable.shuffle
+        val repeatIconRes = when (repeatMode) {
+            Player.REPEAT_MODE_ONE -> R.drawable.repeat_one_on
+            Player.REPEAT_MODE_ALL -> R.drawable.repeat_on
+            else -> R.drawable.repeat
+        }
         val repeatLabel = if (repeatMode == Player.REPEAT_MODE_ONE) "Repeat One" else "Repeat"
 
         val rows = buildList {
             actions.onLyrics?.let { openLyrics ->
-                add(StyleMenuRow("Lyrics", Icons.Rounded.Lyrics) { onOpenChange(false); openLyrics() })
+                add(StyleMenuRow("Lyrics", iconRes = R.drawable.lyrics) { onOpenChange(false); openLyrics() })
             }
             if (queue) {
                 actions.onQueue?.let { openQueue ->
-                    add(StyleMenuRow("Queue", Icons.AutoMirrored.Rounded.QueueMusic) { onOpenChange(false); openQueue() })
+                    add(StyleMenuRow("Queue", iconRes = R.drawable.queue_music) { onOpenChange(false); openQueue() })
                 }
             }
-            add(StyleMenuRow("Shuffle", shuffleIcon, active = shuffleEnabled) { MusicPlayerState.toggleShuffle() })
-            add(StyleMenuRow(repeatLabel, repeatIcon, active = repeatMode != Player.REPEAT_MODE_OFF) { MusicPlayerState.toggleRepeat() })
+            add(StyleMenuRow("Shuffle", iconRes = shuffleIconRes, active = shuffleEnabled) { MusicPlayerState.toggleShuffle() })
+            add(StyleMenuRow(repeatLabel, iconRes = repeatIconRes, active = repeatMode != Player.REPEAT_MODE_OFF) { MusicPlayerState.toggleRepeat() })
             extras.forEach { extra ->
-                add(StyleMenuRow(extra.label, extra.icon, active = extra.active) {
+                add(StyleMenuRow(extra.label, icon = extra.icon, iconRes = extra.iconRes, active = extra.active) {
                     if (!extra.keepsOpen) onOpenChange(false)
                     extra.onClick()
                 })
             }
             actions.onSwitchStyle?.let { switchStyle ->
-                add(StyleMenuRow("Switch style", Icons.Rounded.Tune) { onOpenChange(false); switchStyle() })
+                add(StyleMenuRow("Switch style", icon = Icons.Rounded.Tune) { onOpenChange(false); switchStyle() })
             }
-            add(StyleMenuRow("Customize", Icons.Rounded.Tune) { onOpenChange(false); actions.onCustomize() })
-            add(StyleMenuRow("More options", Icons.Rounded.MoreHoriz) { onOpenChange(false); actions.onOtherMenu() })
+            add(StyleMenuRow("Customize", icon = Icons.Rounded.Tune) { onOpenChange(false); actions.onCustomize() })
+            add(StyleMenuRow("More options", iconRes = R.drawable.more_horiz) { onOpenChange(false); actions.onOtherMenu() })
             actions.onCollapse?.let { collapse ->
-                add(StyleMenuRow("Minimize", Icons.Rounded.ExpandMore) { onOpenChange(false); collapse() })
+                add(StyleMenuRow("Minimize", icon = Icons.Rounded.ExpandMore) { onOpenChange(false); collapse() })
             }
         }
 
@@ -529,6 +538,7 @@ fun BoxScope.StyleMenu(
                     if (!atStart) label()
                     StyleCircle(
                         icon = item.icon,
+                        iconRes = item.iconRes,
                         tones = tones,
                         size = buttonSize + 6.dp,
                         onClick = item.onClick,
