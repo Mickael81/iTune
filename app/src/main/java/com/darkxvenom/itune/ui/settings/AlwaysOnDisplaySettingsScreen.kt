@@ -65,7 +65,7 @@ import com.darkxvenom.itune.ui.artist.haptics.Haptic
 import com.darkxvenom.itune.ui.artist.haptics.rememberHaptics
 import com.darkxvenom.itune.ui.settings.audiolab.LabCard
 import com.darkxvenom.itune.ui.settings.audiolab.LabColors
-import com.darkxvenom.itune.ui.settings.audiolab.LabSectionHeader
+import com.darkxvenom.itune.ui.settings.audiolab.LabSectionLabel
 import com.darkxvenom.itune.ui.settings.audiolab.LabStage
 import com.darkxvenom.itune.ui.settings.audiolab.LabSubSettingsScaffold
 import com.darkxvenom.itune.ui.settings.audiolab.LabToggleRow
@@ -201,7 +201,7 @@ fun AlwaysOnDisplaySettingsScreen(
             )
         }
 
-        LabSectionHeader("AUTO-ACTIVATION TIMEOUT")
+        LabSectionLabel("AUTO-ACTIVATION TIMEOUT")
         LabCard(padding = 16.dp) {
             val timeoutOptions = listOf(
                 5 to "5s",
@@ -259,7 +259,7 @@ fun AlwaysOnDisplaySettingsScreen(
             )
         }
 
-        LabSectionHeader("DISPLAY & FULL-SCREEN")
+        LabSectionLabel("DISPLAY & FULL-SCREEN")
         LabCard(padding = 14.dp) {
             LabToggleRow(
                 title = stringResource(R.string.ui_immersive_mode_full_screen),

@@ -813,7 +813,8 @@ fun AppleSettingsScreen(
                                 SettingsCategoryStudioBody(
                                     section = openSection,
                                     state = state,
-                                    activeOutputName = activeOutputName,
+                                    activeOutputName = audioOutputState.activeDevice?.name ?: "Phone Speaker",
+                                    autoBackupEnabled = autoBackupEnabled,
                                     haptics = haptics,
                                     onOpenPicker = { picker -> activePicker = picker },
                                     onOpenSources = onOpenSources,

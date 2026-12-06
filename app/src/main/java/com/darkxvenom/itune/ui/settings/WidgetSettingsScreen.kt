@@ -52,7 +52,7 @@ import com.darkxvenom.itune.ui.artist.haptics.Haptic
 import com.darkxvenom.itune.ui.artist.haptics.rememberHaptics
 import com.darkxvenom.itune.ui.settings.audiolab.LabCard
 import com.darkxvenom.itune.ui.settings.audiolab.LabColors
-import com.darkxvenom.itune.ui.settings.audiolab.LabSectionHeader
+import com.darkxvenom.itune.ui.settings.audiolab.LabSectionLabel
 import com.darkxvenom.itune.ui.settings.audiolab.LabSegmented
 import com.darkxvenom.itune.ui.settings.audiolab.LabSubSettingsScaffold
 import com.darkxvenom.itune.ui.settings.audiolab.LabToggleRow
@@ -128,7 +128,7 @@ fun WidgetSettingsScreen(
             )
         }
 
-        LabSectionHeader("LAYOUT & THEME")
+        LabSectionLabel("LAYOUT & THEME")
         LabCard(padding = 16.dp) {
             Text(
                 text = "SIZE",
@@ -193,7 +193,7 @@ fun WidgetSettingsScreen(
             )
         }
 
-        LabSectionHeader("COMPONENTS")
+        LabSectionLabel("COMPONENTS")
         LabCard(padding = 14.dp) {
             LabToggleRow(
                 title = "Album artwork",

@@ -67,9 +67,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.darkxvenom.itune.backend.MusicCacheManager
 import com.darkxvenom.itune.data.library.SettingsUiState
 import com.darkxvenom.itune.data.updates.AppUpdateManager
-import com.darkxvenom.itune.playback.audio.MusicCacheManager
 import com.darkxvenom.itune.ui.artist.haptics.Haptic
 import com.darkxvenom.itune.ui.artist.haptics.Haptics
 import com.darkxvenom.itune.ui.settings.audiolab.LabCard
@@ -87,6 +87,7 @@ internal fun SettingsCategoryStudioBody(
     section: SettingsSection,
     state: SettingsUiState,
     activeOutputName: String,
+    autoBackupEnabled: Boolean,
     haptics: Haptics,
     onOpenPicker: (SettingsEntry.Picker) -> Unit,
     onOpenSources: () -> Unit,
@@ -107,7 +108,7 @@ internal fun SettingsCategoryStudioBody(
             "content_settings" -> ContentLocaleHero(state = state)
             "downloads_storage" -> StorageAllocationHero(state = state)
             "library_activity" -> LibrarySyncHero(state = state)
-            "backup_restore" -> BackupVaultHero(state = state)
+            "backup_restore" -> BackupVaultHero(autoBackupEnabled = autoBackupEnabled)
             "privacy_card" -> PrivacyShieldHero(state = state)
             "notifications_general" -> SystemStatusHero(state = state)
         }
@@ -258,7 +259,7 @@ private fun ContentLocaleHero(state: SettingsUiState) {
 @Composable
 private fun StorageAllocationHero(state: SettingsUiState) {
     val fontFamily = LocalAppFontFamily.current
-    val cachedSongs = MusicCacheManager.cachedTracks.value.size
+    val cachedSongs = MusicCacheManager.cachedTracks.size
     val cachedBytes = MusicCacheManager.totalStorageBytes.longValue
     val cachedLabel = MusicCacheManager.formatStorageSize(cachedBytes)
     val limitMb = MusicCacheManager.maxCacheLimitMB.longValue
@@ -350,14 +351,14 @@ private fun LibrarySyncHero(state: SettingsUiState) {
 }
 
 @Composable
-private fun BackupVaultHero(state: SettingsUiState) {
+private fun BackupVaultHero(autoBackupEnabled: Boolean) {
     HeroBannerCard(
         icon = Icons.Rounded.Backup,
         accent = Color(0xFF0A84FF),
         title = "Encrypted iTune Vault",
         subtitle = "Accounts, playlists, Audio Lab DSP presets & history in one portable archive",
         chips = listOf(
-            "Auto Daily" to if (state.autoBackupEnabled) "Scheduled" else "Off",
+            "Auto Daily" to if (autoBackupEnabled) "Scheduled" else "Off",
             "Encryption" to "AES",
         ),
     )
