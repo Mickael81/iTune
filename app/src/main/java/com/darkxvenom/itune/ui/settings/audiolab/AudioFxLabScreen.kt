@@ -64,6 +64,7 @@ import com.darkxvenom.itune.audio.AudioEngineUiState
 import com.darkxvenom.itune.audio.AudioOutputUiState
 import com.darkxvenom.itune.audio.AudioVisualizerStats
 import com.darkxvenom.itune.audio.FxPreset
+import com.darkxvenom.itune.audio.LowPassFilterController
 import com.darkxvenom.itune.audio.NormalizationProfile
 import com.darkxvenom.itune.audio.ReverbPresets
 import com.darkxvenom.itune.audio.SpatialMode
@@ -106,29 +107,136 @@ internal fun AudioFxLabScreen(
             pickedId = engineState.activeFxPresetId,
         )
         Spacer(Modifier.height(22.dp))
-        ReverbCard(engineState)
+        ReverbCard(engineState, onOpenStudio = { onOpenInner(AudioLabRoute.REVERB) })
         Spacer(Modifier.height(14.dp))
-        EightDAudioCard(engineState)
+        EightDAudioCard(engineState, onOpenStudio = { onOpenInner(AudioLabRoute.EIGHT_D) })
         Spacer(Modifier.height(14.dp))
-        LoudnessAndNormCard(engineState)
+        LoudnessAndNormCard(engineState, onOpenStudio = { onOpenInner(AudioLabRoute.NORMALIZATION) })
         Spacer(Modifier.height(14.dp))
-        SpatialCard(engineState)
+        SpatialCard(engineState, onOpenStudio = { onOpenInner(AudioLabRoute.SPATIAL) })
         Spacer(Modifier.height(14.dp))
         MonoCard(engineState)
         Spacer(Modifier.height(14.dp))
-        AtmosCard(engineState)
+        AtmosCard(engineState, onOpenStudio = { onOpenInner(AudioLabRoute.DOLBY_ATMOS) })
         Spacer(Modifier.height(14.dp))
-        SpeedAndPitchCard(engineState)
+        SpeedAndPitchCard(engineState, onOpenStudio = { onOpenInner(AudioLabRoute.SPEED_PITCH) })
         Spacer(Modifier.height(14.dp))
         DjStudioSummaryCard(engineState, vizStats) { onOpenInner(AudioLabRoute.DJ_CONSOLE) }
         Spacer(Modifier.height(14.dp))
-        LowPassCard(engineState)
+        LowPassCard(engineState, onOpenStudio = { onOpenInner(AudioLabRoute.LOW_PASS) })
         Spacer(Modifier.height(14.dp))
-        VolumeCurveCard(engineState)
+        VolumeCurveCard(engineState, onOpenStudio = { onOpenInner(AudioLabRoute.VOLUME_CURVE) })
     }
 }
 
-// ── Dedicated Inner Screens for 8D, Dolby Atmos, Spatial, Normalization & DJ Console ──
+// ── Dedicated Inner Screens for 8D, Dolby Atmos, Spatial, Normalization, Low-Pass, Reverb, Speed, Volume & DJ Console ──
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+internal fun LowPassLabScreen(
+    engineState: AudioEngineUiState,
+    hasMiniPlayer: Boolean,
+    backLabel: String?,
+    onOpenAllFx: () -> Unit,
+    onBack: () -> Unit,
+) {
+    ListenToAudio()
+    val badge = when {
+        engineState.lowPassFilterActive -> "SWEEP LIVE"
+        engineState.lowPassAlwaysOn -> "WARM ON"
+        engineState.lowPassFilterEnabled -> "HOOK ARMED"
+        else -> null
+    }
+    AudioLabPage(
+        title = LabTitle("Low-Pass", "Filter", firstSize = 40.sp, secondSize = 48.sp, firstDim = true, secondBadge = badge),
+        hasMiniPlayer = hasMiniPlayer,
+        backLabel = backLabel,
+        subtitle = "${engineState.lowPassCutoffHz.roundToInt()} HZ · ${pct(engineState.lowPassDepth)} DEPTH",
+        headerActions = {
+            LabTextAction("All FX", Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
+        },
+        onBack = onBack,
+    ) {
+        LowPassCard(engineState, forceExpand = true)
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+internal fun ReverbLabScreen(
+    engineState: AudioEngineUiState,
+    hasMiniPlayer: Boolean,
+    backLabel: String?,
+    onOpenAllFx: () -> Unit,
+    onBack: () -> Unit,
+) {
+    ListenToAudio()
+    val presetName = ReverbPresets.All.firstOrNull { it.id == engineState.reverb.presetId }?.name ?: "Custom"
+    AudioLabPage(
+        title = LabTitle("Room", "Reverb", firstSize = 40.sp, secondSize = 52.sp, firstDim = true),
+        hasMiniPlayer = hasMiniPlayer,
+        backLabel = backLabel,
+        subtitle = if (engineState.reverb.enabled) "${presetName.uppercase()} · ROOM ${pct(engineState.reverb.roomSize)}" else "FREEVERB STEREO SPACE",
+        headerActions = {
+            LabTextAction("All FX", Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
+        },
+        onBack = onBack,
+    ) {
+        ReverbCard(engineState)
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+internal fun SpeedPitchLabScreen(
+    engineState: AudioEngineUiState,
+    hasMiniPlayer: Boolean,
+    backLabel: String?,
+    onOpenAllFx: () -> Unit,
+    onBack: () -> Unit,
+) {
+    ListenToAudio()
+    AudioLabPage(
+        title = LabTitle("Speed &", "Pitch", firstSize = 40.sp, secondSize = 52.sp, firstDim = true),
+        hasMiniPlayer = hasMiniPlayer,
+        backLabel = backLabel,
+        subtitle = "${String.format("%.2fx", engineState.playbackSpeed)} · ${if (engineState.preservePitch) "${engineState.pitchSemitones.roundToInt()} ST" else "VINYL LINKED"}",
+        headerActions = {
+            LabTextAction("All FX", Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
+        },
+        onBack = onBack,
+    ) {
+        SpeedAndPitchCard(engineState)
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+internal fun VolumeCurveLabScreen(
+    engineState: AudioEngineUiState,
+    hasMiniPlayer: Boolean,
+    backLabel: String?,
+    onOpenAllFx: () -> Unit,
+    onBack: () -> Unit,
+) {
+    ListenToAudio()
+    AudioLabPage(
+        title = LabTitle("Volume", "Curve", firstSize = 40.sp, secondSize = 52.sp, firstDim = true),
+        hasMiniPlayer = hasMiniPlayer,
+        backLabel = backLabel,
+        subtitle = if (engineState.volumeCurve.enabled) {
+            "X^${String.format("%.1f", engineState.volumeCurve.exponent)} · LIMIT ${pct(engineState.volumeCurve.limit)}"
+        } else {
+            "LINEAR GAIN TAPER"
+        },
+        headerActions = {
+            LabTextAction("All FX", Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
+        },
+        onBack = onBack,
+    ) {
+        VolumeCurveCard(engineState)
+    }
+}
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -295,6 +403,35 @@ internal fun EffectCard(
     }
 }
 
+@Composable
+private fun EffectOpenStudioFooter(label: String, onClick: () -> Unit) {
+    Spacer(Modifier.height(8.dp))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(LabColors.Row)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            fontFamily = LocalAppFontFamily.current,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.5.sp,
+            color = LabColors.Secondary,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+            contentDescription = null,
+            tint = LabColors.Secondary,
+            modifier = Modifier.size(15.dp),
+        )
+    }
+}
+
 // ── FX Presets Section ──
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -385,7 +522,7 @@ private fun FxPresetsSection(
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun ReverbCard(state: AudioEngineUiState) {
+private fun ReverbCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? = null) {
     val reverb = state.reverb
     EffectCard(
         picture = { ReverbPicture(reverb) },
@@ -439,6 +576,7 @@ private fun ReverbCard(state: AudioEngineUiState) {
                 )
             }
         },
+        footer = onOpenStudio?.let { { EffectOpenStudioFooter("Open Reverb Studio", it) } },
     )
 }
 
@@ -446,7 +584,7 @@ private fun ReverbCard(state: AudioEngineUiState) {
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun EightDAudioCard(state: AudioEngineUiState) {
+private fun EightDAudioCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? = null) {
     val fontFamily = LocalAppFontFamily.current
     val enabled = state.eightDAudioEnabled
     val speedHz = state.eightDSpeedHz
@@ -538,6 +676,7 @@ private fun EightDAudioCard(state: AudioEngineUiState) {
                 valueRange = 0f..1f,
                 enabled = enabled,
             )
+            onOpenStudio?.let { EffectOpenStudioFooter("Open 8D Audio Studio", it) }
         }
     }
 }
@@ -546,7 +685,7 @@ private fun EightDAudioCard(state: AudioEngineUiState) {
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun LoudnessAndNormCard(state: AudioEngineUiState) {
+private fun LoudnessAndNormCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? = null) {
     val loudness = state.loudness
     EffectCard(
         picture = { LoudnessPicture(loudness) },
@@ -637,6 +776,7 @@ private fun LoudnessAndNormCard(state: AudioEngineUiState) {
                     )
                 }
             }
+            onOpenStudio?.let { EffectOpenStudioFooter("Open Loudness Studio", it) }
         },
     )
 }
@@ -653,7 +793,7 @@ private val CrossfeedLevels = listOf(
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun SpatialCard(state: AudioEngineUiState) {
+private fun SpatialCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? = null) {
     EffectCard(
         picture = {
             SpatialPicture(
@@ -714,6 +854,7 @@ private fun SpatialCard(state: AudioEngineUiState) {
                 }
             }
         },
+        footer = onOpenStudio?.let { { EffectOpenStudioFooter("Open Spatial Studio", it) } },
     )
 }
 
@@ -765,7 +906,7 @@ private fun spatializerStatusLabel(context: Context): String = runCatching {
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun AtmosCard(state: AudioEngineUiState) {
+private fun AtmosCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? = null) {
     val context = LocalContext.current
     var support by remember { mutableStateOf<AtmosSupportInfo?>(null) }
     LaunchedEffect(Unit) {
@@ -827,6 +968,7 @@ private fun AtmosCard(state: AudioEngineUiState) {
                     SupportPill("SPATIALIZER", info.spatializer)
                 }
             }
+            onOpenStudio?.let { EffectOpenStudioFooter("Open Dolby Atmos Studio", it) }
         },
     )
 }
@@ -863,7 +1005,7 @@ private val SpeedPresets = listOf(
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun SpeedAndPitchCard(state: AudioEngineUiState) {
+private fun SpeedAndPitchCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? = null) {
     val fontFamily = LocalAppFontFamily.current
     val effectivePitch = if (state.preservePitch) 2f.pow(state.pitchSemitones / 12f) else state.playbackSpeed
     val isNormal = state.playbackSpeed == 1f && state.preservePitch && state.pitchSemitones == 0f
@@ -954,6 +1096,7 @@ private fun SpeedAndPitchCard(state: AudioEngineUiState) {
                 }
             }
         },
+        footer = onOpenStudio?.let { { EffectOpenStudioFooter("Open Speed & Pitch Studio", it) } },
     )
 }
 
@@ -1020,26 +1163,120 @@ private fun MiniMeterPill(label: String, db: Int, level: Float, modifier: Modifi
     }
 }
 
-// ── 8. Low-Pass Hook Filtering Card ──
+// ── 8. Low-Pass Hook & Continuous Filtering Card ──
+
+private data class LowPassPresetSpec(val key: String, val label: String, val cutoffHz: Float, val depth: Float)
+
+private val LowPassPresets = listOf(
+    LowPassPresetSpec("sub", "Submarine 420Hz", 420f, 1.0f),
+    LowPassPresetSpec("hook", "Club Hook 900Hz", 900f, 1.0f),
+    LowPassPresetSpec("lofi", "Lo-Fi 1.6kHz", 1600f, 0.82f),
+    LowPassPresetSpec("vinyl", "Warm Vinyl 2.8kHz", 2800f, 0.65f),
+)
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun LowPassCard(state: AudioEngineUiState) {
-    LabCard(padding = 10.dp) {
-        LabToggleRow(
-            title = "Low-Pass Hook Filtering",
-            subtitle = if (state.lowPassFilterActive) {
-                "Active on chorus hook line (11s)"
-            } else if (state.lowPassFilterEnabled) {
-                "On · Auto-muffles repeated synced lyric hook"
-            } else {
-                "Applies warm party low-pass sweep on chorus hook"
-            },
-            checked = state.lowPassFilterEnabled,
-            onCheckedChange = AudioEngineManager::setLowPassFilterEnabled,
-            leadingDot = true,
-        )
+private fun LowPassCard(
+    state: AudioEngineUiState,
+    forceExpand: Boolean = false,
+    onOpenStudio: (() -> Unit)? = null,
+) {
+    val fontFamily = LocalAppFontFamily.current
+    val lpActive = state.lowPassFilterEnabled || state.lowPassAlwaysOn || state.lowPassFilterActive
+    val subtitle = when {
+        state.lowPassFilterActive -> "Sweep live (${LowPassFilterController.targetLyricLineText.ifBlank { "11s hook" }})"
+        state.lowPassAlwaysOn -> "Continuous warm filter · ${state.lowPassCutoffHz.roundToInt()} Hz"
+        state.lowPassFilterEnabled -> "Hook sweep armed · ${state.lowPassCutoffHz.roundToInt()} Hz"
+        else -> "Chorus hook sweep & warm low-pass roll-off"
     }
+    EffectCard(
+        picture = {
+            LowPassPicture(
+                hookEnabled = state.lowPassFilterEnabled,
+                hookActive = state.lowPassFilterActive,
+                alwaysOn = state.lowPassAlwaysOn,
+                cutoffHz = state.lowPassCutoffHz,
+                depth = state.lowPassDepth,
+            )
+        },
+        header = {
+            LabToggleRow(
+                title = "Low-Pass Filtering",
+                subtitle = subtitle,
+                checked = lpActive,
+                onCheckedChange = { on ->
+                    if (on) {
+                        if (!state.lowPassFilterEnabled && !state.lowPassAlwaysOn) {
+                            AudioEngineManager.setLowPassFilterEnabled(true)
+                        }
+                    } else {
+                        AudioEngineManager.setLowPassFilterEnabled(false)
+                        AudioEngineManager.updateLowPassSettings(alwaysOn = false)
+                    }
+                },
+            )
+        },
+        expanded = forceExpand || lpActive,
+        options = {
+            LabChips(
+                chips = LowPassPresets.map { LabChip(it.key, it.label) },
+                selectedKey = LowPassPresets.firstOrNull {
+                    kotlin.math.abs(it.cutoffHz - state.lowPassCutoffHz) < 10f &&
+                        kotlin.math.abs(it.depth - state.lowPassDepth) < 0.03f
+                }?.key,
+                onSelect = { key ->
+                    LowPassPresets.firstOrNull { it.key == key }?.let { p ->
+                        AudioEngineManager.updateLowPassSettings(cutoffHz = p.cutoffHz, depth = p.depth)
+                    }
+                },
+            )
+            Spacer(Modifier.height(10.dp))
+            LabPanel {
+                LabToggleRow(
+                    title = "Auto Chorus Hook Sweep",
+                    subtitle = if (state.lowPassFilterActive && LowPassFilterController.targetLyricLineText.isNotBlank()) {
+                        "Active on \"${LowPassFilterController.targetLyricLineText}\""
+                    } else {
+                        "Triggers 11s warm sweep on the repeated synced lyric hook"
+                    },
+                    checked = state.lowPassFilterEnabled,
+                    onCheckedChange = AudioEngineManager::setLowPassFilterEnabled,
+                )
+                LabToggleRow(
+                    title = "Continuous Warm Filter",
+                    subtitle = "Apply low-pass roll-off across all playback immediately",
+                    checked = state.lowPassAlwaysOn,
+                    onCheckedChange = { AudioEngineManager.updateLowPassSettings(alwaysOn = it) },
+                )
+                Spacer(Modifier.height(4.dp))
+                LabSlider(
+                    label = "Cutoff Frequency",
+                    valueText = "${state.lowPassCutoffHz.roundToInt()} Hz",
+                    value = log10(state.lowPassCutoffHz.coerceIn(250f, 4000f)),
+                    onValueChange = { v ->
+                        AudioEngineManager.updateLowPassSettings(cutoffHz = (10f.pow(v) / 10f).roundToInt() * 10f)
+                    },
+                    valueRange = log10(250f)..log10(4000f),
+                )
+                LabSlider(
+                    label = "Filter Depth",
+                    valueText = pct(state.lowPassDepth),
+                    value = state.lowPassDepth,
+                    onValueChange = { v -> AudioEngineManager.updateLowPassSettings(depth = (v * 100).roundToInt() / 100f) },
+                    valueRange = 0f..1f,
+                )
+                Text(
+                    "Rolls off high frequencies smoothly above the cutoff, either automatically at each chorus hook or continuously.",
+                    fontFamily = fontFamily,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = LabColors.Secondary,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        },
+        footer = onOpenStudio?.let { { EffectOpenStudioFooter("Open Low-Pass Studio", it) } },
+    )
 }
 
 // ── 9. Volume Curve Card ──
@@ -1054,7 +1291,7 @@ private val CurveShapes = listOf(
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun VolumeCurveCard(state: AudioEngineUiState) {
+private fun VolumeCurveCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? = null) {
     val vol = state.volumeCurve
     EffectCard(
         picture = { VolumeCurvePicture(vol, MusicPlayerState.volume) },
@@ -1103,5 +1340,6 @@ private fun VolumeCurveCard(state: AudioEngineUiState) {
                 )
             }
         },
+        footer = onOpenStudio?.let { { EffectOpenStudioFooter("Open Volume Curve Studio", it) } },
     )
 }

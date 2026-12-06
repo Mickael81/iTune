@@ -19,6 +19,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,6 +40,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -445,7 +447,8 @@ private val BackButtonSize = 38.dp
 private val BackButtonCenterY = HeaderTopPadding + BackButtonSize / 2
 private val ExpandedTitleTop = HeaderTopPadding + BackButtonSize + 14.dp
 private val CollapsedTitleX = BackButtonSize + 14.dp
-private val ExpandedHeaderHeight = 114.dp
+internal val LabExpandedHeaderHeight = 114.dp
+private val ExpandedHeaderHeight = LabExpandedHeaderHeight
 private const val CollapsedTitleScale = 0.62f
 private const val TitleMorphMaxBlurPx = 22f
 private val CollapseEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
@@ -469,6 +472,173 @@ internal fun rememberScrollCollapseProgress(scrollState: ScrollState): State<Flo
             }
     }
     return anim.asState()
+}
+
+@Composable
+internal fun rememberLazyListCollapseProgress(
+    listState: LazyListState,
+    forceCollapsed: Boolean = false,
+): State<Float> {
+    val anim = remember { Animatable(0f) }
+    val thresholdPx = with(LocalDensity.current) { 54.dp.toPx() }
+    LaunchedEffect(listState, thresholdPx, forceCollapsed) {
+        snapshotFlow {
+            forceCollapsed || listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > thresholdPx
+        }
+            .distinctUntilChanged()
+            .collect { collapsed ->
+                anim.animateTo(
+                    targetValue = if (collapsed) 1f else 0f,
+                    animationSpec = tween(durationMillis = 520, easing = CollapseEasing),
+                )
+            }
+    }
+    return anim.asState()
+}
+
+@Composable
+internal fun LabActionPillButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .size(BackButtonSize)
+            .clip(CircleShape)
+            .background(Color(0xFF2C2C2E).copy(alpha = 0.92f))
+            .border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+        content = content,
+    )
+}
+
+/**
+ * Scroll-animated top header overlay matching [LabSubSettingsScaffold] for LazyColumn-backed
+ * screens such as Settings: circular back pill, fading back label, morphing title with
+ * mid-transition blur, progressive [TopFadeBlur], and matching top-right action pills.
+ */
+@Composable
+internal fun LabCollapsingTopBar(
+    title: String,
+    collapse: State<Float>,
+    hazeState: HazeState,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    backLabel: String? = null,
+    horizontalPadding: Dp = 18.dp,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val collapseProgress by collapse
+    var titleHeightPx by remember { mutableIntStateOf(0) }
+    val statusBarTop = stableStatusBarInsets().asPaddingValues().calculateTopPadding()
+    val totalHeaderHeight = statusBarTop + LabExpandedHeaderHeight
+    val fontFamily = LocalAppFontFamily.current
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        val headerBlurVisible by remember { derivedStateOf { collapse.value > 0.01f } }
+        if (headerBlurVisible) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(statusBarTop + HeaderTopPadding + BackButtonSize + 24.dp)
+                    .align(Alignment.TopCenter)
+                    .graphicsLayer { alpha = collapseProgress },
+            ) {
+                TopFadeBlur(
+                    hazeState = hazeState,
+                    pageColor = AppleOledBlack,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Black.copy(alpha = 0.92f),
+                                0.55f to Color.Black.copy(alpha = 0.45f),
+                                1f to Color.Transparent,
+                            ),
+                        ),
+                )
+            }
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(totalHeaderHeight)
+                .align(Alignment.TopCenter)
+                .padding(top = statusBarTop, start = horizontalPadding, end = horizontalPadding),
+        ) {
+            val collapsedMaxTitleWidth = (maxWidth - CollapsedTitleX - 96.dp).coerceAtLeast(140.dp) / CollapsedTitleScale
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = HeaderTopPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LabBackButton(onBack = onBack, modifier = Modifier.size(BackButtonSize))
+                Spacer(Modifier.weight(1f))
+                actions()
+            }
+
+            if (backLabel != null) {
+                Text(
+                    text = backLabel,
+                    fontFamily = fontFamily,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .padding(top = HeaderTopPadding, start = BackButtonSize + 10.dp)
+                        .height(BackButtonSize)
+                        .wrapContentHeight(Alignment.CenterVertically)
+                        .graphicsLayer { alpha = (1f - collapseProgress * 2.5f).coerceIn(0f, 1f) }
+                        .clickable(onClick = onBack),
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .onSizeChanged { titleHeightPx = it.height }
+                    .graphicsLayer {
+                        val p = collapseProgress
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        val scale = lerp(1f, CollapsedTitleScale, p)
+                        scaleX = scale
+                        scaleY = scale
+
+                        val collapsedTop = BackButtonCenterY.toPx() - (titleHeightPx * CollapsedTitleScale) / 2f
+                        translationX = lerp(0f, CollapsedTitleX.toPx(), p)
+                        translationY = lerp(ExpandedTitleTop.toPx(), collapsedTop, p)
+
+                        val blurPx = sin(p.coerceIn(0f, 1f) * PI.toFloat()) * TitleMorphMaxBlurPx
+                        renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            FlagshipBlurCache.get(blurPx, TileMode.Decal)
+                        } else {
+                            null
+                        }
+                    },
+            ) {
+                Text(
+                    text = title,
+                    fontFamily = fontFamily,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.6).sp,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = if (collapseProgress > 0.2f) collapsedMaxTitleWidth else Dp.Unspecified),
+                )
+            }
+        }
+    }
 }
 
 /**

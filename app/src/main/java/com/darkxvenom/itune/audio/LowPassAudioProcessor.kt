@@ -32,10 +32,18 @@ class LowPassAudioProcessor : BaseAudioProcessor() {
         }
 
     @Volatile
+    var cutoffHz: Float = 900f
+        set(value) {
+            field = value.coerceIn(200f, 4500f)
+        }
+
+    @Volatile
     var bypass: Boolean = false
 
     private var channels = 0
     private var encoding = C.ENCODING_INVALID
+    private var configuredSampleRate = 48000f
+    private var lastCutoffHz = -1f
     private var coefficient = 0.1f
     private var filtered = FloatArray(0)
     private var reusableOutputBuffer: ByteBuffer? = null
@@ -52,8 +60,10 @@ class LowPassAudioProcessor : BaseAudioProcessor() {
         encoding = inputAudioFormat.encoding
         filtered = FloatArray(channels)
         loggedActiveFrame = false
-        val sampleRate = inputAudioFormat.sampleRate.coerceAtLeast(1).toFloat()
-        coefficient = (1f - exp((-2.0 * PI * CUTOFF_HZ / sampleRate).toFloat())).coerceIn(0.001f, 1f)
+        configuredSampleRate = inputAudioFormat.sampleRate.coerceAtLeast(1).toFloat()
+        val activeCut = cutoffHz.coerceIn(200f, 4500f)
+        lastCutoffHz = activeCut
+        coefficient = (1f - exp((-2.0 * PI * activeCut / configuredSampleRate).toFloat())).coerceIn(0.001f, 1f)
         Log.d(TAG, "Configured ${inputAudioFormat.sampleRate}Hz, $channels-channel PCM (${inputAudioFormat.encoding})")
         return inputAudioFormat
     }
@@ -63,6 +73,11 @@ class LowPassAudioProcessor : BaseAudioProcessor() {
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
+        val activeCut = cutoffHz.coerceIn(200f, 4500f)
+        if (activeCut != lastCutoffHz && configuredSampleRate > 0f) {
+            lastCutoffHz = activeCut
+            coefficient = (1f - exp((-2.0 * PI * activeCut / configuredSampleRate).toFloat())).coerceIn(0.001f, 1f)
+        }
         val amount = mix
         val inputPosition = inputBuffer.position()
         val inputLimit = inputBuffer.limit()
@@ -164,7 +179,6 @@ class LowPassAudioProcessor : BaseAudioProcessor() {
 
     private companion object {
         const val TAG = "LowPassDSP"
-        const val CUTOFF_HZ = 900f
         val SUPPORTED_ENCODINGS = setOf(
             C.ENCODING_PCM_8BIT,
             C.ENCODING_PCM_16BIT,

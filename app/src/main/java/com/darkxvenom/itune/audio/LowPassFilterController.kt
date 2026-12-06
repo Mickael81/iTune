@@ -103,7 +103,9 @@ object LowPassFilterController {
 
     private fun tick() {
         val engineState = AudioEngineManager.state.value
-        val locked = engineState.bypassAllEffects || (engineState.bitPerfectEnabled && engineState.bitPerfectActive)
+        val locked = engineState.bypassAllEffects ||
+            (engineState.bitPerfectEnabled && engineState.bitPerfectActive) ||
+            engineState.lowPassAlwaysOn
         if (locked) {
             if (engineState.lowPassFilterActive) cancelActiveEffect()
             targetTimeMs = null

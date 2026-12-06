@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -167,6 +168,11 @@ import com.darkxvenom.itune.ui.artist.components.LocalAppBackdrop
 import com.darkxvenom.itune.ui.artist.components.LocalLiquidGlassEnabled
 import com.darkxvenom.itune.ui.artist.components.LocalReduceDynamicBlur
 import com.darkxvenom.itune.ui.artist.components.TopFadeBlur
+import com.darkxvenom.itune.ui.artist.components.stableStatusBarInsets
+import com.darkxvenom.itune.ui.settings.audiolab.LabActionPillButton
+import com.darkxvenom.itune.ui.settings.audiolab.LabCollapsingTopBar
+import com.darkxvenom.itune.ui.settings.audiolab.LabExpandedHeaderHeight
+import com.darkxvenom.itune.ui.settings.audiolab.rememberLazyListCollapseProgress
 import com.darkxvenom.itune.ui.artist.components.backdrop.backdrops.layerBackdrop
 import com.darkxvenom.itune.ui.artist.components.backdrop.backdrops.rememberLayerBackdrop
 import com.darkxvenom.itune.ui.artist.components.backdrop.backdrops.rememberSnapshotBackdrop
@@ -363,9 +369,15 @@ fun AppleSettingsScreen(
 
     var activePicker by remember { mutableStateOf<SettingsEntry.Picker?>(null) }
     var activeAudioEffectPage by remember { mutableStateOf<EnginePopupPage?>(null) }
-    var activeAudioEffectTransition by remember { mutableStateOf(false) }
+    var activeAudioLabTarget by remember { mutableStateOf(SettingsAudioLabTarget.DEFAULT) }
     var lastAudioEffectPage by remember { mutableStateOf(EnginePopupPage.MAIN) }
-    var lastAudioEffectTransition by remember { mutableStateOf(false) }
+    var lastAudioLabTarget by remember { mutableStateOf(SettingsAudioLabTarget.DEFAULT) }
+    val openAudioLab: (EnginePopupPage, SettingsAudioLabTarget) -> Unit = { page, target ->
+        lastAudioEffectPage = page
+        lastAudioLabTarget = target
+        activeAudioLabTarget = target
+        activeAudioEffectPage = page
+    }
     var showProfileAccount by remember { mutableStateOf(false) }
     var showLyricsSettings by rememberSaveable { mutableStateOf(false) }
     var showDeveloperNews by rememberSaveable { mutableStateOf(false) }
@@ -544,18 +556,9 @@ fun AppleSettingsScreen(
             dynamicIslandEnabled = dynamicIslandConfig.enabled && (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || android.provider.Settings.canDrawOverlays(context)),
             onOpenIShare = onOpenIShare,
             onOpenDynamicIsland = onOpenDynamicIsland,
-            onOpenAudioEffect = { page ->
-                lastAudioEffectPage = page
-                lastAudioEffectTransition = false
-                activeAudioEffectTransition = false
-                activeAudioEffectPage = page
-            },
-            onOpenTransitionStudio = {
-                lastAudioEffectTransition = true
-                lastAudioEffectPage = EnginePopupPage.MAIN
-                activeAudioEffectPage = null
-                activeAudioEffectTransition = true
-            },
+            onOpenAudioEffect = { page -> openAudioLab(page, SettingsAudioLabTarget.DEFAULT) },
+            onOpenAudioLabTarget = { page, target -> openAudioLab(page, target) },
+            onOpenTransitionStudio = { openAudioLab(EnginePopupPage.MAIN, SettingsAudioLabTarget.TRANSITION) },
             onOpenSources = onOpenSources,
             onOpenLyricsSettings = { showLyricsSettings = true },
             onOpenDeveloperNews = { showDeveloperNews = true },
@@ -627,6 +630,7 @@ fun AppleSettingsScreen(
             ?.let { sec -> sec.copy(entries = sec.entries.filter { it.id !in devAboutIds }) }
     }
     LaunchedEffect(minimised) { if (!minimised) activeSectionId = null }
+    LaunchedEffect(activeSectionId) { listState.scrollToItem(0) }
     val filteredSections = remember(sections, trimmedQuery) {
         if (trimmedQuery.isEmpty()) {
             sections
@@ -652,15 +656,12 @@ fun AppleSettingsScreen(
         else filteredSections.sumOf { it.entries.size } + if (showAccountCard) 1 else 0
     }
 
-    val isScrolled by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 96
-        }
-    }
+    val collapse = rememberLazyListCollapseProgress(listState, forceCollapsed = searchOpen)
+    val statusBarTop = stableStatusBarInsets().asPaddingValues().calculateTopPadding()
 
     val glassActive = isGlassSupported() && state.liquidGlassChrome
     val contentPadding = PaddingValues(
-        top = topBarContentPadding() + 6.dp,
+        top = statusBarTop + LabExpandedHeaderHeight + 4.dp,
         bottom = if (hasMiniPlayer) 210.dp else 140.dp,
     )
 
@@ -695,48 +696,37 @@ fun AppleSettingsScreen(
                             .fillMaxSize()
                             .springOverscroll(overscrollState),
                     ) {
-                        item(key = "settings_header") {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth(),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 18.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.Bottom,
-                                ) {
-                                    Text(
-                                        text = openSection?.title ?: "Settings",
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        fontSize = if ((openSection?.title?.length ?: 0) > 18) 28.sp else 34.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = (-0.6).sp,
-                                    )
+                        if (searchOpen || trimmedQuery.isNotEmpty()) {
+                            item(key = "settings_search_bar") {
+                                Column(modifier = Modifier.fillMaxWidth()) {
                                     if (trimmedQuery.isNotEmpty()) {
-                                        Text(
-                                            text = stringResource(R.string.ui_found, totalMatchedCount),
-                                            color = AppleMusicRed,
-                                            fontSize = 13.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.padding(bottom = 5.dp),
-                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 20.dp, vertical = 2.dp),
+                                            horizontalArrangement = Arrangement.End,
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.ui_found, totalMatchedCount),
+                                                color = AppleMusicRed,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                        }
                                     }
+                                    LibraryFilterBar(
+                                        visible = searchOpen,
+                                        query = searchQuery,
+                                        onQueryChange = { searchQuery = it },
+                                        onClose = {
+                                            searchOpen = false
+                                            searchQuery = ""
+                                        },
+                                        autoFocus = focusSearchNext,
+                                        onFocused = { focusSearchNext = false },
+                                        placeholder = "Search settings, audio, downloads...",
+                                    )
                                 }
-
-                                LibraryFilterBar(
-                                    visible = searchOpen,
-                                    query = searchQuery,
-                                    onQueryChange = { searchQuery = it },
-                                    onClose = {
-                                        searchOpen = false
-                                        searchQuery = ""
-                                    },
-                                    autoFocus = focusSearchNext,
-                                    onFocused = { focusSearchNext = false },
-                                    placeholder = "Search settings, audio, downloads...",
-                                )
                             }
                         }
 
@@ -830,19 +820,26 @@ fun AppleSettingsScreen(
                                     )
                                 }
                             }
-                            // One grouped card: every row opens its own screen (no spacing, no option counts).
+                            // One grouped card: every row opens its own screen; Audio Engine & Sound Effects
+                            // jumps straight into the animated Audio Lab studio screen.
                             val navEntries = minimisedMainSections.second.mapNotNull { section ->
                                 val visibleEntries = section.entries.filter { it.id !in devAboutIds }
                                 if (visibleEntries.isEmpty()) return@mapNotNull null
+                                val isAudioEngine = section.id == "audio_engine_effects"
                                 SettingsEntry.Action(
                                     id = "nav_${section.id}",
                                     title = section.title,
-                                    subtitle = null,
+                                    subtitle = if (isAudioEngine) visibleEntries.first().subtitle else null,
                                     iconRes = visibleEntries.first().iconRes,
                                     keywords = emptyList(),
+                                    trailingValue = if (isAudioEngine) "Audio Lab" else null,
                                     onAction = {
                                         haptics.play(Haptic.Tap)
-                                        activeSectionId = section.id
+                                        if (isAudioEngine) {
+                                            openAudioLab(EnginePopupPage.MAIN, SettingsAudioLabTarget.DEFAULT)
+                                        } else {
+                                            activeSectionId = section.id
+                                        }
                                     },
                                 )
                             }
@@ -870,9 +867,14 @@ fun AppleSettingsScreen(
                             }
                         } else {
                             filteredSections.forEach { section ->
-                                item(key = "sec_${section.id}") {
+                                val displaySection = if (trimmedQuery.isEmpty() && section.id == "audio_engine_effects") {
+                                    section.copy(entries = section.entries.filter { it.id == "audio_lab_studio" })
+                                } else {
+                                    section
+                                }
+                                item(key = "sec_${displaySection.id}") {
                                     SettingsGroupBlock(
-                                        section = section,
+                                        section = displaySection,
                                         useBackdropGlass = glassActive,
                                         haptics = haptics,
                                         onOpenPicker = { picker -> activePicker = picker },
@@ -923,42 +925,19 @@ fun AppleSettingsScreen(
                     }
                 }
 
-                TopFadeBlur(
+                LabCollapsingTopBar(
+                    title = openSection?.title ?: "Settings",
+                    collapse = collapse,
                     hazeState = hazeState,
-                    pageColor = AppleOledBlack,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-
-                FrostedTopBar(
-                    transparentBackdrop = true,
-                    artworkPageChrome = true,
-                    backButtonHazeState = hazeState,
+                    backLabel = if (openSection != null) "Settings" else null,
                     onBack = {
                         haptics.play(Haptic.Tap)
                         if (openSection != null) activeSectionId = null else onBack()
                     },
                     modifier = Modifier.align(Alignment.TopCenter),
-                    centerContent = {
-                        AnimatedVisibility(
-                            visible = isScrolled || searchOpen,
-                            enter = fadeIn(tween(180)),
-                            exit = fadeOut(tween(180)),
-                        ) {
-                            FrostedTopBarTitlePill(hazeState = hazeState) {
-                                Text(
-                                    text = openSection?.title ?: "Settings",
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    },
                     actions = {
                         Box {
-                            IconButton(
+                            LabActionPillButton(
                                 onClick = {
                                     haptics.play(Haptic.Tap)
                                     showAppearancePopup = true
@@ -968,7 +947,7 @@ fun AppleSettingsScreen(
                                     imageVector = Icons.AutoMirrored.Rounded.Sort,
                                     contentDescription = stringResource(R.string.ui_settings_appearance),
                                     tint = Color.White,
-                                    modifier = Modifier.size(21.dp),
+                                    modifier = Modifier.size(19.dp),
                                 )
                             }
                             if (showAppearancePopup) {
@@ -985,7 +964,7 @@ fun AppleSettingsScreen(
                                 )
                             }
                         }
-                        IconButton(
+                        LabActionPillButton(
                             onClick = {
                                 haptics.play(Haptic.Tap)
                                 if (searchOpen) {
@@ -1004,7 +983,7 @@ fun AppleSettingsScreen(
                                 imageVector = if (searchOpen) Icons.Rounded.Close else ITubeIcons.Search,
                                 contentDescription = if (searchOpen) "Close Settings Search" else "Search Settings",
                                 tint = if (searchOpen) LibraryCrimsonAccent else Color.White,
-                                modifier = Modifier.size(21.dp),
+                                modifier = Modifier.size(19.dp),
                             )
                         }
                     },
@@ -1017,22 +996,22 @@ fun AppleSettingsScreen(
                 )
 
                 AnimatedVisibility(
-                    visible = activeAudioEffectPage != null || activeAudioEffectTransition,
+                    visible = activeAudioEffectPage != null,
                     enter = fadeIn(tween(200)) + slideInHorizontally(tween(260)) { it / 8 },
                     exit = fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 8 },
                 ) {
                     SettingsAudioEffectScreen(
                         initialPage = lastAudioEffectPage,
                         hasMiniPlayer = hasMiniPlayer,
-                        startAtTransition = lastAudioEffectTransition,
+                        targetOverride = lastAudioLabTarget,
                         onOpenSources = {
                             activeAudioEffectPage = null
-                            activeAudioEffectTransition = false
+                            activeAudioLabTarget = SettingsAudioLabTarget.DEFAULT
                             onOpenSources()
                         },
                         onBack = {
                             activeAudioEffectPage = null
-                            activeAudioEffectTransition = false
+                            activeAudioLabTarget = SettingsAudioLabTarget.DEFAULT
                         },
                     )
                 }
@@ -3187,6 +3166,7 @@ private fun buildSettingsSections(
     onOpenIShare: () -> Unit,
     onOpenDynamicIsland: () -> Unit,
     onOpenAudioEffect: (EnginePopupPage) -> Unit,
+    onOpenAudioLabTarget: (EnginePopupPage, SettingsAudioLabTarget) -> Unit,
     onOpenTransitionStudio: () -> Unit,
     onOpenSources: () -> Unit,
     onOpenLyricsSettings: () -> Unit,
@@ -3272,9 +3252,33 @@ private fun buildSettingsSections(
                 SettingsEntry.Action(
                     id = "audio_lab_studio",
                     title = "Audio Lab Studio",
-                    subtitle = "Dotted EQ, FX Stage, Transitions, Quality & Bit-Perfect Hub",
+                    subtitle = buildString {
+                        if (audioEngine.bypassAllEffects) {
+                            append("Pure Direct Bypass active")
+                        } else if (audioEngine.bitPerfectEnabled && bitPerfectActive) {
+                            append("USB Bit-Perfect lock active")
+                        } else {
+                            val activeNames = listOfNotNull(
+                                "EQ".takeIf { audioEngine.eqEnabled },
+                                "Spatial".takeIf { audioEngine.spatialAudioEnabled },
+                                "Low-Pass".takeIf { audioEngine.lowPassFilterEnabled || audioEngine.lowPassAlwaysOn },
+                                "8D".takeIf { audioEngine.eightDAudioEnabled },
+                                "Atmos".takeIf { audioEngine.dolbyAtmosEnabled },
+                                "Reverb".takeIf { audioEngine.reverb.enabled },
+                                "Loudness".takeIf { audioEngine.loudness.enabled || audioEngine.normalizationEnabled },
+                                "DJ".takeIf { audioEngine.djEnabled },
+                                "Speed".takeIf { audioEngine.playbackSpeed != 1f || audioEngine.pitchSemitones != 0f },
+                                "Volume".takeIf { audioEngine.volumeCurve.enabled },
+                            )
+                            if (activeNames.isEmpty()) {
+                                append("EQ, Spatial, Low-Pass, 8D, Atmos, Reverb, DJ & Bit-Perfect")
+                            } else {
+                                append("${activeNames.take(3).joinToString(" · ")}${if (activeNames.size > 3) " +${activeNames.size - 3} more" else ""} active")
+                            }
+                        }
+                    },
                     iconRes = R.drawable.ic_settings_equalizer,
-                    keywords = listOf("audio lab", "studio", "equalizer", "fx", "reverb", "8d", "atmos", "transition", "bit perfect", "autoeq"),
+                    keywords = listOf("audio engine", "sound effects", "audio lab", "studio", "equalizer", "fx", "reverb", "8d", "atmos", "spatial", "low-pass", "transition", "bit perfect", "autoeq"),
                     trailingValue = "Open",
                     onAction = { onOpenAudioEffect(EnginePopupPage.MAIN) },
                 ),
@@ -3338,20 +3342,51 @@ private fun buildSettingsSections(
                     onToggle = { AudioEngineManager.setEqualizerEnabled(it) },
                     onOpenDetails = { onOpenAudioEffect(EnginePopupPage.EQUALIZER) },
                 ),
-                SettingsEntry.Toggle(
+                SettingsEntry.EffectToggleAction(
                     id = "engine_low_pass_filter",
                     title = context.getString(R.string.settings_low_pass_filtering),
                     subtitle = if (audioEngine.lowPassFilterActive && !effectsDisabled) {
                         "Active on hook line (11s) • Bass filter"
+                    } else if (audioEngine.lowPassAlwaysOn && !effectsDisabled) {
+                        "Continuous warm filter (${audioEngine.lowPassCutoffHz.roundToInt()} Hz)"
                     } else if (audioEngine.lowPassFilterEnabled && !effectsDisabled) {
-                        "Auto-applies low-pass EQ curve on most repeated hook for 10-12s"
+                        "Auto-applies low-pass curve on repeated hook"
                     } else {
-                        "Triggers muffled party EQ on most repeated synced lyric line"
+                        "Chorus hook sweep & warm low-pass roll-off"
                     },
                     iconRes = R.drawable.ic_fx_low_pass,
-                    keywords = listOf("low-pass", "filter", "eq", "lyrics", "hook", "chorus", "bass", "audio"),
-                    checked = audioEngine.lowPassFilterEnabled && !effectsDisabled,
+                    keywords = listOf("low-pass", "lowpass", "filter", "eq", "lyrics", "hook", "chorus", "bass", "warm", "audio"),
+                    checked = (audioEngine.lowPassFilterEnabled || audioEngine.lowPassAlwaysOn) && !effectsDisabled,
+                    switchEnabled = !effectsDisabled,
                     onToggle = { AudioEngineManager.setLowPassFilterEnabled(it) },
+                    onOpenDetails = { onOpenAudioLabTarget(EnginePopupPage.MAIN, SettingsAudioLabTarget.LOW_PASS) },
+                ),
+                SettingsEntry.Action(
+                    id = "engine_reverb_studio",
+                    title = "Room Reverb",
+                    subtitle = if (audioEngine.reverb.enabled && !effectsDisabled) "Active • Mix ${(audioEngine.reverb.mix * 100).roundToInt()}%" else "Freeverb stereo space & room presets",
+                    iconRes = R.drawable.graphic_eq,
+                    keywords = listOf("reverb", "hall", "cathedral", "room", "echo", "plate", "wet", "dry"),
+                    trailingValue = if (audioEngine.reverb.enabled && !effectsDisabled) "On" else "Open",
+                    onAction = { onOpenAudioLabTarget(EnginePopupPage.MAIN, SettingsAudioLabTarget.REVERB) },
+                ),
+                SettingsEntry.Action(
+                    id = "engine_speed_pitch_studio",
+                    title = "Speed & Pitch",
+                    subtitle = "${String.format("%.2fx", audioEngine.playbackSpeed)} • Pitch ${if (audioEngine.preservePitch) "${audioEngine.pitchSemitones.roundToInt()} st" else "Vinyl"}",
+                    iconRes = R.drawable.ic_dj_console,
+                    keywords = listOf("speed", "pitch", "tempo", "slowed", "nightcore", "semitones", "vinyl"),
+                    trailingValue = if (audioEngine.playbackSpeed != 1f || audioEngine.pitchSemitones != 0f) String.format("%.2fx", audioEngine.playbackSpeed) else "Open",
+                    onAction = { onOpenAudioLabTarget(EnginePopupPage.MAIN, SettingsAudioLabTarget.SPEED_PITCH) },
+                ),
+                SettingsEntry.Action(
+                    id = "engine_volume_curve_studio",
+                    title = "Volume Curve",
+                    subtitle = if (audioEngine.volumeCurve.enabled) "Curve x^${String.format("%.1f", audioEngine.volumeCurve.exponent)} • Limit ${(audioEngine.volumeCurve.limit * 100).roundToInt()}%" else "Exponential taper & max volume limit",
+                    iconRes = R.drawable.ic_fx_normalization,
+                    keywords = listOf("volume", "curve", "taper", "limit", "quiet", "loud"),
+                    trailingValue = if (audioEngine.volumeCurve.enabled) "On" else "Open",
+                    onAction = { onOpenAudioLabTarget(EnginePopupPage.MAIN, SettingsAudioLabTarget.VOLUME_CURVE) },
                 ),
                 SettingsEntry.EffectToggleAction(
                     id = "engine_dj_console",

@@ -52,10 +52,14 @@ import com.darkxvenom.itune.ui.settings.audiolab.DjConsoleLabScreen
 import com.darkxvenom.itune.ui.settings.audiolab.DolbyAtmosLabScreen
 import com.darkxvenom.itune.ui.settings.audiolab.EightDAudioLabScreen
 import com.darkxvenom.itune.ui.settings.audiolab.EqualizerLabScreen
+import com.darkxvenom.itune.ui.settings.audiolab.LowPassLabScreen
 import com.darkxvenom.itune.ui.settings.audiolab.NormalizationLabScreen
 import com.darkxvenom.itune.ui.settings.audiolab.PipelineLabScreen
+import com.darkxvenom.itune.ui.settings.audiolab.ReverbLabScreen
 import com.darkxvenom.itune.ui.settings.audiolab.SpatialAudioLabScreen
+import com.darkxvenom.itune.ui.settings.audiolab.SpeedPitchLabScreen
 import com.darkxvenom.itune.ui.settings.audiolab.TransitionLabScreen
+import com.darkxvenom.itune.ui.settings.audiolab.VolumeCurveLabScreen
 
 private fun EnginePopupPage.toAudioLabRoute(): AudioLabRoute = when (this) {
     EnginePopupPage.MAIN -> AudioLabRoute.HUB
@@ -79,9 +83,26 @@ private fun AudioLabRoute.parentLabel(): String = when (this) {
     AudioLabRoute.DOLBY_ATMOS -> "Dolby Atmos"
     AudioLabRoute.EIGHT_D -> "8D Audio"
     AudioLabRoute.SPATIAL -> "Spatial"
+    AudioLabRoute.LOW_PASS -> "Low-Pass"
+    AudioLabRoute.REVERB -> "Reverb"
+    AudioLabRoute.SPEED_PITCH -> "Speed & Pitch"
+    AudioLabRoute.VOLUME_CURVE -> "Volume Curve"
     AudioLabRoute.DJ_CONSOLE -> "DJ Studio"
     AudioLabRoute.NORMALIZATION -> "Loudness"
     AudioLabRoute.PIPELINE -> "Pipeline"
+}
+
+/**
+ * Target entry override for [SettingsAudioEffectScreen] when jumping straight to an Audio Lab
+ * screen that has no [EnginePopupPage] equivalent (such as Transitions or Low-Pass Filter).
+ */
+enum class SettingsAudioLabTarget {
+    DEFAULT,
+    TRANSITION,
+    LOW_PASS,
+    REVERB,
+    SPEED_PITCH,
+    VOLUME_CURVE,
 }
 
 /**
@@ -97,6 +118,7 @@ fun SettingsAudioEffectScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     startAtTransition: Boolean = false,
+    targetOverride: SettingsAudioLabTarget = SettingsAudioLabTarget.DEFAULT,
     onOpenSources: () -> Unit = {},
 ) {
     val haptics = rememberHaptics()
@@ -107,8 +129,15 @@ fun SettingsAudioEffectScreen(
     val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
     val vizStats by AudioEngineManager.visualizerManager.stats.collectAsStateWithLifecycle()
 
-    val entryRoute = remember(initialPage, startAtTransition) {
-        if (startAtTransition) AudioLabRoute.TRANSITION else initialPage.toAudioLabRoute()
+    val entryRoute = remember(initialPage, startAtTransition, targetOverride) {
+        when {
+            targetOverride == SettingsAudioLabTarget.TRANSITION || startAtTransition -> AudioLabRoute.TRANSITION
+            targetOverride == SettingsAudioLabTarget.LOW_PASS -> AudioLabRoute.LOW_PASS
+            targetOverride == SettingsAudioLabTarget.REVERB -> AudioLabRoute.REVERB
+            targetOverride == SettingsAudioLabTarget.SPEED_PITCH -> AudioLabRoute.SPEED_PITCH
+            targetOverride == SettingsAudioLabTarget.VOLUME_CURVE -> AudioLabRoute.VOLUME_CURVE
+            else -> initialPage.toAudioLabRoute()
+        }
     }
     var routeStack by remember(entryRoute) { mutableStateOf(listOf(entryRoute)) }
     var navigatingBack by remember { mutableStateOf(false) }
@@ -232,6 +261,34 @@ fun SettingsAudioEffectScreen(
                             onBack = ::popRouteOrExit,
                         )
                         AudioLabRoute.SPATIAL -> SpatialAudioLabScreen(
+                            engineState = engineState,
+                            hasMiniPlayer = hasMiniPlayer,
+                            backLabel = backLabel,
+                            onOpenAllFx = { pushRoute(AudioLabRoute.AUDIO_FX) },
+                            onBack = ::popRouteOrExit,
+                        )
+                        AudioLabRoute.LOW_PASS -> LowPassLabScreen(
+                            engineState = engineState,
+                            hasMiniPlayer = hasMiniPlayer,
+                            backLabel = backLabel,
+                            onOpenAllFx = { pushRoute(AudioLabRoute.AUDIO_FX) },
+                            onBack = ::popRouteOrExit,
+                        )
+                        AudioLabRoute.REVERB -> ReverbLabScreen(
+                            engineState = engineState,
+                            hasMiniPlayer = hasMiniPlayer,
+                            backLabel = backLabel,
+                            onOpenAllFx = { pushRoute(AudioLabRoute.AUDIO_FX) },
+                            onBack = ::popRouteOrExit,
+                        )
+                        AudioLabRoute.SPEED_PITCH -> SpeedPitchLabScreen(
+                            engineState = engineState,
+                            hasMiniPlayer = hasMiniPlayer,
+                            backLabel = backLabel,
+                            onOpenAllFx = { pushRoute(AudioLabRoute.AUDIO_FX) },
+                            onBack = ::popRouteOrExit,
+                        )
+                        AudioLabRoute.VOLUME_CURVE -> VolumeCurveLabScreen(
                             engineState = engineState,
                             hasMiniPlayer = hasMiniPlayer,
                             backLabel = backLabel,

@@ -97,6 +97,9 @@ data class AudioEngineUiState(
     val eqMaxMb: Int = 1500,
     val lowPassFilterEnabled: Boolean = false,
     val lowPassFilterActive: Boolean = false,
+    val lowPassAlwaysOn: Boolean = false,
+    val lowPassCutoffHz: Float = 900f,
+    val lowPassDepth: Float = 1.0f,
     val djEnabled: Boolean = false,
     val djBoostEnabled: Boolean = false,
     val djBoostPercent: Int = 100,
@@ -848,6 +851,31 @@ object AudioEngineManager {
         appContext?.let { SettingsStore.setBoolean(it, SettingsStore.KEY_LOW_PASS_FILTER, enabled) }
     }
 
+    fun updateLowPassSettings(
+        alwaysOn: Boolean = _state.value.lowPassAlwaysOn,
+        cutoffHz: Float = _state.value.lowPassCutoffHz,
+        depth: Float = _state.value.lowPassDepth,
+    ) {
+        val cut = cutoffHz.coerceIn(250f, 4000f)
+        val dep = depth.coerceIn(0f, 1f)
+        if (alwaysOn && _state.value.lowPassFilterActive) {
+            LowPassFilterController.cancelActiveEffect()
+        }
+        updateAndSave { cur ->
+            prefs?.edit()?.apply {
+                putBoolean("low_pass_always_on", alwaysOn)
+                putFloat("low_pass_cutoff_hz", cut)
+                putFloat("low_pass_depth", dep)
+                apply()
+            }
+            cur.copy(
+                lowPassAlwaysOn = alwaysOn,
+                lowPassCutoffHz = cut,
+                lowPassDepth = dep,
+            )
+        }
+    }
+
     fun applyLowPassInstant(bands: List<Int>): Boolean {
         val cur = _state.value
         if (cur.bypassAllEffects || (cur.bitPerfectEnabled && cur.bitPerfectActive)) return false
@@ -1213,6 +1241,12 @@ object AudioEngineManager {
         val locked = s.bypassAllEffects || (s.bitPerfectEnabled && s.bitPerfectActive)
 
         lowPassProcessor.bypass = locked
+        lowPassProcessor.cutoffHz = s.lowPassCutoffHz
+        if (!locked && s.lowPassAlwaysOn) {
+            lowPassProcessor.mix = s.lowPassDepth.coerceIn(0f, 1f)
+        } else if (locked || !s.lowPassFilterActive) {
+            lowPassProcessor.mix = 0f
+        }
 
         // 1. Spatial, Mono & Dolby Atmos PCM processor
         spatialProcessor.bypass = locked
@@ -1453,6 +1487,9 @@ object AudioEngineManager {
             normalizationOffsetMb = p.getInt("norm_offset_mb", 0).coerceIn(-1200, 1200),
             bypassAllEffects = p.getBoolean("bypass_all", false),
             lowPassFilterEnabled = p.getBoolean("low_pass_filter_enabled", false),
+            lowPassAlwaysOn = p.getBoolean("low_pass_always_on", false),
+            lowPassCutoffHz = p.getFloat("low_pass_cutoff_hz", 900f).coerceIn(250f, 4000f),
+            lowPassDepth = p.getFloat("low_pass_depth", 1.0f).coerceIn(0f, 1f),
             reverb = reverb,
             loudness = loudness,
             volumeCurve = volumeCurve,
@@ -1498,6 +1535,11 @@ internal fun resolveAudioEnginePillBadge(
         !locked && s.reverb.enabled -> PlayerPillBadge(
             iconRes = R.drawable.graphic_eq,
             text = "Reverb",
+            isBrandedITune = false,
+        )
+        !locked && (s.lowPassAlwaysOn || s.lowPassFilterActive) -> PlayerPillBadge(
+            iconRes = R.drawable.ic_fx_low_pass,
+            text = "Low-Pass",
             isBrandedITune = false,
         )
         !locked && s.spatialAudioEnabled -> PlayerPillBadge(

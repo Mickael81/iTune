@@ -89,6 +89,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 // ── Fanned Active Effects Card Stack for Audio FX Header ──
 
@@ -102,7 +103,7 @@ internal fun activeEffectsList(s: AudioEngineUiState): List<ActiveEffect> = buil
     if (s.dolbyAtmosEnabled) add(ActiveEffect("atmos", "Atmos"))
     if (s.monoEnabled) add(ActiveEffect("mono", "Mono"))
     if (s.djEnabled) add(ActiveEffect("dj", "DJ Studio"))
-    if (s.lowPassFilterEnabled) add(ActiveEffect("lowpass", "Low-Pass"))
+    if (s.lowPassFilterEnabled || s.lowPassAlwaysOn || s.lowPassFilterActive) add(ActiveEffect("lowpass", "Low-Pass"))
     if (s.playbackSpeed != 1f || s.pitchSemitones != 0f || !s.preservePitch) {
         add(ActiveEffect("playback", "Speed"))
     }
@@ -814,5 +815,107 @@ internal fun VolumeCurvePicture(settings: VolumeCurveSettings, volume: Float) {
         val dot = at(position.coerceIn(0f, 1f))
         drawCircle(Color.White.copy(alpha = 0.18f + 0.2f * clock.level.punch), 11.dp.toPx(), dot)
         drawCircle(Color.White, 5.dp.toPx(), dot)
+    }
+}
+
+// ── Low-Pass Filter Frequency Slope Picture ──
+
+@Composable
+internal fun LowPassPicture(
+    hookEnabled: Boolean,
+    hookActive: Boolean,
+    alwaysOn: Boolean,
+    cutoffHz: Float,
+    depth: Float,
+) {
+    val engaged = hookActive || alwaysOn
+    val armed = hookEnabled || engaged
+    val cut by animateFloatAsState(
+        cutoffHz.coerceIn(250f, 4000f),
+        spring(dampingRatio = 0.85f, stiffness = 200f),
+        label = "lpCutoff",
+    )
+    val mix by animateFloatAsState(
+        when {
+            engaged -> depth.coerceIn(0f, 1f)
+            hookEnabled -> 0.52f
+            else -> 0.12f
+        },
+        tween(280),
+        label = "lpMix",
+    )
+
+    PictureCanvas { t, clock ->
+        val w = size.width
+        val h = size.height
+        val plot = Rect(18.dp.toPx(), 16.dp.toPx(), w - 18.dp.toPx(), h - 16.dp.toPx())
+        val minLog = log10(40f)
+        val maxLog = log10(18000f)
+
+        fun freqAt(u: Float): Float = 10f.pow(minLog + u * (maxLog - minLog))
+        fun uAt(freq: Float): Float = ((log10(freq.coerceIn(40f, 18000f)) - minLog) / (maxLog - minLog)).coerceIn(0f, 1f)
+
+        // Subtle grid & unity reference
+        listOf(100f, 400f, 1000f, 4000f, 10000f).forEach { f ->
+            val gx = plot.left + uAt(f) * plot.width
+            drawLine(Color.White.copy(alpha = 0.08f), Offset(gx, plot.top), Offset(gx, plot.bottom), 1.dp.toPx())
+        }
+        val unityY = plot.top + plot.height * 0.22f
+        drawLine(
+            Color.White.copy(alpha = 0.18f),
+            Offset(plot.left, unityY),
+            Offset(plot.right, unityY),
+            1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
+        )
+
+        val sweepShift = if (hookEnabled && !engaged) (1f + 0.14f * sin(t * 2.1f)) else 1f
+        val effectiveCut = (cut * sweepShift).coerceIn(220f, 4500f)
+        val accent = when {
+            hookActive || alwaysOn -> Color(0xFF8BE07A)
+            hookEnabled -> Color(0xFFFFD866)
+            else -> Color.White.copy(alpha = 0.65f)
+        }
+
+        val curve = Path()
+        val fill = Path().apply { moveTo(plot.left, plot.bottom) }
+        val steps = 72
+        for (i in 0..steps) {
+            val u = i / steps.toFloat()
+            val f = freqAt(u)
+            val lpMag = 1f / sqrt(1f + (f / effectiveCut).pow(2))
+            val gain = (1f - mix) + mix * lpMag
+            val dbNorm = gain.coerceIn(0.06f, 1.05f)
+            val x = plot.left + u * plot.width
+            val y = plot.bottom - dbNorm * (plot.bottom - unityY)
+            if (i == 0) curve.moveTo(x, y) else curve.lineTo(x, y)
+            fill.lineTo(x, y)
+        }
+        fill.lineTo(plot.right, plot.bottom)
+        fill.close()
+
+        drawPath(
+            fill,
+            Brush.verticalGradient(
+                listOf(accent.copy(alpha = if (armed) 0.24f else 0.08f), Color.Transparent),
+                unityY,
+                plot.bottom,
+            ),
+        )
+        drawPath(
+            curve,
+            accent.copy(alpha = if (armed) 0.95f else 0.45f),
+            style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round),
+        )
+
+        val cutU = uAt(effectiveCut)
+        val cutGain = (1f - mix) + mix * (1f / sqrt(2f))
+        val cutPos = Offset(
+            plot.left + cutU * plot.width,
+            plot.bottom - cutGain.coerceIn(0.06f, 1.05f) * (plot.bottom - unityY),
+        )
+        val glowR = (10f + clock.level.punch * 7f).dp.toPx()
+        drawCircle(accent.copy(alpha = if (armed) 0.22f + 0.16f * clock.level.level else 0.08f), glowR, cutPos)
+        drawCircle(if (armed) accent else Color.White.copy(alpha = 0.55f), 5.dp.toPx(), cutPos)
     }
 }

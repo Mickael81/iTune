@@ -84,6 +84,10 @@ internal enum class AudioLabRoute {
     DOLBY_ATMOS,
     EIGHT_D,
     SPATIAL,
+    LOW_PASS,
+    REVERB,
+    SPEED_PITCH,
+    VOLUME_CURVE,
     DJ_CONSOLE,
     NORMALIZATION,
     PIPELINE,
@@ -238,37 +242,114 @@ internal fun AudioLabHubScreen(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
-        LabSectionLabel("Quick Inner Studios")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            QuickJumpTile("8D Orbit", if (engineState.eightDAudioEnabled) "${engineState.eightDAudioLevel}D ON" else "OFF", Modifier.weight(1f)) {
-                onNavigate(AudioLabRoute.EIGHT_D)
+        Spacer(Modifier.height(16.dp))
+        LabSectionLabel("Sound Effect Studios")
+        val lpOn = engineState.lowPassFilterEnabled || engineState.lowPassAlwaysOn || engineState.lowPassFilterActive
+        val lpStatus = when {
+            engineState.lowPassFilterActive -> "SWEEP LIVE"
+            engineState.lowPassAlwaysOn -> "WARM · ${engineState.lowPassCutoffHz.roundToInt()}HZ"
+            engineState.lowPassFilterEnabled -> "HOOK ARMED"
+            else -> "OFF"
+        }
+        val reverbOn = engineState.reverb.enabled
+        val speedOn = engineState.playbackSpeed != 1f || engineState.pitchSemitones != 0f || !engineState.preservePitch
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                QuickJumpTile(
+                    title = "Spatial Audio",
+                    status = if (engineState.spatialAudioEnabled) engineState.spatialMode.name else if (engineState.monoEnabled) "MONO" else "OFF",
+                    on = engineState.spatialAudioEnabled || engineState.monoEnabled,
+                    modifier = Modifier.weight(1f),
+                ) { onNavigate(AudioLabRoute.SPATIAL) }
+                QuickJumpTile(
+                    title = "Low-Pass Filter",
+                    status = lpStatus,
+                    on = lpOn,
+                    modifier = Modifier.weight(1f),
+                ) { onNavigate(AudioLabRoute.LOW_PASS) }
             }
-            QuickJumpTile("Dolby Atmos", if (engineState.dolbyAtmosEnabled) "ON" else "OFF", Modifier.weight(1f)) {
-                onNavigate(AudioLabRoute.DOLBY_ATMOS)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                QuickJumpTile(
+                    title = "Dolby Atmos",
+                    status = if (engineState.dolbyAtmosEnabled) if (engineState.dolbyWidthWide) "WIDE STAGE" else "BALANCED" else "OFF",
+                    on = engineState.dolbyAtmosEnabled,
+                    modifier = Modifier.weight(1f),
+                ) { onNavigate(AudioLabRoute.DOLBY_ATMOS) }
+                QuickJumpTile(
+                    title = "8D Orbit",
+                    status = if (engineState.eightDAudioEnabled) "${engineState.eightDAudioLevel}D ON" else "OFF",
+                    on = engineState.eightDAudioEnabled,
+                    modifier = Modifier.weight(1f),
+                ) { onNavigate(AudioLabRoute.EIGHT_D) }
             }
-            QuickJumpTile("Pipeline", "INSPECT", Modifier.weight(1f)) {
-                onNavigate(AudioLabRoute.PIPELINE)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                QuickJumpTile(
+                    title = "Room Reverb",
+                    status = if (reverbOn) "MIX ${(engineState.reverb.mix * 100).roundToInt()}%" else "OFF",
+                    on = reverbOn,
+                    modifier = Modifier.weight(1f),
+                ) { onNavigate(AudioLabRoute.REVERB) }
+                QuickJumpTile(
+                    title = "Loudness & Norm",
+                    status = if (engineState.loudness.enabled || engineState.normalizationEnabled) "${engineState.normalizationProfile.targetLufs.toInt()} LUFS" else "OFF",
+                    on = engineState.loudness.enabled || engineState.normalizationEnabled,
+                    modifier = Modifier.weight(1f),
+                ) { onNavigate(AudioLabRoute.NORMALIZATION) }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                QuickJumpTile(
+                    title = "Speed & Pitch",
+                    status = if (speedOn) String.format("%.2fx", engineState.playbackSpeed) else "1.00X",
+                    on = speedOn,
+                    modifier = Modifier.weight(1f),
+                ) { onNavigate(AudioLabRoute.SPEED_PITCH) }
+                QuickJumpTile(
+                    title = "Volume Curve",
+                    status = if (engineState.volumeCurve.enabled) String.format("X^%.1f", engineState.volumeCurve.exponent) else "LINEAR",
+                    on = engineState.volumeCurve.enabled,
+                    modifier = Modifier.weight(1f),
+                ) { onNavigate(AudioLabRoute.VOLUME_CURVE) }
+            }
+            QuickJumpTile(
+                title = "Signal Pipeline",
+                status = if (engineState.bypassAllEffects || outputState.bitPerfectActive) "DIRECT PASSTHROUGH" else "INSPECT DSP CHAIN",
+                on = true,
+                modifier = Modifier.fillMaxWidth(),
+            ) { onNavigate(AudioLabRoute.PIPELINE) }
         }
     }
 }
 
 @Composable
-private fun QuickJumpTile(title: String, status: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun QuickJumpTile(
+    title: String,
+    status: String,
+    on: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val fontFamily = LocalAppFontFamily.current
     val interaction = remember { MutableInteractionSource() }
+    val dotColor by animateColorAsState(
+        if (on) Color(0xFF8BE07A) else Color(0xFF5C5C63),
+        tween(260),
+        label = "quickTileDot",
+    )
     Column(
         modifier = modifier
             .pressBounce(interaction, 0.96f)
             .clip(RoundedCornerShape(18.dp))
             .background(LabColors.Card)
             .clickable(interaction, null, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Text(title, fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(2.dp))
-        Text(status, fontFamily = FontFamily.Monospace, fontSize = 9.5.sp, color = LabColors.Secondary, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+            Spacer(Modifier.width(7.dp))
+            Text(status, fontFamily = FontFamily.Monospace, fontSize = 9.5.sp, color = LabColors.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(title, fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
