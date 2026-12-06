@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,6 +47,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -93,11 +95,19 @@ import coil.request.ImageRequest
 import com.darkxvenom.itune.R
 import com.darkxvenom.itune.data.news.DeveloperNewsItem
 import com.darkxvenom.itune.data.news.DeveloperNewsManager
-import com.darkxvenom.itune.ui.artist.components.FrostedTopBar
-import com.darkxvenom.itune.ui.artist.components.FrostedTopBarTitlePill
+import com.darkxvenom.itune.ui.artist.components.stableStatusBarInsets
 import com.darkxvenom.itune.ui.artist.icons.SfIcons
+import com.darkxvenom.itune.ui.components.rememberSpringOverscrollState
+import com.darkxvenom.itune.ui.components.springOverscroll
+import com.darkxvenom.itune.ui.settings.audiolab.LabActionPillButton
+import com.darkxvenom.itune.ui.settings.audiolab.LabCollapsingTopBar
+import com.darkxvenom.itune.ui.settings.audiolab.LabExpandedHeaderHeight
+import com.darkxvenom.itune.ui.settings.audiolab.LabSubSettingsScaffold
+import com.darkxvenom.itune.ui.settings.audiolab.rememberLazyListCollapseProgress
 import com.darkxvenom.itune.ui.theme.LocalAppFontFamily
 import com.darkxvenom.itune.ui.theme.AppleOledBlack
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import dev.jeziellago.compose.markdowntext.MarkdownText
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -238,106 +248,137 @@ private fun DeveloperNewsListContent(
 ) {
     BackHandler(onBack = onBack)
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        FrostedTopBar(
-            transparentBackdrop = true,
-            artworkPageChrome = true,
-            onBack = onBack,
-            centerContent = {
-                FrostedTopBarTitlePill(hazeState = null) {
-                    Text(
-                        text = stringResource(R.string.ui_news_from_dev),
-                        style = TextStyle(
-                            fontFamily = LocalAppFontFamily.current,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp
-                        ),
-                        color = Color.White
-                    )
-                }
-            },
-            actions = {
-                IconButton(onClick = onSearchToggle) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = stringResource(R.string.ui_search),
-                        tint = if (isSearchActive) AppleCrimson else Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onRefresh,
-                    enabled = !isSyncing
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.newspaper),
-                        contentDescription = stringResource(R.string.ui_refresh),
-                        tint = AppleCrimsonSoft,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .then(if (isSyncing) Modifier.rotate(rotation) else Modifier)
-                    )
-                }
-            }
-        )
+    val listState = rememberLazyListState()
+    val hazeState = remember { HazeState() }
+    val collapse = rememberLazyListCollapseProgress(listState, forceCollapsed = isSearchActive || searchQuery.isNotBlank())
+    val statusBarTop = stableStatusBarInsets().asPaddingValues().calculateTopPadding()
+    val contentTop = statusBarTop + LabExpandedHeaderHeight + 4.dp
 
-        // Animated Search Input Bar
-        AnimatedVisibility(visible = isSearchActive) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = Color.White.copy(alpha = 0.08f),
-                border = BorderStroke(1.dp, FrostedBorderColor)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = hazeState),
+        ) {
+            if (isInitialLoading) {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(top = contentTop),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.5f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchQueryChange,
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            fontFamily = LocalAppFontFamily.current,
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Normal
-                        ),
-                        cursorBrush = SolidColor(AppleCrimson),
-                        decorationBox = { innerTextField ->
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.ui_search_announcements),
-                                    color = Color.White.copy(alpha = 0.45f),
-                                    fontSize = 15.sp,
-                                    fontFamily = LocalAppFontFamily.current
-                                )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            color = AppleCrimson,
+                            modifier = Modifier.size(36.dp),
+                            strokeWidth = 3.dp,
+                        )
+                        Text(
+                            text = stringResource(R.string.ui_loading_announcements),
+                            style = TextStyle(
+                                fontFamily = LocalAppFontFamily.current,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 14.sp,
+                            ),
+                            color = Color.White.copy(alpha = 0.65f),
+                        )
+                    }
+                }
+            } else if (newsList.isEmpty() && !isSearchActive) {
+                Box(Modifier.fillMaxSize().padding(top = contentTop)) {
+                    DeveloperNewsEmptyState(isSyncing = isSyncing, hasQuery = searchQuery.isNotBlank())
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .springOverscroll(rememberSpringOverscrollState()),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = contentTop,
+                        bottom = if (hasMiniPlayer) 160.dp else 100.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    if (isSearchActive) {
+                        item(key = "news_search_bar") {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(18.dp),
+                                color = Color.White.copy(alpha = 0.08f),
+                                border = BorderStroke(1.dp, FrostedBorderColor),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.5f),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    BasicTextField(
+                                        value = searchQuery,
+                                        onValueChange = onSearchQueryChange,
+                                        modifier = Modifier.weight(1f),
+                                        singleLine = true,
+                                        textStyle = TextStyle(
+                                            fontFamily = LocalAppFontFamily.current,
+                                            color = Color.White,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Normal,
+                                        ),
+                                        cursorBrush = SolidColor(AppleCrimson),
+                                        decorationBox = { innerTextField ->
+                                            if (searchQuery.isEmpty()) {
+                                                Text(
+                                                    text = stringResource(R.string.ui_search_announcements),
+                                                    color = Color.White.copy(alpha = 0.45f),
+                                                    fontSize = 15.sp,
+                                                    fontFamily = LocalAppFontFamily.current,
+                                                )
+                                            }
+                                            innerTextField()
+                                        },
+                                    )
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = { onSearchQueryChange("") },
+                                            modifier = Modifier.size(24.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = SfIcons.Close,
+                                                contentDescription = stringResource(R.string.ui_clear),
+                                                tint = Color.White.copy(alpha = 0.6f),
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                            innerTextField()
                         }
-                    )
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(
-                            onClick = { onSearchQueryChange("") },
-                            modifier = Modifier.size(24.dp)
-                        ) {
-                            Icon(
-                                imageVector = SfIcons.Close,
-                                contentDescription = stringResource(R.string.ui_clear),
-                                tint = Color.White.copy(alpha = 0.6f),
-                                modifier = Modifier.size(14.dp)
+                    }
+
+                    if (newsList.isEmpty()) {
+                        item(key = "news_empty_search") {
+                            DeveloperNewsEmptyState(isSyncing = isSyncing, hasQuery = true)
+                        }
+                    } else {
+                        item(key = "news_hero") {
+                            AnnouncementsHeroCard(articleCount = totalCount)
+                        }
+
+                        items(newsList, key = { it.id }) { item ->
+                            DeveloperNewsListItemCard(
+                                item = item,
+                                onClick = { onSelectNews(item) },
                             )
                         }
                     }
@@ -345,62 +386,34 @@ private fun DeveloperNewsListContent(
             }
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .weight(1f)
-        ) {
-            if (isInitialLoading) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            color = AppleCrimson,
-                            modifier = Modifier.size(36.dp),
-                            strokeWidth = 3.dp
-                        )
-                        Text(
-                            text = stringResource(R.string.ui_loading_announcements),
-                            style = TextStyle(
-                                fontFamily = LocalAppFontFamily.current,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 14.sp
-                            ),
-                            color = Color.White.copy(alpha = 0.65f)
-                        )
-                    }
+        LabCollapsingTopBar(
+            title = stringResource(R.string.ui_news_from_dev),
+            collapse = collapse,
+            hazeState = hazeState,
+            backLabel = "Settings",
+            onBack = onBack,
+            modifier = Modifier.align(Alignment.TopCenter),
+            actions = {
+                LabActionPillButton(onClick = onSearchToggle) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = stringResource(R.string.ui_search),
+                        tint = if (isSearchActive) AppleCrimson else Color.White,
+                        modifier = Modifier.size(19.dp),
+                    )
                 }
-            } else if (newsList.isEmpty()) {
-                DeveloperNewsEmptyState(isSyncing = isSyncing, hasQuery = searchQuery.isNotBlank())
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 12.dp,
-                        bottom = if (hasMiniPlayer) 160.dp else 100.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    item {
-                        AnnouncementsHeroCard(articleCount = totalCount)
-                    }
-
-                    items(newsList, key = { it.id }) { item ->
-                        DeveloperNewsListItemCard(
-                            item = item,
-                            onClick = { onSelectNews(item) }
-                        )
-                    }
+                LabActionPillButton(onClick = onRefresh) {
+                    Icon(
+                        painter = painterResource(R.drawable.newspaper),
+                        contentDescription = stringResource(R.string.ui_refresh),
+                        tint = AppleCrimsonSoft,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .then(if (isSyncing) Modifier.rotate(rotation) else Modifier),
+                    )
                 }
-            }
-        }
+            },
+        )
     }
 }
 
@@ -625,54 +638,30 @@ private fun DeveloperNewsDetailContent(
 
     BackHandler(onBack = onBack)
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        FrostedTopBar(
-            transparentBackdrop = true,
-            artworkPageChrome = true,
-            onBack = onBack,
-            centerContent = {
-                FrostedTopBarTitlePill(hazeState = null) {
-                    Text(
-                        text = item.tag?.takeIf { it.isNotBlank() } ?: "Announcement",
-                        style = TextStyle(
-                            fontFamily = LocalAppFontFamily.current,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp
-                        ),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+    LabSubSettingsScaffold(
+        title = item.tag?.takeIf { it.isNotBlank() } ?: "Announcement",
+        backLabel = "News",
+        hasMiniPlayer = hasMiniPlayer,
+        onBack = onBack,
+        actions = {
+            if (!item.actionUrl.isNullOrBlank()) {
+                LabActionPillButton(
+                    onClick = {
+                        try { uriHandler.openUri(item.actionUrl) } catch (_: Exception) {}
+                    },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.open_in_new),
+                        contentDescription = stringResource(R.string.ui_open_link),
+                        tint = AppleCrimsonSoft,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
-            },
-            actions = {
-                if (!item.actionUrl.isNullOrBlank()) {
-                    IconButton(onClick = {
-                        try { uriHandler.openUri(item.actionUrl) } catch (_: Exception) {}
-                    }) {
-                        Icon(
-                            painter = painterResource(R.drawable.open_in_new),
-                            contentDescription = stringResource(R.string.ui_open_link),
-                            tint = AppleCrimsonSoft,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
             }
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    start = 18.dp,
-                    end = 18.dp,
-                    top = 12.dp,
-                    bottom = if (hasMiniPlayer) 160.dp else 100.dp
-                )
-        ) {
+        },
+    ) {
+        Spacer(Modifier.height(4.dp))
+        Column(modifier = Modifier.fillMaxWidth()) {
             // Headline
             Text(
                 text = item.title,

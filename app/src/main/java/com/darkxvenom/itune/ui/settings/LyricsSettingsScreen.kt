@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -96,10 +97,11 @@ import com.darkxvenom.itune.backend.lyrics.LyricsProviderInfo
 import com.darkxvenom.itune.backend.lyrics.LyricsTranslationHelper
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.ui.artist.components.BottomFadeScrim
-import com.darkxvenom.itune.ui.artist.components.FrostedTopBar
-import com.darkxvenom.itune.ui.artist.components.FrostedTopBarTitlePill
-import com.darkxvenom.itune.ui.artist.components.TopFadeBlur
-import com.darkxvenom.itune.ui.artist.components.topBarContentPadding
+import com.darkxvenom.itune.ui.artist.components.stableStatusBarInsets
+import com.darkxvenom.itune.ui.settings.audiolab.LabCollapsingTopBar
+import com.darkxvenom.itune.ui.settings.audiolab.LabColors
+import com.darkxvenom.itune.ui.settings.audiolab.LabExpandedHeaderHeight
+import com.darkxvenom.itune.ui.settings.audiolab.rememberLazyListCollapseProgress
 import com.darkxvenom.itune.ui.artist.haptics.Haptic
 import com.darkxvenom.itune.ui.artist.haptics.rememberHaptics
 import com.darkxvenom.itune.ui.components.rememberSpringOverscrollState
@@ -129,6 +131,8 @@ fun LyricsSettingsScreen(
     val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val hazeState = remember { HazeState() }
+    val collapse = rememberLazyListCollapseProgress(listState)
+    val statusBarTop = stableStatusBarInsets().asPaddingValues().calculateTopPadding()
 
     val order = settingsState.lyricsProviderOrder
     val disabledSet = settingsState.disabledLyricsProviders
@@ -166,26 +170,13 @@ fun LyricsSettingsScreen(
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(
-                    top = topBarContentPadding() + 8.dp,
+                    top = statusBarTop + LabExpandedHeaderHeight + 4.dp,
                     bottom = if (hasMiniPlayer) 200.dp else 120.dp,
                 ),
                 modifier = Modifier
                     .fillMaxSize()
                     .springOverscroll(rememberSpringOverscrollState()),
             ) {
-                // Header Title
-                item(key = "lyrics_header_title") {
-                    Text(
-                        text = stringResource(R.string.ui_lyrics),
-                        color = Color.White,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.6).sp,
-                        modifier = Modifier.padding(horizontal = 18.dp),
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                }
-
                 // General display switch
                 item(key = "general_header") {
                     LyricsSectionHeader(title = "PLAYBACK DISPLAY")
@@ -617,33 +608,22 @@ fun LyricsSettingsScreen(
                 }
             }
 
-            TopFadeBlur(
-                hazeState = hazeState,
-                pageColor = AppleOledBlack,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
-
             BottomFadeScrim(
                 withMiniPlayer = hasMiniPlayer,
                 pageColor = AppleOledBlack,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
 
-            FrostedTopBar(
-                transparentBackdrop = true,
-                backButtonHazeState = hazeState,
-                onBack = onBack,
-                modifier = Modifier.align(Alignment.TopCenter),
-                centerContent = {
-                    FrostedTopBarTitlePill(hazeState = hazeState) {
-                        Text(
-                            text = stringResource(R.string.ui_lyrics_providers),
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
+            LabCollapsingTopBar(
+                title = stringResource(R.string.ui_lyrics),
+                collapse = collapse,
+                hazeState = hazeState,
+                backLabel = "Settings",
+                onBack = {
+                    haptics.play(Haptic.Tap)
+                    onBack()
                 },
+                modifier = Modifier.align(Alignment.TopCenter),
             )
         }
 
@@ -887,12 +867,14 @@ private fun LyricsUniformCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val shape = RoundedCornerShape(22.dp)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(LyricsCardGrey),
+            .clip(shape)
+            .background(LabColors.Card)
+            .border(0.6.dp, Color.White.copy(alpha = 0.08f), shape),
     ) {
         content()
     }

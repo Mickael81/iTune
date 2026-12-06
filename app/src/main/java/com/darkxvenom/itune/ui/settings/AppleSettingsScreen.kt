@@ -215,12 +215,12 @@ internal val SettingsDividerGrey = Color(0xFF2C2C2E)
 
 private enum class SettingsClearAction { SEARCH_HISTORY, LISTENING_HISTORY, CACHED_SONGS }
 
-private data class SettingsOptionChoice(
+internal data class SettingsOptionChoice(
     val label: String,
     val detail: String,
 )
 
-private sealed interface SettingsEntry {
+internal sealed interface SettingsEntry {
     val id: String
     val title: String
     val subtitle: String?
@@ -288,7 +288,7 @@ private sealed interface SettingsEntry {
 
 }
 
-private data class SettingsSection(
+internal data class SettingsSection(
     val id: String,
     val title: String,
     val entries: List<SettingsEntry>,
@@ -808,13 +808,16 @@ fun AppleSettingsScreen(
                                 )
                             }
                         } else if (openSection != null) {
-                            // Minimised layout: the grouped screen that was opened.
+                            // Minimised layout: redesigned Lab Studio sub-screen for each category.
                             item(key = "sec_open_${openSection.id}") {
-                                SettingsGroupBlock(
-                                    section = openSection.copy(title = ""),
-                                    useBackdropGlass = glassActive,
+                                SettingsCategoryStudioBody(
+                                    section = openSection,
+                                    state = state,
+                                    activeOutputName = activeOutputName,
                                     haptics = haptics,
                                     onOpenPicker = { picker -> activePicker = picker },
+                                    onOpenSources = onOpenSources,
+                                    onOpenAudioLab = { openAudioLab(EnginePopupPage.MAIN, SettingsAudioLabTarget.DEFAULT) },
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                 )
                             }
@@ -839,26 +842,20 @@ fun AppleSettingsScreen(
                                 if (visibleEntries.isEmpty()) return@mapNotNull null
                                 val isAudioEngine = section.id == "audio_engine_effects"
                                 val isVisualsGlass = section.id == "visuals_glass"
+                                val isHomeWidget = section.id == "home_screen_widget"
                                 SettingsEntry.Action(
                                     id = "nav_${section.id}",
                                     title = section.title,
-                                    subtitle = when {
-                                        isAudioEngine -> visibleEntries.first().subtitle
-                                        isVisualsGlass -> "Live previews, Liquid Glass, Cover Rounding, Swipes & Gestures"
-                                        else -> null
-                                    },
+                                    subtitle = null,
                                     iconRes = visibleEntries.first().iconRes,
                                     keywords = emptyList(),
-                                    trailingValue = when {
-                                        isAudioEngine -> "Audio Lab"
-                                        isVisualsGlass -> "Studio"
-                                        else -> null
-                                    },
+                                    trailingValue = null,
                                     onAction = {
                                         haptics.play(Haptic.Tap)
                                         when {
                                             isAudioEngine -> openAudioLab(EnginePopupPage.MAIN, SettingsAudioLabTarget.DEFAULT)
                                             isVisualsGlass -> openCustomizationStudio("")
+                                            isHomeWidget -> showWidgetSettings = true
                                             else -> activeSectionId = section.id
                                         }
                                     },
@@ -890,9 +887,17 @@ fun AppleSettingsScreen(
                             filteredSections.forEach { section ->
                                 val displaySection = when {
                                     trimmedQuery.isEmpty() && section.id == "audio_engine_effects" ->
-                                        section.copy(entries = section.entries.filter { it.id == "audio_lab_studio" })
+                                        section.copy(
+                                            entries = section.entries.filter { it.id == "audio_lab_studio" }.map {
+                                                if (it is SettingsEntry.Action) it.copy(subtitle = null, trailingValue = null) else it
+                                            },
+                                        )
                                     trimmedQuery.isEmpty() && section.id == "visuals_glass" ->
-                                        section.copy(entries = section.entries.filter { it.id == "customization_studio" })
+                                        section.copy(
+                                            entries = section.entries.filter { it.id == "customization_studio" }.map {
+                                                if (it is SettingsEntry.Action) it.copy(subtitle = null, trailingValue = null) else it
+                                            },
+                                        )
                                     else -> section
                                 }
                                 item(key = "sec_${displaySection.id}") {
@@ -1126,6 +1131,7 @@ fun AppleSettingsScreen(
                     exit = fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 8 },
                 ) {
                     AlwaysOnDisplaySettingsScreen(
+                        hasMiniPlayer = hasMiniPlayer,
                         onBack = { showAodSettings = false },
                     )
                 }
@@ -1620,7 +1626,7 @@ private fun SettingsAccountCard(
 }
 
 @Composable
-private fun SettingsGroupBlock(
+internal fun SettingsGroupBlock(
     section: SettingsSection,
     @Suppress("UNUSED_PARAMETER") useBackdropGlass: Boolean,
     haptics: Haptics,
@@ -1661,7 +1667,7 @@ private fun SettingsGroupBlock(
 }
 
 @Composable
-private fun SettingsEntryRow(
+internal fun SettingsEntryRow(
     entry: SettingsEntry,
     haptics: Haptics,
     onOpenPicker: (SettingsEntry.Picker) -> Unit,

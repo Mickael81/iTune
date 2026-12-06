@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -117,10 +118,11 @@ import com.darkxvenom.itune.data.sources.SourceRegistry
 import com.darkxvenom.itune.data.tidal.TidalInstances
 import com.darkxvenom.itune.playback.audio.LosslessOutput
 import com.darkxvenom.itune.ui.artist.components.BottomFadeScrim
-import com.darkxvenom.itune.ui.artist.components.FrostedTopBar
-import com.darkxvenom.itune.ui.artist.components.FrostedTopBarTitlePill
-import com.darkxvenom.itune.ui.artist.components.TopFadeBlur
-import com.darkxvenom.itune.ui.artist.components.topBarContentPadding
+import com.darkxvenom.itune.ui.artist.components.stableStatusBarInsets
+import com.darkxvenom.itune.ui.settings.audiolab.LabCollapsingTopBar
+import com.darkxvenom.itune.ui.settings.audiolab.LabColors
+import com.darkxvenom.itune.ui.settings.audiolab.LabExpandedHeaderHeight
+import com.darkxvenom.itune.ui.settings.audiolab.rememberLazyListCollapseProgress
 import com.darkxvenom.itune.ui.artist.haptics.Haptic
 import com.darkxvenom.itune.ui.artist.haptics.rememberHaptics
 import com.darkxvenom.itune.ui.components.ReorderDragHandle
@@ -198,9 +200,8 @@ fun SourcesScreen(
     val activeCount = remember(configs) {
         configs.count { it.enabled }
     }
-    val isScrolled by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 40 }
-    }
+    val collapse = rememberLazyListCollapseProgress(listState)
+    val statusBarTop = stableStatusBarInsets().asPaddingValues().calculateTopPadding()
 
     BackHandler(onBack = onBack)
 
@@ -217,24 +218,14 @@ fun SourcesScreen(
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(
-                    top = topBarContentPadding() + 8.dp,
+                    top = statusBarTop + LabExpandedHeaderHeight + 4.dp,
                     bottom = if (hasMiniPlayer) 200.dp else 120.dp,
                 ),
                 modifier = Modifier
                     .fillMaxSize()
                     .springOverscroll(rememberSpringOverscrollState()),
             ) {
-                // Header Title
                 item(key = "sources_header_title") {
-                    Text(
-                        text = stringResource(R.string.ui_sources),
-                        color = Color.White,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.6).sp,
-                        modifier = Modifier.padding(horizontal = 18.dp),
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = stringResource(R.string.ui_choose_audio_playback_streaming_sources_lossless_tiers),
                         color = AppleTextSecondary,
@@ -567,39 +558,22 @@ fun SourcesScreen(
                 }
             }
 
-            TopFadeBlur(
-                hazeState = hazeState,
-                pageColor = AppleOledBlack,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
-
             BottomFadeScrim(
                 withMiniPlayer = hasMiniPlayer,
                 pageColor = AppleOledBlack,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
 
-            FrostedTopBar(
-                transparentBackdrop = true,
-                backButtonHazeState = hazeState,
-                onBack = onBack,
-                modifier = Modifier.align(Alignment.TopCenter),
-                centerContent = {
-                    AnimatedVisibility(
-                        visible = isScrolled,
-                        enter = fadeIn(tween(180)),
-                        exit = fadeOut(tween(180)),
-                    ) {
-                        FrostedTopBarTitlePill(hazeState = hazeState) {
-                            Text(
-                                text = stringResource(R.string.ui_sources),
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
+            LabCollapsingTopBar(
+                title = stringResource(R.string.ui_sources),
+                collapse = collapse,
+                hazeState = hazeState,
+                backLabel = "Settings",
+                onBack = {
+                    haptics.play(Haptic.Tap)
+                    onBack()
                 },
+                modifier = Modifier.align(Alignment.TopCenter),
             )
         }
 
@@ -751,13 +725,14 @@ fun SourcesScreen(
 
 @Composable
 private fun SourcesUniformCard(content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(SourcesCardGrey)
-            .border(0.5.dp, SourcesCardDivider, RoundedCornerShape(16.dp)),
+            .clip(shape)
+            .background(LabColors.Card)
+            .border(0.6.dp, Color.White.copy(alpha = 0.08f), shape),
         content = content,
     )
 }

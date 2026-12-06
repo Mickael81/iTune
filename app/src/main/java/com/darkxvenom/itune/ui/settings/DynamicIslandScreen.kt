@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -105,14 +106,16 @@ import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.island.DynamicIslandConfig
 import com.darkxvenom.itune.island.DynamicIslandStore
 import com.darkxvenom.itune.ui.artist.components.BottomFadeScrim
-import com.darkxvenom.itune.ui.artist.components.FrostedTopBar
-import com.darkxvenom.itune.ui.artist.components.FrostedTopBarTitlePill
 import com.darkxvenom.itune.ui.artist.components.LocalAppBackdrop
 import com.darkxvenom.itune.ui.artist.components.LocalLiquidGlassEnabled
-import com.darkxvenom.itune.ui.artist.components.TopFadeBlur
 import com.darkxvenom.itune.ui.artist.components.backdrop.backdrops.rememberLayerBackdrop
 import com.darkxvenom.itune.ui.artist.components.isGlassSupported
-import com.darkxvenom.itune.ui.artist.components.topBarContentPadding
+import com.darkxvenom.itune.ui.artist.components.stableStatusBarInsets
+import com.darkxvenom.itune.ui.settings.audiolab.LabActionPillButton
+import com.darkxvenom.itune.ui.settings.audiolab.LabCollapsingTopBar
+import com.darkxvenom.itune.ui.settings.audiolab.LabColors
+import com.darkxvenom.itune.ui.settings.audiolab.LabExpandedHeaderHeight
+import com.darkxvenom.itune.ui.settings.audiolab.rememberLazyListCollapseProgress
 import com.darkxvenom.itune.ui.artist.haptics.Haptic
 import com.darkxvenom.itune.ui.artist.haptics.rememberHaptics
 import com.darkxvenom.itune.ui.artist.theme.ITubeArtistTheme
@@ -175,11 +178,8 @@ fun DynamicIslandScreen(
         onBack()
     }
 
-    val isScrolled by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 96
-        }
-    }
+    val collapse = rememberLazyListCollapseProgress(listState)
+    val statusBarTop = stableStatusBarInsets().asPaddingValues().calculateTopPadding()
 
     val openOverlaySettings = {
         runCatching {
@@ -223,7 +223,7 @@ fun DynamicIslandScreen(
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(
-                        top = topBarContentPadding() + 6.dp,
+                        top = statusBarTop + LabExpandedHeaderHeight + 4.dp,
                         bottom = if (hasMiniPlayer) 210.dp else 140.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -232,17 +232,6 @@ fun DynamicIslandScreen(
                         .springOverscroll(overscrollState)
                         .hazeSource(state = hazeState),
                 ) {
-                    item(key = "di_title") {
-                        Text(
-                            text = stringResource(R.string.ui_dynamic_island),
-                            color = Color.White,
-                            fontSize = 34.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.6).sp,
-                            modifier = Modifier.padding(horizontal = 18.dp),
-                        )
-                    }
-
                     // 1. Live Interactive Water-Bubble Notch Calibration Card
                     item(key = "di_preview_card") {
                         IslandSectionColumn(title = "WATER-BUBBLE PREVIEW (TAP BUBBLE)") {
@@ -591,34 +580,18 @@ fun DynamicIslandScreen(
                     }
                 }
 
-                TopFadeBlur(
+                LabCollapsingTopBar(
+                    title = stringResource(R.string.ui_dynamic_island),
+                    collapse = collapse,
                     hazeState = hazeState,
-                    pageColor = SettingsScreenBlack,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-
-                FrostedTopBar(
-                    transparentBackdrop = true,
-                    artworkPageChrome = true,
+                    backLabel = "Settings",
                     onBack = {
                         haptics.play(Haptic.Tap)
                         onBack()
                     },
                     modifier = Modifier.align(Alignment.TopCenter),
-                    centerContent = {
-                        androidx.compose.animation.AnimatedVisibility(visible = isScrolled) {
-                            FrostedTopBarTitlePill(hazeState = hazeState) {
-                                Text(
-                                    text = stringResource(R.string.ui_dynamic_island),
-                                    color = Color.White,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                    },
                     actions = {
-                        IconButton(
+                        LabActionPillButton(
                             onClick = {
                                 haptics.play(Haptic.Tap)
                                 DynamicIslandStore.resetGeometry(context, isLandscapeTab)
@@ -629,7 +602,7 @@ fun DynamicIslandScreen(
                                 painter = painterResource(id = R.drawable.ic_di_reset),
                                 contentDescription = stringResource(R.string.ui_reset_geometry),
                                 colorFilter = ColorFilter.tint(Color.White),
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     },
@@ -1037,10 +1010,15 @@ private fun IslandSectionColumn(
             letterSpacing = 0.65.sp,
             modifier = Modifier.padding(start = 14.dp, bottom = 7.dp),
         )
-        SettingsUniformGreyCard(cornerRadius = 14.dp) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                content()
-            }
+        val cardShape = RoundedCornerShape(22.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(LabColors.Card)
+                .border(0.6.dp, Color.White.copy(alpha = 0.08f), cardShape),
+        ) {
+            content()
         }
     }
 }

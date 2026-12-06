@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -132,18 +133,19 @@ import com.darkxvenom.itune.ishare.IShareQueueItem
 import com.darkxvenom.itune.ishare.IShareSession
 import com.darkxvenom.itune.ishare.IShareSyncManager
 import com.darkxvenom.itune.ui.artist.components.BottomFadeScrim
-import com.darkxvenom.itune.ui.artist.components.FrostedTopBar
-import com.darkxvenom.itune.ui.artist.components.FrostedTopBarTitlePill
 import com.darkxvenom.itune.ui.artist.components.LocalAppBackdrop
 import com.darkxvenom.itune.ui.artist.components.LocalLiquidGlassEnabled
 import com.darkxvenom.itune.ui.artist.components.LocalReduceDynamicBlur
-import com.darkxvenom.itune.ui.artist.components.TopFadeBlur
 import com.darkxvenom.itune.ui.artist.components.backdrop.backdrops.rememberLayerBackdrop
 import com.darkxvenom.itune.ui.artist.components.backdrop.backdrops.rememberSnapshotBackdrop
 import com.darkxvenom.itune.ui.artist.components.backdrop.backdrops.snapshotBackdropSource
 import com.darkxvenom.itune.ui.artist.components.backdrop.backdrops.layerBackdrop
 import com.darkxvenom.itune.ui.artist.components.isGlassSupported
-import com.darkxvenom.itune.ui.artist.components.topBarContentPadding
+import com.darkxvenom.itune.ui.artist.components.stableStatusBarInsets
+import com.darkxvenom.itune.ui.settings.audiolab.LabActionPillButton
+import com.darkxvenom.itune.ui.settings.audiolab.LabCollapsingTopBar
+import com.darkxvenom.itune.ui.settings.audiolab.LabExpandedHeaderHeight
+import com.darkxvenom.itune.ui.settings.audiolab.rememberLazyListCollapseProgress
 import com.darkxvenom.itune.ui.artist.haptics.Haptic
 import com.darkxvenom.itune.ui.artist.haptics.rememberHaptics
 import com.darkxvenom.itune.ui.artist.icons.SfIcons
@@ -224,16 +226,13 @@ fun IShareScreen(
     val listState = rememberLazyListState()
     val overscrollState = rememberSpringOverscrollState()
 
-    val isScrolled by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 90
-        }
-    }
+    val collapse = rememberLazyListCollapseProgress(listState)
+    val statusBarTop = stableStatusBarInsets().asPaddingValues().calculateTopPadding()
 
     val glassActive = isGlassSupported() && settingsState.liquidGlassChrome
     val currentTrack = MusicPlayerState.currentTrack
     val contentPadding = PaddingValues(
-        top = topBarContentPadding() + 6.dp,
+        top = statusBarTop + LabExpandedHeaderHeight + 4.dp,
         bottom = if (hasMiniPlayer) 210.dp else 140.dp,
     )
 
@@ -506,39 +505,18 @@ fun IShareScreen(
                     }
                 }
 
-                TopFadeBlur(
+                LabCollapsingTopBar(
+                    title = stringResource(R.string.ui_ishare),
+                    collapse = collapse,
                     hazeState = hazeState,
-                    pageColor = AppleOledBlack,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-
-                FrostedTopBar(
-                    transparentBackdrop = true,
-                    artworkPageChrome = true,
-                    backButtonHazeState = hazeState,
+                    backLabel = "Settings",
                     onBack = {
                         haptics.play(Haptic.Tap)
                         onBack()
                     },
                     modifier = Modifier.align(Alignment.TopCenter),
-                    centerContent = {
-                        AnimatedVisibility(
-                            visible = isScrolled,
-                            enter = fadeIn(tween(180)),
-                            exit = fadeOut(tween(180)),
-                        ) {
-                            FrostedTopBarTitlePill(hazeState = hazeState) {
-                                Text(
-                                    text = stringResource(R.string.ui_ishare),
-                                    color = Color.White,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                    },
                     actions = {
-                        IconButton(
+                        LabActionPillButton(
                             onClick = {
                                 haptics.play(Haptic.Tap)
                                 IShareSyncManager.refreshLocalIp()
@@ -552,7 +530,7 @@ fun IShareScreen(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = stringResource(R.string.ui_refresh_network),
                                 tint = if (activeSession != null) IShareSharePlayGreen else Color.White,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(19.dp),
                             )
                         }
                     },
@@ -703,17 +681,17 @@ private fun IShareHeroHeader(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = stringResource(R.string.ui_ishare),
+                        text = if (activeSession != null) "Session Active" else "Listen Together",
                         color = Color.White,
-                        fontSize = 31.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.6).sp,
+                        letterSpacing = (-0.2).sp,
                     )
                     Text(
                         text = if (activeSession != null) {
-                            if (isLan) "Local Wi-Fi Session Active" else "Cloud SharePlay Active"
+                            if (isLan) "Local Wi-Fi Session" else "Cloud SharePlay"
                         } else {
-                            "Listen Together • Cloud & Wi-Fi LAN"
+                            "Cloud Pairing & Local Wi-Fi LAN"
                         },
                         color = if (activeSession != null) IShareSharePlayGreen else AppleTextSecondary,
                         fontSize = 13.sp,

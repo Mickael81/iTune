@@ -11,10 +11,10 @@
 
 package com.darkxvenom.itune.ui.settings
 
-
-import androidx.compose.ui.res.stringResource
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,436 +22,324 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NightlightRound
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.darkxvenom.itune.R
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.ui.aod.AlwaysOnDisplayManager
-import com.darkxvenom.itune.ui.artist.components.FrostedTopBar
-import com.darkxvenom.itune.ui.artist.components.FrostedTopBarTitlePill
-import com.darkxvenom.itune.ui.artist.components.TopFadeBlur
-import com.darkxvenom.itune.ui.artist.components.topBarContentPadding
 import com.darkxvenom.itune.ui.artist.haptics.Haptic
 import com.darkxvenom.itune.ui.artist.haptics.rememberHaptics
-import com.darkxvenom.itune.ui.components.rememberSpringOverscrollState
-import com.darkxvenom.itune.ui.components.springOverscroll
-import com.darkxvenom.itune.ui.theme.AppleOledBlack
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
+import com.darkxvenom.itune.ui.settings.audiolab.LabCard
+import com.darkxvenom.itune.ui.settings.audiolab.LabColors
+import com.darkxvenom.itune.ui.settings.audiolab.LabSectionHeader
+import com.darkxvenom.itune.ui.settings.audiolab.LabStage
+import com.darkxvenom.itune.ui.settings.audiolab.LabSubSettingsScaffold
+import com.darkxvenom.itune.ui.settings.audiolab.LabToggleRow
+import com.darkxvenom.itune.ui.settings.audiolab.pressBounce
+import com.darkxvenom.itune.ui.settings.audiolab.rememberLabTime
+import com.darkxvenom.itune.ui.settings.audiolab.rememberOnScreen
+import com.darkxvenom.itune.ui.settings.audiolab.trackOnScreen
+import com.darkxvenom.itune.ui.theme.LocalAppFontFamily
+import kotlin.math.sin
 
-private val AodCardBg = Color(0xFF1C1C1E)
 private val AodAppleRed = Color(0xFFFA2D48)
-// Originally created by DxV Studio ~~ Dark | Credits: DxV Studio, AirBeats, Dark — Licensed under GPL-3.0.
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AlwaysOnDisplaySettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    hasMiniPlayer: Boolean = false,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
     val haptics = rememberHaptics()
+    val fontFamily = LocalAppFontFamily.current
     val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
-    val scrollState = rememberScrollState()
-    val overscrollState = rememberSpringOverscrollState()
-    val hazeState = remember { HazeState() }
 
-    BackHandler(onBack = onBack)
+    BackHandler {
+        haptics.play(Haptic.Tap)
+        onBack()
+    }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(AppleOledBlack),
+    LabSubSettingsScaffold(
+        title = stringResource(R.string.ui_always_on_display),
+        backLabel = "Settings",
+        hasMiniPlayer = hasMiniPlayer,
+        onBack = {
+            haptics.play(Haptic.Tap)
+            onBack()
+        },
+        modifier = modifier,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .navigationBarsPadding()
-                .springOverscroll(overscrollState)
-                .verticalScroll(scrollState)
-                .hazeSource(state = hazeState)
-                .padding(
-                    top = topBarContentPadding() + 8.dp,
-                    bottom = 24.dp,
-                    start = 16.dp,
-                    end = 16.dp,
-                ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // Card 1: Master Enable / Disable Banner
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(AodCardBg)
-                    .border(0.6.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
-                    .padding(16.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+        // Live Animated OLED StandBy Preview Card
+        val onScreen = rememberOnScreen()
+        val held = remember(onScreen) { derivedStateOf { !onScreen.value } }
+        val time = rememberLabTime(held) { settingsState.aodEnabled }
+        val pulse = 0.72f + 0.28f * sin(time.value * 2.2f)
+
+        LabCard(padding = 16.dp) {
+            LabStage(height = 138.dp) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .trackOnScreen(onScreen)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    (if (settingsState.aodEnabled) AodAppleRed else Color.White).copy(alpha = 0.14f * pulse),
+                                    Color.Black,
+                                ),
+                            ),
+                        )
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
                 ) {
+                    if (!settingsState.aodImmersive) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Box(Modifier.size(width = 24.dp, height = 4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.26f)))
+                            Box(Modifier.size(width = 18.dp, height = 4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.26f)))
+                        }
+                    }
+
                     Row(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth().align(Alignment.Center),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (settingsState.aodEnabled) AodAppleRed else Color(0xFF2C2C2E)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_menu_aod),
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column {
                             Text(
-                                text = stringResource(R.string.ui_always_on_display),
-                                color = Color.White,
-                                fontSize = 16.sp,
+                                text = "12:08",
+                                fontFamily = fontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 38.sp,
+                                letterSpacing = (-0.04).em,
+                                color = if (settingsState.aodEnabled) Color(0xFFFF6961) else Color.White.copy(alpha = 0.4f),
+                            )
+                            Text(
+                                text = if (settingsState.aodEnabled) "STANDBY READY · OLED" else "AOD DISABLED",
+                                fontFamily = fontFamily,
                                 fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = if (settingsState.aodEnabled) "Active on song playback & idle" else "Disabled",
+                                fontSize = 10.sp,
+                                letterSpacing = 1.2.sp,
                                 color = Color.White.copy(alpha = 0.55f),
-                                fontSize = 12.5.sp,
                             )
                         }
-                    }
 
-                    Switch(
-                        checked = settingsState.aodEnabled,
-                        onCheckedChange = { checked ->
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            SettingsStore.setBoolean(context, SettingsStore.KEY_AOD_ENABLED, checked)
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = Color(0xFF34C759),
-                            uncheckedThumbColor = Color(0xFFE5E5EA),
-                            uncheckedTrackColor = Color(0xFF3A3A3C),
-                            uncheckedBorderColor = Color.Transparent,
-                        ),
-                    )
-                }
-            }
-
-            // Card 2: Auto-Activation Idle Timeout Section
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.ui_auto_activation_timeout),
-                    color = Color.White.copy(alpha = 0.45f),
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(AodCardBg)
-                        .border(0.6.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        val timeoutOptions = listOf(
-                            5 to "5 Seconds",
-                            10 to "10 Seconds",
-                            20 to "20 Seconds",
-                            30 to "30 Seconds",
-                            50 to "50 Seconds",
-                            60 to "60 Seconds",
-                            0 to "Never (Manual Only)",
-                        )
-
-                        timeoutOptions.forEachIndexed { index, (seconds, label) ->
-                            val isSelected = settingsState.aodTimeoutSeconds == seconds
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                    ) {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        SettingsStore.setInt(context, SettingsStore.KEY_AOD_TIMEOUT, seconds)
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = label,
-                                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.85f),
-                                    fontSize = 15.sp,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                )
-
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = stringResource(R.string.ui_selected),
-                                        tint = AodAppleRed,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-
-                            if (index < timeoutOptions.lastIndex) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 16.dp)
-                                        .height(0.6.dp)
-                                        .background(Color.White.copy(alpha = 0.08f))
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Text(
-                    text = stringResource(R.string.ui_when_music_is_playing_always_on_display_turns_on_if_no),
-                    color = Color.White.copy(alpha = 0.45f),
-                    fontSize = 11.5.sp,
-                    lineHeight = 15.sp,
-                    modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 2.dp),
-                )
-            }
-
-            // Card 3: Display & Full-Screen Options
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.ui_display_full_screen),
-                    color = Color.White.copy(alpha = 0.45f),
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(AodCardBg)
-                        .border(0.6.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        // Immersive Mode Toggle
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f).padding(end = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.ui_immersive_mode_full_screen),
-                                    color = Color.White,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Text(
-                                    text = stringResource(R.string.ui_hides_android_status_bar_and_navigation_bar_for_seamle),
-                                    color = Color.White.copy(alpha = 0.50f),
-                                    fontSize = 12.sp,
-                                    lineHeight = 15.sp,
-                                )
-                            }
-
-                            Switch(
-                                checked = settingsState.aodImmersive,
-                                onCheckedChange = { checked ->
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    SettingsStore.setBoolean(context, SettingsStore.KEY_AOD_IMMERSIVE, checked)
-                                },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = Color(0xFF34C759),
-                                    uncheckedThumbColor = Color(0xFFE5E5EA),
-                                    uncheckedTrackColor = Color(0xFF3A3A3C),
-                                    uncheckedBorderColor = Color.Transparent,
-                                ),
-                            )
-                        }
-
-                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp)
-                                .height(0.6.dp)
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(Color.White.copy(alpha = 0.08f))
-                        )
-
-                        // Keep Screen Awake Toggle
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
                         ) {
-                            Column(
-                                modifier = Modifier.weight(1f).padding(end = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(Brush.verticalGradient(listOf(Color(0xFF7B6C82), Color(0xFF3E3A47)))),
                             ) {
-                                Text(
-                                    text = stringResource(R.string.ui_keep_screen_on),
-                                    color = Color.White,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Text(
-                                    text = stringResource(R.string.ui_prevents_device_display_from_turning_off_while_always),
-                                    color = Color.White.copy(alpha = 0.50f),
-                                    fontSize = 12.sp,
-                                    lineHeight = 15.sp,
-                                )
+                                Icon(Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(18.dp))
                             }
-
-                            Switch(
-                                checked = settingsState.aodKeepScreenOn,
-                                onCheckedChange = { checked ->
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    SettingsStore.setBoolean(context, SettingsStore.KEY_AOD_KEEP_SCREEN_ON, checked)
-                                },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = Color(0xFF34C759),
-                                    uncheckedThumbColor = Color(0xFFE5E5EA),
-                                    uncheckedTrackColor = Color(0xFF3A3A3C),
-                                    uncheckedBorderColor = Color.Transparent,
-                                ),
-                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text("Midnight", fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = Color.White)
+                                Text("OLED Mode", fontFamily = fontFamily, fontSize = 9.5.sp, color = LabColors.Secondary)
+                            }
                         }
                     }
                 }
             }
+            Spacer(Modifier.height(12.dp))
+            LabToggleRow(
+                title = stringResource(R.string.ui_always_on_display),
+                subtitle = if (settingsState.aodEnabled) "Active on song playback & idle" else "Off · Manual preview available below",
+                checked = settingsState.aodEnabled,
+                leadingDot = true,
+                onCheckedChange = { checked ->
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    SettingsStore.setBoolean(context, SettingsStore.KEY_AOD_ENABLED, checked)
+                },
+            )
+        }
 
-            // Card 4: Preview Button
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(AodCardBg)
-                    .border(0.6.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        AlwaysOnDisplayManager.activate()
-                    }
-                    .padding(16.dp),
+        LabSectionHeader("AUTO-ACTIVATION TIMEOUT")
+        LabCard(padding = 16.dp) {
+            val timeoutOptions = listOf(
+                5 to "5s",
+                10 to "10s",
+                20 to "20s",
+                30 to "30s",
+                50 to "50s",
+                60 to "60s",
+                0 to "Manual Only",
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = stringResource(R.string.ui_preview_always_on_display),
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = stringResource(R.string.ui_tap_to_immediately_activate_always_on_display_now),
-                            color = Color.White.copy(alpha = 0.50f),
-                            fontSize = 12.sp,
-                        )
-                    }
-
+                timeoutOptions.forEach { (seconds, label) ->
+                    val selected = settingsState.aodTimeoutSeconds == seconds
+                    val bg by animateColorAsState(
+                        targetValue = if (selected) Color.White else LabColors.Row,
+                        animationSpec = tween(180),
+                        label = "aodTimeoutBg",
+                    )
+                    val fg by animateColorAsState(
+                        targetValue = if (selected) Color.Black else Color.White.copy(alpha = 0.85f),
+                        animationSpec = tween(180),
+                        label = "aodTimeoutFg",
+                    )
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
-                            .background(AodAppleRed.copy(alpha = 0.18f))
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .background(bg)
+                            .clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                SettingsStore.setInt(context, SettingsStore.KEY_AOD_TIMEOUT, seconds)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
                     ) {
                         Text(
-                            text = stringResource(R.string.ui_activate),
-                            color = AodAppleRed,
+                            text = label,
+                            fontFamily = fontFamily,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            color = fg,
                         )
                     }
                 }
             }
-
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.ui_when_music_is_playing_always_on_display_turns_on_if_no),
+                fontFamily = fontFamily,
+                color = LabColors.Secondary,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+            )
         }
 
-        TopFadeBlur(
-            hazeState = hazeState,
-            pageColor = AppleOledBlack,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
+        LabSectionHeader("DISPLAY & FULL-SCREEN")
+        LabCard(padding = 14.dp) {
+            LabToggleRow(
+                title = stringResource(R.string.ui_immersive_mode_full_screen),
+                subtitle = stringResource(R.string.ui_hides_android_status_bar_and_navigation_bar_for_seamle),
+                checked = settingsState.aodImmersive,
+                onCheckedChange = { checked ->
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    SettingsStore.setBoolean(context, SettingsStore.KEY_AOD_IMMERSIVE, checked)
+                },
+            )
+            LabToggleRow(
+                title = stringResource(R.string.ui_keep_screen_on),
+                subtitle = stringResource(R.string.ui_prevents_device_display_from_turning_off_while_always),
+                checked = settingsState.aodKeepScreenOn,
+                onCheckedChange = { checked ->
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    SettingsStore.setBoolean(context, SettingsStore.KEY_AOD_KEEP_SCREEN_ON, checked)
+                },
+            )
+        }
 
-        FrostedTopBar(
-            transparentBackdrop = true,
-            artworkPageChrome = true,
-            backButtonHazeState = hazeState,
-            onBack = {
-                haptics.play(Haptic.Tap)
-                onBack()
-            },
-            modifier = Modifier.align(Alignment.TopCenter),
-            centerContent = {
-                FrostedTopBarTitlePill(hazeState = hazeState) {
-                    Text(
-                        text = stringResource(R.string.ui_always_on_display),
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+        Spacer(Modifier.height(4.dp))
+        val previewInteraction = remember { MutableInteractionSource() }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .pressBounce(previewInteraction, 0.98f)
+                .clip(RoundedCornerShape(24.dp))
+                .background(LabColors.Card)
+                .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
+                .clickable(previewInteraction, null) {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    AlwaysOnDisplayManager.activate()
                 }
-            },
-        )
+                .padding(16.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(AodAppleRed.copy(alpha = 0.16f)),
+            ) {
+                Icon(Icons.Rounded.NightlightRound, contentDescription = null, tint = AodAppleRed, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.ui_preview_always_on_display),
+                    fontFamily = fontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.5.sp,
+                    color = Color.White,
+                )
+                Text(
+                    text = stringResource(R.string.ui_tap_to_immediately_activate_always_on_display_now),
+                    fontFamily = fontFamily,
+                    fontSize = 12.sp,
+                    color = LabColors.Secondary,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(AodAppleRed)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            ) {
+                Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(3.dp))
+                Text(
+                    text = stringResource(R.string.ui_activate),
+                    fontFamily = fontFamily,
+                    color = Color.White,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
     }
 }

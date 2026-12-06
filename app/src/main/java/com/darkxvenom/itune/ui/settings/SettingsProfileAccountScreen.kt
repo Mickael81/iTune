@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -131,10 +132,11 @@ import com.darkxvenom.itune.data.discord.DiscordPresenceManager
 import com.darkxvenom.itune.data.repository.AvatarManager
 import com.darkxvenom.itune.ishare.IShareSyncManager
 import com.darkxvenom.itune.ui.artist.components.BottomFadeScrim
-import com.darkxvenom.itune.ui.artist.components.FrostedTopBar
-import com.darkxvenom.itune.ui.artist.components.FrostedTopBarTitlePill
-import com.darkxvenom.itune.ui.artist.components.TopFadeBlur
-import com.darkxvenom.itune.ui.artist.components.topBarContentPadding
+import com.darkxvenom.itune.ui.artist.components.stableStatusBarInsets
+import com.darkxvenom.itune.ui.settings.audiolab.LabCollapsingTopBar
+import com.darkxvenom.itune.ui.settings.audiolab.LabColors
+import com.darkxvenom.itune.ui.settings.audiolab.LabExpandedHeaderHeight
+import com.darkxvenom.itune.ui.settings.audiolab.rememberLazyListCollapseProgress
 import com.darkxvenom.itune.ui.artist.haptics.Haptic
 import com.darkxvenom.itune.ui.artist.haptics.rememberHaptics
 import com.darkxvenom.itune.ui.artist.icons.SfIcons
@@ -213,9 +215,8 @@ fun SettingsProfileAccountScreen(
     val listState = rememberLazyListState()
     val overscrollState = rememberSpringOverscrollState()
     val hazeState = remember { HazeState() }
-    val isScrolled by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 70 }
-    }
+    val collapse = rememberLazyListCollapseProgress(listState)
+    val statusBarTop = stableStatusBarInsets().asPaddingValues().calculateTopPadding()
 
     fun commitName() {
         if (cleanName.isBlank()) return
@@ -244,7 +245,7 @@ fun SettingsProfileAccountScreen(
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(
-                    top = topBarContentPadding() + 8.dp,
+                    top = statusBarTop + LabExpandedHeaderHeight + 4.dp,
                     bottom = if (hasMiniPlayer) 200.dp else 120.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -252,18 +253,6 @@ fun SettingsProfileAccountScreen(
                     .fillMaxSize()
                     .springOverscroll(overscrollState),
             ) {
-                // Header
-                item(key = "profile_header") {
-                    Text(
-                        text = stringResource(R.string.ui_account),
-                        color = Color.White,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.6).sp,
-                        modifier = Modifier.padding(horizontal = 18.dp),
-                    )
-                }
-
                 // Tappable Memoji Avatar Hero opening AvatarSelectionDialog
                 item(key = "profile_avatar_hero") {
                     Column(
@@ -340,8 +329,8 @@ fun SettingsProfileAccountScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(ProfileCardGrey),
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(LabColors.Card),
                         ) {
                             // Editable Name row
                             Row(
@@ -483,8 +472,8 @@ fun SettingsProfileAccountScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(ProfileCardGrey),
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(LabColors.Card),
                         ) {
                             accounts.forEachIndexed { index, acc ->
                                 val isActive = acc.id == activeAccount?.id
@@ -1012,7 +1001,7 @@ fun SettingsProfileAccountScreen(
                             modifier = Modifier.padding(start = 12.dp, bottom = 7.dp),
                         )
                         Column(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ProfileCardGrey),
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(LabColors.Card),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().clickable {
@@ -1136,7 +1125,7 @@ fun SettingsProfileAccountScreen(
                             modifier = Modifier.padding(start = 12.dp, bottom = 7.dp),
                         )
                         Row(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ProfileCardGrey)
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(LabColors.Card)
                                 .clickable { haptics.play(Haptic.Tap); showAdvancedCookieLogin = true }
                                 .padding(horizontal = 16.dp, vertical = 15.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1155,29 +1144,16 @@ fun SettingsProfileAccountScreen(
                 }
             }
 
-            TopFadeBlur(
+            LabCollapsingTopBar(
+                title = stringResource(R.string.ui_account),
+                collapse = collapse,
                 hazeState = hazeState,
-                pageColor = AppleOledBlack,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
-
-            FrostedTopBar(
-                transparentBackdrop = true,
-                backButtonHazeState = hazeState,
-                onBack = onBack,
-                modifier = Modifier.align(Alignment.TopCenter),
-                centerContent = {
-                    if (isScrolled) {
-                        FrostedTopBarTitlePill(hazeState = hazeState) {
-                            Text(
-                                text = stringResource(R.string.ui_account),
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
+                backLabel = "Settings",
+                onBack = {
+                    haptics.play(Haptic.Tap)
+                    onBack()
                 },
+                modifier = Modifier.align(Alignment.TopCenter),
             )
 
             BottomFadeScrim(

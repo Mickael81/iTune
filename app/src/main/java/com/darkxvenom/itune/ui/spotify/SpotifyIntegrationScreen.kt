@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -96,10 +97,10 @@ import com.darkxvenom.itune.data.spotify.SpotifyPlaylist
 import com.darkxvenom.itune.data.spotify.SpotifyPlaylistAutoSyncManager
 import com.darkxvenom.itune.data.spotify.SpotifyTrack
 import com.darkxvenom.itune.ui.artist.components.BottomFadeScrim
-import com.darkxvenom.itune.ui.artist.components.FrostedTopBar
-import com.darkxvenom.itune.ui.artist.components.FrostedTopBarTitlePill
-import com.darkxvenom.itune.ui.artist.components.TopFadeBlur
-import com.darkxvenom.itune.ui.artist.components.topBarContentPadding
+import com.darkxvenom.itune.ui.artist.components.stableStatusBarInsets
+import com.darkxvenom.itune.ui.settings.audiolab.LabCollapsingTopBar
+import com.darkxvenom.itune.ui.settings.audiolab.LabExpandedHeaderHeight
+import com.darkxvenom.itune.ui.settings.audiolab.rememberLazyListCollapseProgress
 import com.darkxvenom.itune.ui.artist.icons.SfIcons
 import com.darkxvenom.itune.ui.theme.AppleMusicRed
 import com.darkxvenom.itune.ui.theme.AppleOledBlack
@@ -188,9 +189,8 @@ fun SpotifyIntegrationScreen(
 
     val listState = rememberLazyListState()
     val hazeState = remember { HazeState() }
-    val isScrolled by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 50 }
-    }
+    val collapse = rememberLazyListCollapseProgress(listState, forceCollapsed = openedPlaylist != null)
+    val statusBarTop = stableStatusBarInsets().asPaddingValues().calculateTopPadding()
 
     fun saveImportedTracksToLibrary(title: String, tracks: List<com.darkxvenom.itune.backend.MusicTrack>): com.darkxvenom.itune.data.library.UserPlaylist? {
         if (tracks.isEmpty()) return null
@@ -281,7 +281,7 @@ fun SpotifyIntegrationScreen(
                 val activePl = openedPlaylist!!
                 LazyColumn(
                     contentPadding = PaddingValues(
-                        top = topBarContentPadding() + 8.dp,
+                        top = statusBarTop + LabExpandedHeaderHeight + 4.dp,
                         bottom = if (hasMiniPlayer) 200.dp else 110.dp,
                     ),
                     modifier = Modifier.fillMaxSize(),
@@ -488,21 +488,27 @@ fun SpotifyIntegrationScreen(
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(
-                        top = topBarContentPadding() + 8.dp,
+                        top = statusBarTop + LabExpandedHeaderHeight + 4.dp,
                         bottom = if (hasMiniPlayer) 200.dp else 110.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    // Header
+                    // Header status pill banner
                     item(key = "spotify_header") {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 18.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(CardBg)
+                                .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+                                .padding(14.dp),
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(38.dp)
                                     .clip(CircleShape)
                                     .background(Color.White),
                                 contentAlignment = Alignment.Center,
@@ -510,24 +516,16 @@ fun SpotifyIntegrationScreen(
                                 Image(
                                     painter = painterResource(R.drawable.ic_spotify),
                                     contentDescription = stringResource(R.string.ui_spotify),
-                                    modifier = Modifier.size(28.dp),
+                                    modifier = Modifier.size(24.dp),
                                 )
                             }
                             Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.ui_spotify_canvas),
-                                    color = Color.White,
-                                    fontSize = 30.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = (-0.5).sp,
-                                )
-                                Text(
-                                    text = stringResource(R.string.ui_spotify_canvas_apple_music_tidal_community_motion_cove),
-                                    color = AppleTextSecondary,
-                                    fontSize = 13.sp,
-                                )
-                            }
+                            Text(
+                                text = stringResource(R.string.ui_spotify_canvas_apple_music_tidal_community_motion_cove),
+                                color = AppleTextSecondary,
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
 
@@ -537,8 +535,9 @@ fun SpotifyIntegrationScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(22.dp))
                                 .background(CardBg)
+                                .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -869,8 +868,9 @@ fun SpotifyIntegrationScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(22.dp))
                                 .background(CardBg)
+                                .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -1151,39 +1151,21 @@ fun SpotifyIntegrationScreen(
             }
         }
 
-        TopFadeBlur(
-            hazeState = hazeState,
-            pageColor = AppleOledBlack,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
         BottomFadeScrim(
             withMiniPlayer = hasMiniPlayer,
             pageColor = AppleOledBlack,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
 
-        FrostedTopBar(
-            transparentBackdrop = true,
-            artworkPageChrome = true,
-            backButtonHazeState = hazeState,
+        LabCollapsingTopBar(
+            title = openedPlaylist?.name ?: "Spotify & Canvas",
+            collapse = collapse,
+            hazeState = hazeState,
+            backLabel = if (openedPlaylist != null) "Spotify" else "Settings",
             onBack = {
                 if (openedPlaylist != null) openedPlaylist = null else onBack()
             },
             modifier = Modifier.align(Alignment.TopCenter),
-            centerContent = {
-                if (openedPlaylist != null || isScrolled) {
-                    FrostedTopBarTitlePill(hazeState = hazeState) {
-                        Text(
-                            text = openedPlaylist?.name ?: "Spotify & Canvas",
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            },
         )
 
         // Full-screen Spotify login browser overlay (same pattern as GoogleLoginScreen, outside hazeSource)
