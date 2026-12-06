@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -191,18 +192,29 @@ internal fun CustomisationSearchField(
 }
 
 @Composable
-internal fun VisualCardTitle(title: String, canReset: Boolean = false, onReset: (() -> Unit)? = null) {
+internal fun VisualCardTitle(
+    title: String,
+    canReset: Boolean = false,
+    onReset: (() -> Unit)? = null,
+    endPadding: Dp = VisualCardTextInset,
+) {
     val fontFamily = LocalAppFontFamily.current
     val haptic = LocalHapticFeedback.current
-    Row(modifier = Modifier.padding(start = VisualCardTextInset, top = VisualCardTextInset)) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(start = VisualCardTextInset, top = VisualCardTextInset, end = endPadding),
+    ) {
         Text(
             text = title,
             fontFamily = fontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 15.sp,
-            lineHeight = 16.sp,
+            lineHeight = 17.sp,
             letterSpacing = (-0.03).em,
             color = Color.White.copy(alpha = 0.9f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
         )
         if (onReset != null) {
             Icon(
@@ -210,14 +222,14 @@ internal fun VisualCardTitle(title: String, canReset: Boolean = false, onReset: 
                 contentDescription = "Reset",
                 tint = Color.White.copy(alpha = if (canReset) 0.85f else 0.25f),
                 modifier = Modifier
-                    .offset(x = 2.dp, y = (-7).dp)
-                    .size(32.dp)
+                    .offset(x = 2.dp, y = (-1).dp)
+                    .size(30.dp)
                     .clip(CircleShape)
                     .clickable(enabled = canReset) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onReset()
                     }
-                    .padding(7.dp),
+                    .padding(6.dp),
             )
         }
     }
@@ -504,12 +516,14 @@ internal fun VisualStyleCard(
         modifier = modifier
             .pressBounce(interaction, pressedScale = 0.97f)
             .fillMaxWidth()
-            .height(VisualStyleCardHeight)
+            .heightIn(min = VisualStyleCardHeight)
             .clip(VisualCardShape)
             .background(LabColors.Card)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
     ) {
-        CustomPreviewFrame(modifier = Modifier.align(Alignment.BottomEnd), content = preview)
+        Box(modifier = Modifier.matchParentSize()) {
+            CustomPreviewFrame(modifier = Modifier.align(Alignment.BottomEnd), content = preview)
+        }
         Text(
             text = category,
             fontFamily = fontFamily,
@@ -529,11 +543,11 @@ internal fun VisualStyleCard(
                 letterSpacing = (-0.04).em,
                 color = Color.White,
             ),
-            maxLines = 1,
-            autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = 30.sp),
+            maxLines = 2,
+            autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 30.sp),
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = VisualCardTextInset, bottom = 24.dp, end = VisualPreviewWidth + 24.dp),
+                .padding(start = VisualCardTextInset, top = 74.dp, bottom = 24.dp, end = VisualPreviewWidth + 24.dp),
         )
         Box(
             modifier = Modifier
@@ -561,19 +575,26 @@ internal fun EffectVisualCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(VisualStyleCardHeight)
+            .heightIn(min = VisualStyleCardHeight)
             .clip(VisualCardShape)
             .background(LabColors.Card)
             .border(0.6.dp, Color.White.copy(alpha = 0.08f), VisualCardShape),
     ) {
-        CustomPreviewFrame(
-            modifier = Modifier.align(Alignment.BottomEnd),
-            width = previewWidth,
-            top = 58.dp,
-            floating = floatingPreview,
-            content = preview,
+        Box(modifier = Modifier.matchParentSize()) {
+            CustomPreviewFrame(
+                modifier = Modifier.align(Alignment.BottomEnd),
+                width = previewWidth,
+                top = 60.dp,
+                floating = floatingPreview,
+                content = preview,
+            )
+        }
+        VisualCardTitle(
+            title = title,
+            canReset = canReset,
+            onReset = onReset,
+            endPadding = 74.dp,
         )
-        VisualCardTitle(title = title, canReset = canReset, onReset = onReset)
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
@@ -586,15 +607,18 @@ internal fun EffectVisualCard(
             ),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 12.dp, end = 14.dp)
+                .padding(top = 10.dp, end = 14.dp)
                 .scale(0.86f),
         )
         Column(
-            modifier = Modifier.padding(
-                start = VisualCardTextInset,
-                top = 52.dp,
-                end = previewWidth + 24.dp,
-            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = VisualCardTextInset,
+                    top = 56.dp,
+                    end = previewWidth + 26.dp,
+                    bottom = if (value != null) 66.dp else 18.dp,
+                ),
             content = content,
         )
         if (value != null) {
@@ -624,6 +648,21 @@ internal fun MiniPillSwitchRow(
     enabled: Boolean = true,
 ) {
     val fontFamily = LocalAppFontFamily.current
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) Color.White else Color.White.copy(alpha = 0.16f),
+        animationSpec = tween(180),
+        label = "miniSwitchTrack",
+    )
+    val thumbColor by animateColorAsState(
+        targetValue = if (checked) Color.Black else Color.White.copy(alpha = 0.78f),
+        animationSpec = tween(180),
+        label = "miniSwitchThumb",
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 18.dp else 2.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 560f),
+        label = "miniSwitchOffset",
+    )
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -631,31 +670,34 @@ internal fun MiniPillSwitchRow(
             .clip(VisualPillShape)
             .background(LabColors.Row)
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
-            .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
     ) {
         Text(
             text = title,
             fontFamily = fontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 11.5.sp,
+            lineHeight = 14.sp,
             color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(end = 6.dp),
         )
-        Switch(
-            checked = checked,
-            onCheckedChange = { if (enabled) onCheckedChange(it) },
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.Black,
-                checkedTrackColor = Color.White,
-                uncheckedThumbColor = Color.White.copy(alpha = 0.65f),
-                uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
-                uncheckedBorderColor = Color.Transparent,
-            ),
-            modifier = Modifier.scale(0.70f),
-        )
+        Box(
+            modifier = Modifier
+                .size(width = 36.dp, height = 20.dp)
+                .clip(CircleShape)
+                .background(trackColor),
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = thumbOffset)
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(thumbColor),
+            )
+        }
     }
 }
 
@@ -670,10 +712,10 @@ internal fun MiniSegmented(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(30.dp)
-            .clip(RoundedCornerShape(15.dp))
+            .height(34.dp)
+            .clip(RoundedCornerShape(17.dp))
             .background(Color.White.copy(alpha = 0.08f))
-            .padding(2.dp),
+            .padding(3.dp),
     ) {
         val seg = maxWidth / options.size.coerceAtLeast(1)
         val xOff by animateDpAsState(
@@ -686,25 +728,29 @@ internal fun MiniSegmented(
                 .offset(x = xOff)
                 .width(seg)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(13.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(Color.White),
         )
         Row(Modifier.fillMaxWidth().fillMaxHeight()) {
             options.forEachIndexed { idx, label ->
-                Text(
-                    text = label,
-                    fontFamily = fontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp,
-                    color = if (idx == selectedIndex) Color.Black else Color.White.copy(alpha = 0.8f),
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(13.dp))
-                        .clickable(enabled = enabled) { onSelect(idx) }
-                        .padding(top = 5.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(enabled = enabled) { onSelect(idx) },
+                ) {
+                    Text(
+                        text = label,
+                        fontFamily = fontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (idx == selectedIndex) Color.Black else Color.White.copy(alpha = 0.82f),
+                    )
+                }
             }
         }
     }

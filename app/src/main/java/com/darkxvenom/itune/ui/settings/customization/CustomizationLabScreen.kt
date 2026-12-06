@@ -15,6 +15,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -332,6 +333,15 @@ private fun CustomSectionBody(
                 previewWidth = 118.dp,
                 preview = { PlayerStyleLivePreview(styleKey = settings.playerStyle, settings = settings) },
             ) {
+                Text(
+                    text = "BACKDROP",
+                    fontFamily = fontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 9.5.sp,
+                    letterSpacing = 1.sp,
+                    color = LabColors.Secondary,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                )
                 MiniSegmented(
                     options = listOf("Dynamic", "Static"),
                     selectedIndex = if (settings.playerType == "Static") 1 else 0,
@@ -434,14 +444,25 @@ private fun CustomSectionBody(
                         onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_LIQUID_GLASS_NAV, it) },
                         enabled = blurOn,
                     )
-                    MiniSegmented(
-                        options = listOf("Low", "High"),
-                        selectedIndex = if (settings.blurHighQuality) 1 else 0,
-                        onSelect = { idx ->
-                            SettingsStore.setBoolean(context, SettingsStore.KEY_BLUR_HIGH_QUALITY, idx == 1)
-                        },
-                        enabled = blurOn,
-                    )
+                    Column {
+                        Text(
+                            text = "BLUR QUALITY",
+                            fontFamily = fontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 9.5.sp,
+                            letterSpacing = 1.sp,
+                            color = LabColors.Secondary,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                        )
+                        MiniSegmented(
+                            options = listOf("Balanced", "High"),
+                            selectedIndex = if (settings.blurHighQuality) 1 else 0,
+                            onSelect = { idx ->
+                                SettingsStore.setBoolean(context, SettingsStore.KEY_BLUR_HIGH_QUALITY, idx == 1)
+                            },
+                            enabled = blurOn,
+                        )
+                    }
                 }
             }
 
@@ -767,6 +788,7 @@ private fun SwipeConfigCard(
 ) {
     val fontFamily = LocalAppFontFamily.current
     var expanded by remember { mutableStateOf(false) }
+    val chevronDeg by animateFloatAsState(if (expanded) 180f else 0f, tween(200), label = "swipeChevron")
     LabCard(padding = 18.dp) {
         Text(
             text = title,
@@ -814,7 +836,9 @@ private fun SwipeConfigCard(
                 imageVector = Icons.Rounded.ExpandMore,
                 contentDescription = null,
                 tint = LabColors.Secondary,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer { rotationZ = chevronDeg },
             )
         }
 
@@ -922,7 +946,15 @@ private fun ActionPillTile(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Color.White)
-            Text(subtitle, fontFamily = fontFamily, fontSize = 12.sp, color = LabColors.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = subtitle,
+                fontFamily = fontFamily,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+                color = LabColors.Secondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         Spacer(Modifier.width(8.dp))
         Text(trailing, fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = LabColors.Secondary)
