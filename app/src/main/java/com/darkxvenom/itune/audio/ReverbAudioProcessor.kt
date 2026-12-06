@@ -15,6 +15,7 @@ import androidx.compose.runtime.Immutable
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
+import kotlinx.serialization.Serializable
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
@@ -24,6 +25,7 @@ import kotlin.math.roundToInt
 import kotlin.math.tanh
 
 @Immutable
+@Serializable
 data class ReverbSettings(
     val enabled: Boolean = false,
     val mix: Float = 0.5f,
