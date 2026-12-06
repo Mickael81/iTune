@@ -3778,7 +3778,7 @@ private fun buildSettingsSections(
             SettingsEntry.Action(
                 id = "swipes_gestures_studio",
                 title = "Swipes & Gestures Studio",
-                subtitle = "Swipe Right: ${state.swipeRightAction.label} · Swipe Left: ${state.swipeLeftAction.label}",
+                subtitle = "Swipe Right: ${state.swipeRightAction.title} · Swipe Left: ${state.swipeLeftAction.title}",
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf(
                     "swipe", "gestures", "swipe right", "swipe left", "play next", "queue",
