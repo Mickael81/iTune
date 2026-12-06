@@ -48,6 +48,7 @@ class LevelProbeProcessor : BaseAudioProcessor() {
     private var resetRequested = false
 
     private var channelCount = 2
+    private var sampleRate = 48_000
     private var encoding = C.ENCODING_PCM_16BIT
     private var analyze = false
     private var blockFrames = 4410
@@ -59,6 +60,7 @@ class LevelProbeProcessor : BaseAudioProcessor() {
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         channelCount = inputAudioFormat.channelCount
+        sampleRate = inputAudioFormat.sampleRate
         encoding = inputAudioFormat.encoding
         analyze = channelCount > 0 &&
             (encoding == C.ENCODING_PCM_16BIT || encoding == C.ENCODING_PCM_FLOAT)
@@ -71,7 +73,12 @@ class LevelProbeProcessor : BaseAudioProcessor() {
     override fun queueInput(inputBuffer: ByteBuffer) {
         val size = inputBuffer.remaining()
         if (size == 0) return
-        if (analyze) measure(inputBuffer)
+        if (analyze) {
+            if (LabAudioTap.wanted) {
+                LabAudioTap.write(inputBuffer, encoding, channelCount, sampleRate)
+            }
+            measure(inputBuffer)
+        }
         val output = replaceOutputBuffer(size)
         output.put(inputBuffer)
         output.flip()

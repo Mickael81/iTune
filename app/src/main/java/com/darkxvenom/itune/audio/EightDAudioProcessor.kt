@@ -44,6 +44,15 @@ class EightDAudioProcessor : BaseAudioProcessor() {
             field = value.coerceIn(1, 16)
         }
 
+    @Volatile
+    var rotationSpeedHzOverride: Float? = null
+
+    @Volatile
+    var depthOverride: Float? = null
+
+    @Volatile
+    var reverbLevelOverride: Float? = null
+
     private var sampleRate: Int = 44100
     private var orbitPhase: Double = 0.0
 
@@ -127,11 +136,14 @@ class EightDAudioProcessor : BaseAudioProcessor() {
         outputBuffer.order(ByteOrder.nativeOrder())
 
         val currentLevel = level
-        val orbitHz = 0.035 + (currentLevel - 1) * 0.0163
+        val orbitHz = (rotationSpeedHzOverride?.toDouble()?.coerceIn(0.03, 0.8)
+            ?: (0.035 + (currentLevel - 1) * 0.0163))
         val phaseIncrement = (2.0 * PI * orbitHz) / sampleRate
-        val depth = 0.45f + (currentLevel - 1) * (0.55f / 15f)
+        val depth = (depthOverride?.coerceIn(0f, 1f)
+            ?: (0.45f + (currentLevel - 1) * (0.55f / 15f)))
         val maxItdSamples = (0.00065f * sampleRate).coerceIn(12f, 40f)
-        val ambienceGain = 0.10f + (currentLevel - 1) * (0.12f / 15f)
+        val ambienceGain = (reverbLevelOverride?.coerceIn(0f, 1f)?.times(0.30f)
+            ?: (0.10f + (currentLevel - 1) * (0.12f / 15f)))
         val alphaStep = 1f / (sampleRate * 0.035f)
 
         val delaySize = delayBufferL.size

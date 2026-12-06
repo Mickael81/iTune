@@ -35,6 +35,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 @Immutable
 data class EqPresetSpec(
@@ -115,6 +121,31 @@ data class AudioEngineUiState(
     val bitPerfectEnabled: Boolean = false,
     val bitPerfectActive: Boolean = false,
     val pillBadge: PlayerPillBadge = PlayerPillBadge(R.drawable.graphic_eq, "iMusic • 128k", true),
+    // Studio / Audio Lab extended DSP states
+    val reverb: ReverbSettings = ReverbSettings(),
+    val eightDSpeedHz: Float = 0.15f,
+    val eightDDepth: Float = 0.85f,
+    val eightDReverbLevel: Float = 0.4f,
+    val spatialMode: SpatialMode = SpatialMode.CROSSFEED,
+    val spatialCutoffHz: Float = 700f,
+    val spatialFeedDb: Float = 4.5f,
+    val spatialSpeakerAngle: Float = 30f,
+    val spatialAmount: Float = 1f,
+    val monoEnabled: Boolean = false,
+    val loudness: LoudnessSettings = LoudnessSettings(),
+    val volumeCurve: VolumeCurveSettings = VolumeCurveSettings(),
+    val playbackSpeed: Float = 1f,
+    val preservePitch: Boolean = true,
+    val pitchSemitones: Float = 0f,
+    val eqNodes: List<ParametricEQBand> = StudioEqPresets.flatNodes(),
+    val eqPreampDb: Double = 0.0,
+    val eqAutoPreamp: Boolean = true,
+    val eqPresetId: String? = StudioEqPresets.FlatId,
+    val customEqPresets: List<CustomEqPreset> = emptyList(),
+    val autoEqCorrection: AutoEqCorrection? = null,
+    val autoEqCorrectionEnabled: Boolean = true,
+    val fxPresets: List<FxPreset> = emptyList(),
+    val activeFxPresetId: String? = null,
 )
 
 /**
@@ -133,7 +164,13 @@ object AudioEngineManager {
     val spatialProcessor = SpatialAudioProcessor()
     val eightDProcessor = EightDAudioProcessor()
     val lowPassProcessor = LowPassAudioProcessor()
+    val parametricEqProcessor = ParametricEqAudioProcessor()
+    val reverbProcessor = ReverbAudioProcessor()
+    val loudnessProcessor = LoudnessAudioProcessor()
     val visualizerManager = AudioVisualizerManager(scope)
+
+    private val studioJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val curveSamplingFrequencies = ResponseCurve.logSpaced(120)
 
     private var appContext: Context? = null
     private var prefs: SharedPreferences? = null
@@ -142,6 +179,7 @@ object AudioEngineManager {
     private var attachedSessionId: Int = C.AUDIO_SESSION_ID_UNSET
     private var sessionIdProvider: (() -> Int)? = null
     private var onApplyPlaybackParams: ((PlaybackParameters) -> Unit)? = null
+    private var onReapplyVolume: (() -> Unit)? = null
 
     private val _state = MutableStateFlow(AudioEngineUiState())
     val state: StateFlow<AudioEngineUiState> = _state.asStateFlow()
@@ -150,11 +188,13 @@ object AudioEngineManager {
         context: Context,
         getSessionId: () -> Int,
         applyPlaybackParams: (PlaybackParameters) -> Unit,
+        reapplyVolume: (() -> Unit)? = null,
     ) {
         val ctx = context.applicationContext
         appContext = ctx
         sessionIdProvider = getSessionId
         onApplyPlaybackParams = applyPlaybackParams
+        if (reapplyVolume != null) onReapplyVolume = reapplyVolume
 
         if (prefs == null) {
             prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -229,31 +269,180 @@ object AudioEngineManager {
 
     fun setEightDAudioLevel(level: Int) {
         val clamped = level.coerceIn(1, 16)
+        val hz = (0.035f + (clamped - 1) * 0.0163f).coerceIn(0.05f, 0.50f)
+        val depth = (0.45f + (clamped - 1) * (0.55f / 15f)).coerceIn(0f, 1f)
+        val rev = (0.20f + (clamped - 1) * (0.65f / 15f)).coerceIn(0f, 1f)
         updateAndSave { cur ->
-            prefs?.edit()?.putInt("eight_d_level", clamped)?.apply()
-            cur.copy(eightDAudioLevel = clamped)
+            prefs?.edit()?.apply {
+                putInt("eight_d_level", clamped)
+                putFloat("eight_d_speed_hz", hz)
+                putFloat("eight_d_depth", depth)
+                putFloat("eight_d_reverb", rev)
+                apply()
+            }
+            cur.copy(
+                eightDAudioLevel = clamped,
+                eightDSpeedHz = hz,
+                eightDDepth = depth,
+                eightDReverbLevel = rev,
+                activeFxPresetId = null,
+            )
+        }
+    }
+
+    fun updateEightD(
+        enabled: Boolean = _state.value.eightDAudioEnabled,
+        speedHz: Float = _state.value.eightDSpeedHz,
+        depth: Float = _state.value.eightDDepth,
+        reverbLevel: Float = _state.value.eightDReverbLevel,
+    ) {
+        val sHz = speedHz.coerceIn(0.05f, 0.50f)
+        val d = depth.coerceIn(0f, 1f)
+        val r = reverbLevel.coerceIn(0f, 1f)
+        val derivedLevel = (1 + ((sHz - 0.035f) / 0.0163f).roundToInt()).coerceIn(1, 16)
+        updateAndSave { cur ->
+            prefs?.edit()?.apply {
+                putBoolean("eight_d_enabled", enabled)
+                putInt("eight_d_level", derivedLevel)
+                putFloat("eight_d_speed_hz", sHz)
+                putFloat("eight_d_depth", d)
+                putFloat("eight_d_reverb", r)
+                apply()
+            }
+            cur.copy(
+                eightDAudioEnabled = enabled,
+                eightDAudioLevel = derivedLevel,
+                eightDSpeedHz = sHz,
+                eightDDepth = d,
+                eightDReverbLevel = r,
+                activeFxPresetId = null,
+            )
         }
     }
 
     fun setSpatialAudioEnabled(enabled: Boolean) {
         updateAndSave { cur ->
             prefs?.edit()?.putBoolean("spatial_enabled", enabled)?.apply()
-            cur.copy(spatialAudioEnabled = enabled)
+            cur.copy(spatialAudioEnabled = enabled, activeFxPresetId = null)
         }
     }
 
     fun setSpatialWidth(width: Float) {
         val clamped = width.coerceIn(1.0f, 3.0f)
+        val amt = ((clamped - 1.0f) / 2.0f).coerceIn(0f, 1f)
         updateAndSave { cur ->
-            prefs?.edit()?.putFloat("spatial_width", clamped)?.apply()
-            cur.copy(spatialWidth = clamped)
+            prefs?.edit()?.apply {
+                putFloat("spatial_width", clamped)
+                putFloat("spatial_amount", amt)
+                apply()
+            }
+            cur.copy(spatialWidth = clamped, spatialAmount = amt, activeFxPresetId = null)
         }
     }
 
     fun setSpatialCrossfeed(enabled: Boolean) {
         updateAndSave { cur ->
             prefs?.edit()?.putBoolean("spatial_crossfeed", enabled)?.apply()
-            cur.copy(spatialCrossfeed = enabled)
+            cur.copy(spatialCrossfeed = enabled, activeFxPresetId = null)
+        }
+    }
+
+    fun updateSpatial(
+        enabled: Boolean = _state.value.spatialAudioEnabled,
+        mode: SpatialMode = _state.value.spatialMode,
+        cutoffHz: Float = _state.value.spatialCutoffHz,
+        feedDb: Float = _state.value.spatialFeedDb,
+        speakerAngle: Float = _state.value.spatialSpeakerAngle,
+        amount: Float = _state.value.spatialAmount,
+    ) {
+        val cut = cutoffHz.coerceIn(300f, 1500f)
+        val feed = feedDb.coerceIn(1f, 15f)
+        val angle = speakerAngle.coerceIn(10f, 90f)
+        val amt = amount.coerceIn(0f, 1f)
+        val width = (1.0f + amt * 2.0f).coerceIn(1.0f, 3.0f)
+        updateAndSave { cur ->
+            prefs?.edit()?.apply {
+                putBoolean("spatial_enabled", enabled)
+                putString("spatial_mode", mode.name)
+                putFloat("spatial_cutoff_hz", cut)
+                putFloat("spatial_feed_db", feed)
+                putFloat("spatial_speaker_angle", angle)
+                putFloat("spatial_amount", amt)
+                putFloat("spatial_width", width)
+                apply()
+            }
+            cur.copy(
+                spatialAudioEnabled = enabled,
+                spatialMode = mode,
+                spatialCutoffHz = cut,
+                spatialFeedDb = feed,
+                spatialSpeakerAngle = angle,
+                spatialAmount = amt,
+                spatialWidth = width,
+                spatialCrossfeed = mode == SpatialMode.CROSSFEED,
+                activeFxPresetId = null,
+            )
+        }
+    }
+
+    fun setMonoEnabled(enabled: Boolean) {
+        updateAndSave { cur ->
+            prefs?.edit()?.putBoolean("mono_enabled", enabled)?.apply()
+            cur.copy(monoEnabled = enabled, activeFxPresetId = null)
+        }
+    }
+
+    fun updateReverb(transform: (ReverbSettings) -> ReverbSettings) {
+        updateAndSave { cur ->
+            val next = transform(cur.reverb)
+            prefs?.edit()?.putString("reverb_json", studioJson.encodeToString(next))?.apply()
+            cur.copy(reverb = next, activeFxPresetId = null)
+        }
+    }
+
+    fun updateLoudness(transform: (LoudnessSettings) -> LoudnessSettings) {
+        updateAndSave { cur ->
+            val next = transform(cur.loudness).let {
+                it.copy(boostDb = it.boostDb.coerceIn(0f, 12f), compression = it.compression.coerceIn(0f, 1f))
+            }
+            prefs?.edit()?.putString("loudness_json", studioJson.encodeToString(next))?.apply()
+            cur.copy(loudness = next, activeFxPresetId = null)
+        }
+    }
+
+    fun updateVolumeCurve(transform: (VolumeCurveSettings) -> VolumeCurveSettings) {
+        updateAndSave { cur ->
+            val next = transform(cur.volumeCurve).let {
+                it.copy(exponent = it.exponent.coerceIn(1f, 4f), limit = it.limit.coerceIn(0.2f, 1f))
+            }
+            prefs?.edit()?.putString("volume_curve_json", studioJson.encodeToString(next))?.apply()
+            cur.copy(volumeCurve = next, activeFxPresetId = null)
+        }
+        onReapplyVolume?.invoke()
+    }
+
+    fun shapeVolume(linearVolume: Float): Float = _state.value.volumeCurve.shape(linearVolume)
+
+    fun updatePlaybackSpeedPitch(
+        speed: Float = _state.value.playbackSpeed,
+        preservePitch: Boolean = _state.value.preservePitch,
+        pitchSemitones: Float = _state.value.pitchSemitones,
+    ) {
+        val spd = speed.coerceIn(0.5f, 2.0f)
+        val semi = pitchSemitones.coerceIn(-12f, 12f)
+        updateAndSave { cur ->
+            prefs?.edit()?.apply {
+                putFloat("fx_speed", spd)
+                putBoolean("fx_preserve_pitch", preservePitch)
+                putFloat("fx_pitch_semitones", semi)
+                apply()
+            }
+            cur.copy(
+                playbackSpeed = spd,
+                preservePitch = preservePitch,
+                pitchSemitones = semi,
+                activeFxPresetId = null,
+            )
         }
     }
 
@@ -273,16 +462,21 @@ object AudioEngineManager {
         if (bandIndex !in cur.eqBandsMb.indices) return
         val clamped = levelMb.coerceIn(cur.eqMinMb, cur.eqMaxMb)
         val updated = cur.eqBandsMb.toMutableList().apply { this[bandIndex] = clamped }
+        val updatedNodes = StudioEqPresets.fromFiveBandMb(updated, cur.eqFrequenciesHz)
         prefs?.edit()?.apply {
             putInt("eq_band_$bandIndex", clamped)
             putString("eq_preset", "Custom")
+            putString("eq_preset_id", null)
+            putString("eq_nodes_json", studioJson.encodeToString(updatedNodes))
             putBoolean("eq_enabled", true)
             apply()
         }
         _state.value = cur.copy(
             eqEnabled = !cur.bypassAllEffects,
             eqPreset = "Custom",
+            eqPresetId = null,
             eqBandsMb = updated,
+            eqNodes = updatedNodes,
         )
         reconcileAllEffects()
     }
@@ -295,18 +489,350 @@ object AudioEngineManager {
         val mapped = cur.eqBandsMb.indices.map { idx ->
             preset.levelsMb.getOrElse(idx) { 0 }.coerceIn(cur.eqMinMb, cur.eqMaxMb)
         }
+        val nodes = StudioEqPresets.fromFiveBandMb(mapped, cur.eqFrequenciesHz)
+        val presetId = StudioEqPresets.BuiltIn.firstOrNull { it.name.equals(preset.name, ignoreCase = true) }?.id
         prefs?.edit()?.apply {
             putBoolean("eq_enabled", preset.name != "Flat")
             putString("eq_preset", preset.name)
+            putString("eq_preset_id", presetId)
+            putString("eq_nodes_json", studioJson.encodeToString(nodes))
             mapped.forEachIndexed { idx, v -> putInt("eq_band_$idx", v) }
             apply()
         }
         _state.value = cur.copy(
             eqEnabled = !cur.bypassAllEffects && preset.name != "Flat",
             eqPreset = preset.name,
+            eqPresetId = presetId,
             eqBandsMb = mapped,
+            eqNodes = nodes,
         )
         reconcileAllEffects()
+    }
+
+    // ── Studio Parametric EQ, Custom Presets, AutoEQ & FX Presets ──
+
+    fun updateEqNode(index: Int, transform: (ParametricEQBand) -> ParametricEQBand) {
+        if (_state.value.lowPassFilterActive) LowPassFilterController.cancelActiveEffect()
+        val cur = _state.value
+        if (index !in cur.eqNodes.indices) return
+        val nextNodes = cur.eqNodes.toMutableList().apply { this[index] = transform(this[index]) }
+        val syncedMb = syncFiveBandFromNodes(nextNodes, cur)
+        prefs?.edit()?.apply {
+            putString("eq_nodes_json", studioJson.encodeToString(nextNodes))
+            putString("eq_preset_id", null)
+            putString("eq_preset", "Custom")
+            syncedMb.forEachIndexed { idx, v -> putInt("eq_band_$idx", v) }
+            apply()
+        }
+        _state.value = cur.copy(
+            eqNodes = nextNodes,
+            eqPresetId = null,
+            eqPreset = "Custom",
+            eqBandsMb = syncedMb,
+        )
+        reconcileAllEffects()
+    }
+
+    fun addEqNode(frequency: Double, gain: Double = 0.0): Int {
+        val cur = _state.value
+        if (cur.eqNodes.size >= ParametricEQ.MAX_BANDS) return -1
+        val node = ParametricEQBand(
+            frequency = frequency.coerceIn(20.0, 20_000.0),
+            gain = gain.coerceIn(-12.0, 12.0),
+            q = 1.0,
+            filterType = FilterType.PK,
+        )
+        val nextNodes = cur.eqNodes + node
+        prefs?.edit()?.apply {
+            putString("eq_nodes_json", studioJson.encodeToString(nextNodes))
+            putString("eq_preset_id", null)
+            putString("eq_preset", "Custom")
+            apply()
+        }
+        _state.value = cur.copy(eqNodes = nextNodes, eqPresetId = null, eqPreset = "Custom")
+        reconcileAllEffects()
+        return nextNodes.lastIndex
+    }
+
+    fun removeEqNode(index: Int) {
+        val cur = _state.value
+        if (cur.eqNodes.size <= 1 || index !in cur.eqNodes.indices) return
+        val nextNodes = cur.eqNodes.filterIndexed { i, _ -> i != index }
+        val syncedMb = syncFiveBandFromNodes(nextNodes, cur)
+        prefs?.edit()?.apply {
+            putString("eq_nodes_json", studioJson.encodeToString(nextNodes))
+            putString("eq_preset_id", null)
+            putString("eq_preset", "Custom")
+            syncedMb.forEachIndexed { idx, v -> putInt("eq_band_$idx", v) }
+            apply()
+        }
+        _state.value = cur.copy(eqNodes = nextNodes, eqPresetId = null, eqPreset = "Custom", eqBandsMb = syncedMb)
+        reconcileAllEffects()
+    }
+
+    fun applyStudioEqPreset(id: String) {
+        if (_state.value.lowPassFilterActive) LowPassFilterController.cancelActiveEffect()
+        val cur = _state.value
+        val builtIn = StudioEqPresets.BuiltIn.firstOrNull { it.id == id }
+        val custom = cur.customEqPresets.firstOrNull { it.id == id }
+        val nextNodes = builtIn?.nodes ?: custom?.nodes ?: return
+        val nextPreamp = custom?.preamp ?: cur.eqPreampDb
+        val nextName = builtIn?.name ?: custom?.name ?: "Custom"
+        val syncedMb = syncFiveBandFromNodes(nextNodes, cur)
+        prefs?.edit()?.apply {
+            putBoolean("eq_enabled", id != StudioEqPresets.FlatId || cur.eqEnabled)
+            putString("eq_preset_id", id)
+            putString("eq_preset", nextName)
+            putString("eq_nodes_json", studioJson.encodeToString(nextNodes))
+            putFloat("eq_preamp_db", nextPreamp.toFloat())
+            syncedMb.forEachIndexed { idx, v -> putInt("eq_band_$idx", v) }
+            apply()
+        }
+        _state.value = cur.copy(
+            eqEnabled = if (id == StudioEqPresets.FlatId) cur.eqEnabled else !cur.bypassAllEffects,
+            eqPresetId = id,
+            eqPreset = nextName,
+            eqNodes = nextNodes,
+            eqPreampDb = nextPreamp,
+            eqBandsMb = syncedMb,
+        )
+        reconcileAllEffects()
+    }
+
+    fun setEqPreampDb(db: Double) {
+        val clamped = db.coerceIn(-12.0, 6.0)
+        updateAndSave { cur ->
+            prefs?.edit()?.putFloat("eq_preamp_db", clamped.toFloat())?.apply()
+            cur.copy(eqPreampDb = clamped)
+        }
+    }
+
+    fun setEqAutoPreamp(enabled: Boolean) {
+        updateAndSave { cur ->
+            prefs?.edit()?.putBoolean("eq_auto_preamp", enabled)?.apply()
+            cur.copy(eqAutoPreamp = enabled)
+        }
+    }
+
+    fun autoHeadroomDb(s: AudioEngineUiState = _state.value): Double {
+        if (!s.eqAutoPreamp) return 0.0
+        val bands = activeEqBands(s)
+        if (bands.isEmpty()) return 0.0
+        val response = ResponseCurve(curveSamplingFrequencies).response(bands)
+        var worst = 0.0
+        for (i in curveSamplingFrequencies.indices) {
+            val over = response[i] - PeakLimiter.boostRoomDb(curveSamplingFrequencies[i])
+            if (over > worst) worst = over
+        }
+        return -worst
+    }
+
+    fun saveCustomEqPreset(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val cur = _state.value
+        val preset = CustomEqPreset(
+            id = "user_${System.currentTimeMillis()}",
+            name = trimmed,
+            nodes = cur.eqNodes,
+            preamp = cur.eqPreampDb,
+        )
+        val updated = cur.customEqPresets + preset
+        prefs?.edit()?.apply {
+            putString("custom_eq_presets_json", studioJson.encodeToString(updated))
+            putString("eq_preset_id", preset.id)
+            putString("eq_preset", preset.name)
+            apply()
+        }
+        _state.value = cur.copy(customEqPresets = updated, eqPresetId = preset.id, eqPreset = preset.name)
+    }
+
+    fun renameCustomEqPreset(id: String, name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val cur = _state.value
+        val updated = cur.customEqPresets.map { if (it.id == id) it.copy(name = trimmed) else it }
+        prefs?.edit()?.putString("custom_eq_presets_json", studioJson.encodeToString(updated))?.apply()
+        _state.value = cur.copy(
+            customEqPresets = updated,
+            eqPreset = if (cur.eqPresetId == id) trimmed else cur.eqPreset,
+        )
+    }
+
+    fun deleteCustomEqPreset(id: String) {
+        val cur = _state.value
+        val updated = cur.customEqPresets.filterNot { it.id == id }
+        val cleared = cur.eqPresetId == id
+        prefs?.edit()?.apply {
+            putString("custom_eq_presets_json", studioJson.encodeToString(updated))
+            if (cleared) {
+                putString("eq_preset_id", null)
+                putString("eq_preset", "Custom")
+            }
+            apply()
+        }
+        _state.value = cur.copy(
+            customEqPresets = updated,
+            eqPresetId = if (cleared) null else cur.eqPresetId,
+            eqPreset = if (cleared) "Custom" else cur.eqPreset,
+        )
+    }
+
+    fun setAutoEqCorrection(correction: AutoEqCorrection?) {
+        updateAndSave { cur ->
+            prefs?.edit()?.apply {
+                if (correction == null) remove("autoeq_correction_json")
+                else putString("autoeq_correction_json", studioJson.encodeToString(correction))
+                apply()
+            }
+            cur.copy(
+                autoEqCorrection = correction,
+                eqEnabled = if (correction != null && cur.autoEqCorrectionEnabled) !cur.bypassAllEffects else cur.eqEnabled,
+            )
+        }
+    }
+
+    fun setAutoEqCorrectionEnabled(enabled: Boolean) {
+        updateAndSave { cur ->
+            prefs?.edit()?.putBoolean("autoeq_enabled", enabled)?.apply()
+            cur.copy(autoEqCorrectionEnabled = enabled)
+        }
+    }
+
+    fun saveFxPreset(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val s = _state.value
+        val preset = FxPreset(
+            id = "fx_${System.currentTimeMillis()}",
+            name = trimmed,
+            dolbyAtmosEnabled = s.dolbyAtmosEnabled,
+            dolbyWidthWide = s.dolbyWidthWide,
+            eightDAudioEnabled = s.eightDAudioEnabled,
+            eightDSpeedHz = s.eightDSpeedHz,
+            eightDDepth = s.eightDDepth,
+            eightDReverbLevel = s.eightDReverbLevel,
+            spatialAudioEnabled = s.spatialAudioEnabled,
+            spatialMode = s.spatialMode,
+            spatialCutoffHz = s.spatialCutoffHz,
+            spatialFeedDb = s.spatialFeedDb,
+            spatialSpeakerAngle = s.spatialSpeakerAngle,
+            spatialAmount = s.spatialAmount,
+            monoEnabled = s.monoEnabled,
+            reverb = s.reverb,
+            loudness = s.loudness,
+            volumeCurve = s.volumeCurve,
+            playbackSpeed = s.playbackSpeed,
+            preservePitch = s.preservePitch,
+            pitchSemitones = s.pitchSemitones,
+        )
+        val updated = s.fxPresets + preset
+        prefs?.edit()?.apply {
+            putString("fx_presets_json", studioJson.encodeToString(updated))
+            putString("fx_active_preset_id", preset.id)
+            apply()
+        }
+        _state.value = s.copy(fxPresets = updated, activeFxPresetId = preset.id)
+    }
+
+    fun applyFxPreset(id: String) {
+        val cur = _state.value
+        val p = cur.fxPresets.firstOrNull { it.id == id } ?: return
+        val derived8D = (1 + ((p.eightDSpeedHz - 0.035f) / 0.0163f).roundToInt()).coerceIn(1, 16)
+        updateAndSave {
+            prefs?.edit()?.apply {
+                putBoolean("dolby_enabled", p.dolbyAtmosEnabled)
+                putBoolean("dolby_wide", p.dolbyWidthWide)
+                putBoolean("eight_d_enabled", p.eightDAudioEnabled)
+                putInt("eight_d_level", derived8D)
+                putFloat("eight_d_speed_hz", p.eightDSpeedHz)
+                putFloat("eight_d_depth", p.eightDDepth)
+                putFloat("eight_d_reverb", p.eightDReverbLevel)
+                putBoolean("spatial_enabled", p.spatialAudioEnabled)
+                putString("spatial_mode", p.spatialMode.name)
+                putFloat("spatial_cutoff_hz", p.spatialCutoffHz)
+                putFloat("spatial_feed_db", p.spatialFeedDb)
+                putFloat("spatial_speaker_angle", p.spatialSpeakerAngle)
+                putFloat("spatial_amount", p.spatialAmount)
+                putFloat("spatial_width", (1.0f + p.spatialAmount * 2.0f).coerceIn(1f, 3f))
+                putBoolean("mono_enabled", p.monoEnabled)
+                putString("reverb_json", studioJson.encodeToString(p.reverb))
+                putString("loudness_json", studioJson.encodeToString(p.loudness))
+                putString("volume_curve_json", studioJson.encodeToString(p.volumeCurve))
+                putFloat("fx_speed", p.playbackSpeed)
+                putBoolean("fx_preserve_pitch", p.preservePitch)
+                putFloat("fx_pitch_semitones", p.pitchSemitones)
+                putString("fx_active_preset_id", p.id)
+                apply()
+            }
+            cur.copy(
+                dolbyAtmosEnabled = p.dolbyAtmosEnabled,
+                dolbyWidthWide = p.dolbyWidthWide,
+                eightDAudioEnabled = p.eightDAudioEnabled,
+                eightDAudioLevel = derived8D,
+                eightDSpeedHz = p.eightDSpeedHz,
+                eightDDepth = p.eightDDepth,
+                eightDReverbLevel = p.eightDReverbLevel,
+                spatialAudioEnabled = p.spatialAudioEnabled,
+                spatialMode = p.spatialMode,
+                spatialCutoffHz = p.spatialCutoffHz,
+                spatialFeedDb = p.spatialFeedDb,
+                spatialSpeakerAngle = p.spatialSpeakerAngle,
+                spatialAmount = p.spatialAmount,
+                spatialWidth = (1.0f + p.spatialAmount * 2.0f).coerceIn(1f, 3f),
+                spatialCrossfeed = p.spatialMode == SpatialMode.CROSSFEED,
+                monoEnabled = p.monoEnabled,
+                reverb = p.reverb,
+                loudness = p.loudness,
+                volumeCurve = p.volumeCurve,
+                playbackSpeed = p.playbackSpeed,
+                preservePitch = p.preservePitch,
+                pitchSemitones = p.pitchSemitones,
+                activeFxPresetId = p.id,
+            )
+        }
+        onReapplyVolume?.invoke()
+    }
+
+    fun releaseFxPreset() {
+        prefs?.edit()?.remove("fx_active_preset_id")?.apply()
+        _state.value = _state.value.copy(activeFxPresetId = null)
+    }
+
+    fun renameFxPreset(id: String, name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val cur = _state.value
+        val updated = cur.fxPresets.map { if (it.id == id) it.copy(name = trimmed) else it }
+        prefs?.edit()?.putString("fx_presets_json", studioJson.encodeToString(updated))?.apply()
+        _state.value = cur.copy(fxPresets = updated)
+    }
+
+    fun deleteFxPreset(id: String) {
+        val cur = _state.value
+        val updated = cur.fxPresets.filterNot { it.id == id }
+        val activeId = if (cur.activeFxPresetId == id) null else cur.activeFxPresetId
+        prefs?.edit()?.apply {
+            putString("fx_presets_json", studioJson.encodeToString(updated))
+            if (activeId == null) remove("fx_active_preset_id")
+            apply()
+        }
+        _state.value = cur.copy(fxPresets = updated, activeFxPresetId = activeId)
+    }
+
+    private fun syncFiveBandFromNodes(nodes: List<ParametricEQBand>, cur: AudioEngineUiState): List<Int> =
+        cur.eqFrequenciesHz.mapIndexed { idx, hz ->
+            val targetFreq = hz.toDouble()
+            val nearest = nodes.minByOrNull { abs(it.frequency - targetFreq) }
+            val mb = ((nearest?.gain ?: 0.0) * 100.0).roundToInt()
+            mb.coerceIn(cur.eqMinMb, cur.eqMaxMb)
+        }
+
+    private fun activeEqBands(s: AudioEngineUiState): List<ParametricEQBand> = buildList {
+        addAll(s.eqNodes.filter { it.enabled })
+        if (s.autoEqCorrectionEnabled) {
+            s.autoEqCorrection?.filters?.filterTo(this) { it.enabled }
+        }
     }
 
     fun setLowPassFilterEnabled(enabled: Boolean) {
@@ -425,7 +951,9 @@ object AudioEngineManager {
     }
 
     fun resetEqualizer() {
-        applyEqPreset(AirBeatsEqPresets.first())
+        applyStudioEqPreset(StudioEqPresets.FlatId)
+        setEqualizerEnabled(false)
+        setEqPreampDb(0.0)
     }
 
     fun setDjEnabled(enabled: Boolean) {
@@ -686,22 +1214,37 @@ object AudioEngineManager {
 
         lowPassProcessor.bypass = locked
 
-        // 1. Spatial & Dolby Atmos PCM processor
+        // 1. Spatial, Mono & Dolby Atmos PCM processor
         spatialProcessor.bypass = locked
         spatialProcessor.enabled = !locked && (s.dolbyAtmosEnabled || s.spatialAudioEnabled)
+        spatialProcessor.mono = !locked && s.monoEnabled
         spatialProcessor.widthGain = when {
             s.dolbyAtmosEnabled && s.dolbyWidthWide -> 2.75f
             s.dolbyAtmosEnabled -> 2.25f
             else -> s.spatialWidth
         }
         spatialProcessor.crossfeedEnabled = if (s.dolbyAtmosEnabled) true else s.spatialCrossfeed
+        spatialProcessor.mode = if (s.dolbyAtmosEnabled) SpatialMode.CROSSFEED else s.spatialMode
+        spatialProcessor.cutoffHz = s.spatialCutoffHz
+        spatialProcessor.feedDb = s.spatialFeedDb
+        spatialProcessor.speakerAngle = s.spatialSpeakerAngle
+        spatialProcessor.amount = if (s.dolbyAtmosEnabled) 1.0f else s.spatialAmount
 
         // 2. 8D 360° Orbital PCM processor
         eightDProcessor.bypass = locked
         eightDProcessor.enabled = !locked && s.eightDAudioEnabled
         eightDProcessor.level = s.eightDAudioLevel
+        eightDProcessor.rotationSpeedHzOverride = s.eightDSpeedHz
+        eightDProcessor.depthOverride = s.eightDDepth
+        eightDProcessor.reverbLevelOverride = s.eightDReverbLevel
 
-        // 3. DJ Studio PCM processor + ExoPlayer speed/pitch
+        // 2b. Stereo Freeverb Reverb & Loudness Compressor processors
+        reverbProcessor.bypass = locked
+        reverbProcessor.settings = s.reverb
+        loudnessProcessor.bypass = locked
+        loudnessProcessor.settings = s.loudness
+
+        // 3. DJ Studio PCM processor + ExoPlayer speed/pitch (combining DJ Deck & Audio FX Speed)
         djProcessor.bypass = locked
         djProcessor.enabled = !locked && s.djEnabled
         djProcessor.echoEnabled = s.echoEnabled
@@ -715,22 +1258,41 @@ object AudioEngineManager {
         djProcessor.flangerDepth = s.flangerDepth
         djProcessor.saturation = s.saturation
 
-        val effSpeed = if (locked || !s.djEnabled) 1.0f else s.tempoSpeed
-        val effPitch = if (locked || !s.djEnabled) 1.0f else s.pitch
+        val djSpeed = if (!locked && s.djEnabled) s.tempoSpeed else 1.0f
+        val djPitch = if (!locked && s.djEnabled) s.pitch else 1.0f
+        val fxPitch = if (!locked) {
+            if (s.preservePitch) 2f.pow(s.pitchSemitones / 12f) else s.playbackSpeed
+        } else {
+            1.0f
+        }
+        val effSpeed = (if (locked) 1.0f else s.playbackSpeed * djSpeed).coerceIn(0.25f, 4.0f)
+        val effPitch = (if (locked) 1.0f else fxPitch * djPitch).coerceIn(0.25f, 4.0f)
         onApplyPlaybackParams?.invoke(PlaybackParameters(effSpeed, effPitch))
 
-        // 4. Hardware Equalizer
+        // 4. Parametric 64-bit Biquad EQ (handles multi-node, AutoEQ, Shelf/Pass, Preamp) & Hardware 5-band fallback
         val eq = hardwareEq
         val sid = sessionIdProvider?.invoke() ?: C.AUDIO_SESSION_ID_UNSET
-        val eqActive = !locked && (s.eqEnabled || s.lowPassFilterActive)
-        if (eq == null && sid > 0 && eqActive) {
+        val parametricActive = !locked && !s.lowPassFilterActive && s.eqEnabled
+        val hwEqActive = !locked && s.lowPassFilterActive
+        parametricEqProcessor.bypass = locked
+        if (parametricActive) {
+            val bands = activeEqBands(s)
+            val totalPreamp = s.eqPreampDb + autoHeadroomDb(s) + (if (s.autoEqCorrectionEnabled) s.autoEqCorrection?.preamp ?: 0.0 else 0.0)
+            parametricEqProcessor.applyProfile(ParametricEQ(preamp = totalPreamp, bands = bands))
+        } else {
+            parametricEqProcessor.disable()
+        }
+
+        if (eq == null && sid > 0 && hwEqActive) {
             setupHardwareEqualizer(sid)
         } else if (eq != null) {
             runCatching {
-                eq.enabled = eqActive
-                s.eqBandsMb.forEachIndexed { i, lvl ->
-                    if (i < eq.numberOfBands) {
-                        eq.setBandLevel(i.toShort(), lvl.coerceIn(s.eqMinMb, s.eqMaxMb).toShort())
+                eq.enabled = hwEqActive
+                if (hwEqActive) {
+                    s.eqBandsMb.forEachIndexed { i, lvl ->
+                        if (i < eq.numberOfBands) {
+                            eq.setBandLevel(i.toShort(), lvl.coerceIn(s.eqMinMb, s.eqMaxMb).toShort())
+                        }
                     }
                 }
             }
@@ -825,19 +1387,64 @@ object AudioEngineManager {
         val profile = runCatching {
             NormalizationProfile.valueOf(p.getString("norm_profile", NormalizationProfile.STREAMING.name) ?: "")
         }.getOrDefault(NormalizationProfile.STREAMING)
+        val reverb = p.getString("reverb_json", null)?.let { raw ->
+            runCatching { studioJson.decodeFromString<ReverbSettings>(raw) }.getOrNull()
+        } ?: ReverbSettings()
+        val loudness = p.getString("loudness_json", null)?.let { raw ->
+            runCatching { studioJson.decodeFromString<LoudnessSettings>(raw) }.getOrNull()
+        } ?: LoudnessSettings()
+        val volumeCurve = p.getString("volume_curve_json", null)?.let { raw ->
+            runCatching { studioJson.decodeFromString<VolumeCurveSettings>(raw) }.getOrNull()
+        } ?: VolumeCurveSettings()
+        val eqNodes = p.getString("eq_nodes_json", null)?.let { raw ->
+            runCatching { studioJson.decodeFromString<List<ParametricEQBand>>(raw) }.getOrNull()
+        }?.takeIf { it.isNotEmpty() } ?: StudioEqPresets.fromFiveBandMb(bands)
+        val customEqPresets = p.getString("custom_eq_presets_json", null)?.let { raw ->
+            runCatching { studioJson.decodeFromString<List<CustomEqPreset>>(raw) }.getOrNull()
+        } ?: emptyList()
+        val autoEq = p.getString("autoeq_correction_json", null)?.let { raw ->
+            runCatching { studioJson.decodeFromString<AutoEqCorrection>(raw) }.getOrNull()
+        }
+        val fxPresets = p.getString("fx_presets_json", null)?.let { raw ->
+            runCatching { studioJson.decodeFromString<List<FxPreset>>(raw) }.getOrNull()
+        } ?: emptyList()
+        val spatialMode = runCatching {
+            SpatialMode.valueOf(p.getString("spatial_mode", SpatialMode.CROSSFEED.name) ?: SpatialMode.CROSSFEED.name)
+        }.getOrDefault(SpatialMode.CROSSFEED)
+
+        val eightDLevel = p.getInt("eight_d_level", 8).coerceIn(1, 16)
+        val eightDSpeedHz = p.getFloat("eight_d_speed_hz", 0.035f + (eightDLevel - 1) * 0.0163f).coerceIn(0.05f, 0.50f)
+        val eightDDepth = p.getFloat("eight_d_depth", 0.85f).coerceIn(0f, 1f)
+        val eightDReverb = p.getFloat("eight_d_reverb", 0.4f).coerceIn(0f, 1f)
 
         _state.value = AudioEngineUiState(
             dolbyAtmosEnabled = p.getBoolean("dolby_enabled", false),
             dolbyHardwareSupported = hasAtmosDecoder,
             dolbyWidthWide = p.getBoolean("dolby_wide", true),
             eightDAudioEnabled = p.getBoolean("eight_d_enabled", false),
-            eightDAudioLevel = p.getInt("eight_d_level", 8).coerceIn(1, 16),
+            eightDAudioLevel = eightDLevel,
+            eightDSpeedHz = eightDSpeedHz,
+            eightDDepth = eightDDepth,
+            eightDReverbLevel = eightDReverb,
             spatialAudioEnabled = p.getBoolean("spatial_enabled", false),
             spatialWidth = p.getFloat("spatial_width", 2.5f).coerceIn(1.0f, 3.0f),
             spatialCrossfeed = p.getBoolean("spatial_crossfeed", true),
+            spatialMode = spatialMode,
+            spatialCutoffHz = p.getFloat("spatial_cutoff_hz", 700f).coerceIn(300f, 1500f),
+            spatialFeedDb = p.getFloat("spatial_feed_db", 4.5f).coerceIn(1f, 15f),
+            spatialSpeakerAngle = p.getFloat("spatial_speaker_angle", 30f).coerceIn(10f, 90f),
+            spatialAmount = p.getFloat("spatial_amount", 1f).coerceIn(0f, 1f),
+            monoEnabled = p.getBoolean("mono_enabled", false),
             eqEnabled = p.getBoolean("eq_enabled", false),
             eqPreset = p.getString("eq_preset", "Flat") ?: "Flat",
+            eqPresetId = p.getString("eq_preset_id", StudioEqPresets.FlatId),
             eqBandsMb = bands,
+            eqNodes = eqNodes,
+            eqPreampDb = p.getFloat("eq_preamp_db", 0f).toDouble().coerceIn(-12.0, 6.0),
+            eqAutoPreamp = p.getBoolean("eq_auto_preamp", true),
+            customEqPresets = customEqPresets,
+            autoEqCorrection = autoEq,
+            autoEqCorrectionEnabled = p.getBoolean("autoeq_enabled", true),
             djEnabled = p.getBoolean("dj_enabled", false),
             djBoostEnabled = p.getBoolean("dj_boost_enabled", false),
             djBoostPercent = p.getInt("dj_boost_percent", 100).coerceIn(100, 200),
@@ -846,6 +1453,14 @@ object AudioEngineManager {
             normalizationOffsetMb = p.getInt("norm_offset_mb", 0).coerceIn(-1200, 1200),
             bypassAllEffects = p.getBoolean("bypass_all", false),
             lowPassFilterEnabled = p.getBoolean("low_pass_filter_enabled", false),
+            reverb = reverb,
+            loudness = loudness,
+            volumeCurve = volumeCurve,
+            playbackSpeed = p.getFloat("fx_speed", 1f).coerceIn(0.5f, 2f),
+            preservePitch = p.getBoolean("fx_preserve_pitch", true),
+            pitchSemitones = p.getFloat("fx_pitch_semitones", 0f).coerceIn(-12f, 12f),
+            fxPresets = fxPresets,
+            activeFxPresetId = p.getString("fx_active_preset_id", null),
         )
     }
 }
@@ -878,6 +1493,11 @@ internal fun resolveAudioEnginePillBadge(
         !locked && s.djEnabled -> PlayerPillBadge(
             iconRes = R.drawable.ic_dj_console,
             text = "DJ Studio",
+            isBrandedITune = false,
+        )
+        !locked && s.reverb.enabled -> PlayerPillBadge(
+            iconRes = R.drawable.graphic_eq,
+            text = "Reverb",
             isBrandedITune = false,
         )
         !locked && s.spatialAudioEnabled -> PlayerPillBadge(

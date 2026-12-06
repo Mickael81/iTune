@@ -45,6 +45,9 @@ data class SettingsUiState(
     val crossfadeDuration: String = "Off",
     val autoMix: Boolean = false,
     val automixEnabled: Boolean = false,
+    val transitionAutoCrossfade: Boolean = false,
+    val transitionMixStyle: String = "Auto",
+    val transitionMixLength: String = "Medium",
     val afterglowDuration: String = "Off",
     val soundCheck: Boolean = true,
     val animatedArtwork: Boolean = true,
@@ -181,6 +184,9 @@ object SettingsStore {
     const val KEY_EQ_PRESET = "eq_preset"
     const val KEY_CROSSFADE = "crossfade_duration"
     const val KEY_AUTOMIX = "automix_enabled"
+    const val KEY_TRANSITION_AUTO_CROSSFADE = "transition_auto_crossfade"
+    const val KEY_TRANSITION_MIX_STYLE = "transition_mix_style"
+    const val KEY_TRANSITION_MIX_LENGTH = "transition_mix_length"
     const val KEY_AFTERGLOW_DURATION = "afterglow_duration"
     const val KEY_SOUND_CHECK = "sound_check"
     const val KEY_ANIMATED_ARTWORK = "animated_artwork"
@@ -387,13 +393,11 @@ object SettingsStore {
 
     fun localeSignature(): String = "${effectiveHl()}|${effectiveGl()}"
 
-    fun parseCrossfadeDurationMs(setting: String): Int = when (setting.trim().lowercase()) {
-        "2 sec" -> 2000
-        "4 sec" -> 4000
-        "6 sec" -> 6000
-        "8 sec" -> 8000
-        "12 sec" -> 12000
-        else -> 0
+    fun parseCrossfadeDurationMs(setting: String): Int {
+        val cleaned = setting.trim().lowercase()
+        if (cleaned == "off" || cleaned.isEmpty()) return 0
+        val secs = cleaned.removeSuffix("seconds").removeSuffix("sec").trim().toIntOrNull()
+        return if (secs != null && secs in 1..20) secs * 1000 else 0
     }
 
     val crossfadeDurationMs: Int get() = parseCrossfadeDurationMs(_state.value.crossfadeDuration)
@@ -418,6 +422,7 @@ object SettingsStore {
             KEY_SPLASH_SCREEN -> cur.copy(splashScreenEnabled = value)
             KEY_DOLBY_ATMOS -> cur.copy(dolbyAtmos = value)
             KEY_AUTOMIX -> cur.copy(autoMix = value, automixEnabled = value)
+            KEY_TRANSITION_AUTO_CROSSFADE -> cur.copy(transitionAutoCrossfade = value)
             KEY_LOSSLESS_AUDIO -> cur.copy(losslessAudio = value)
             KEY_JIOSAAVN_PROVIDER -> cur.copy(jioSaavnProvider = value)
             KEY_UPGRADE_CACHED -> cur.copy(upgradeCachedSongs = value)
@@ -535,6 +540,8 @@ object SettingsStore {
             KEY_PCM_OUTPUT_FORMAT -> cur.copy(pcmOutputFormat = if (normalized == "32-bit float PCM") normalized else "16-bit PCM")
             KEY_EQ_PRESET -> cur.copy(eqPreset = normalized)
             KEY_CROSSFADE -> cur.copy(crossfadeDuration = normalized)
+            KEY_TRANSITION_MIX_STYLE -> cur.copy(transitionMixStyle = normalized)
+            KEY_TRANSITION_MIX_LENGTH -> cur.copy(transitionMixLength = normalized)
             KEY_AFTERGLOW_DURATION -> cur.copy(afterglowDuration = normalizeAfterglowDuration(normalized))
             KEY_CELLULAR_STREAMING -> cur.copy(cellularStreaming = normalized)
             KEY_OPTIMIZE_STORAGE -> cur.copy(optimizeStorage = normalized)
@@ -913,6 +920,9 @@ object SettingsStore {
             crossfadeDuration = p.getString(KEY_CROSSFADE, "Off") ?: "Off",
             autoMix = p.getBoolean(KEY_AUTOMIX, false),
             automixEnabled = p.getBoolean(KEY_AUTOMIX, false),
+            transitionAutoCrossfade = p.getBoolean(KEY_TRANSITION_AUTO_CROSSFADE, false),
+            transitionMixStyle = p.getString(KEY_TRANSITION_MIX_STYLE, "Auto") ?: "Auto",
+            transitionMixLength = p.getString(KEY_TRANSITION_MIX_LENGTH, "Medium") ?: "Medium",
             afterglowDuration = p.getString(KEY_AFTERGLOW_DURATION, "Off") ?: "Off",
             soundCheck = p.getBoolean(KEY_SOUND_CHECK, true),
             animatedArtwork = p.getBoolean(KEY_ANIMATED_ARTWORK, true),

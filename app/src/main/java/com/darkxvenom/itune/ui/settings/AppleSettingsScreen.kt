@@ -363,6 +363,9 @@ fun AppleSettingsScreen(
 
     var activePicker by remember { mutableStateOf<SettingsEntry.Picker?>(null) }
     var activeAudioEffectPage by remember { mutableStateOf<EnginePopupPage?>(null) }
+    var activeAudioEffectTransition by remember { mutableStateOf(false) }
+    var lastAudioEffectPage by remember { mutableStateOf(EnginePopupPage.MAIN) }
+    var lastAudioEffectTransition by remember { mutableStateOf(false) }
     var showProfileAccount by remember { mutableStateOf(false) }
     var showLyricsSettings by rememberSaveable { mutableStateOf(false) }
     var showDeveloperNews by rememberSaveable { mutableStateOf(false) }
@@ -541,7 +544,18 @@ fun AppleSettingsScreen(
             dynamicIslandEnabled = dynamicIslandConfig.enabled && (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || android.provider.Settings.canDrawOverlays(context)),
             onOpenIShare = onOpenIShare,
             onOpenDynamicIsland = onOpenDynamicIsland,
-            onOpenAudioEffect = { page -> activeAudioEffectPage = page },
+            onOpenAudioEffect = { page ->
+                lastAudioEffectPage = page
+                lastAudioEffectTransition = false
+                activeAudioEffectTransition = false
+                activeAudioEffectPage = page
+            },
+            onOpenTransitionStudio = {
+                lastAudioEffectTransition = true
+                lastAudioEffectPage = EnginePopupPage.MAIN
+                activeAudioEffectPage = null
+                activeAudioEffectTransition = true
+            },
             onOpenSources = onOpenSources,
             onOpenLyricsSettings = { showLyricsSettings = true },
             onOpenDeveloperNews = { showDeveloperNews = true },
@@ -1003,17 +1017,24 @@ fun AppleSettingsScreen(
                 )
 
                 AnimatedVisibility(
-                    visible = activeAudioEffectPage != null,
+                    visible = activeAudioEffectPage != null || activeAudioEffectTransition,
                     enter = fadeIn(tween(200)) + slideInHorizontally(tween(260)) { it / 8 },
                     exit = fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 8 },
                 ) {
-                    activeAudioEffectPage?.let { effectPage ->
-                        SettingsAudioEffectScreen(
-                            initialPage = effectPage,
-                            hasMiniPlayer = hasMiniPlayer,
-                            onBack = { activeAudioEffectPage = null },
-                        )
-                    }
+                    SettingsAudioEffectScreen(
+                        initialPage = lastAudioEffectPage,
+                        hasMiniPlayer = hasMiniPlayer,
+                        startAtTransition = lastAudioEffectTransition,
+                        onOpenSources = {
+                            activeAudioEffectPage = null
+                            activeAudioEffectTransition = false
+                            onOpenSources()
+                        },
+                        onBack = {
+                            activeAudioEffectPage = null
+                            activeAudioEffectTransition = false
+                        },
+                    )
                 }
 
                 AnimatedVisibility(
@@ -3166,6 +3187,7 @@ private fun buildSettingsSections(
     onOpenIShare: () -> Unit,
     onOpenDynamicIsland: () -> Unit,
     onOpenAudioEffect: (EnginePopupPage) -> Unit,
+    onOpenTransitionStudio: () -> Unit,
     onOpenSources: () -> Unit,
     onOpenLyricsSettings: () -> Unit,
     onOpenDeveloperNews: () -> Unit,
@@ -3247,6 +3269,15 @@ private fun buildSettingsSections(
             id = "audio_engine_effects",
             title = context.getString(R.string.settings_audio_engine_sound_effects),
             entries = listOf(
+                SettingsEntry.Action(
+                    id = "audio_lab_studio",
+                    title = "Audio Lab Studio",
+                    subtitle = "Dotted EQ, FX Stage, Transitions, Quality & Bit-Perfect Hub",
+                    iconRes = R.drawable.ic_settings_equalizer,
+                    keywords = listOf("audio lab", "studio", "equalizer", "fx", "reverb", "8d", "atmos", "transition", "bit perfect", "autoeq"),
+                    trailingValue = "Open",
+                    onAction = { onOpenAudioEffect(EnginePopupPage.MAIN) },
+                ),
                 SettingsEntry.EffectToggleAction(
                     id = "engine_dolby_atmos",
                     title = context.getString(R.string.settings_dolby_atmos),
@@ -3522,6 +3553,21 @@ private fun buildSettingsSections(
                     baseEntries
                 }
             } + listOf(
+                SettingsEntry.Action(
+                    id = "transition_studio",
+                    title = "Transitions & AutoMix Studio",
+                    subtitle = when {
+                        state.afterglowDuration != "Off" -> "Afterglow active (${state.afterglowDuration})"
+                        state.autoMix -> "AutoMix • ${state.transitionMixStyle} (${state.transitionMixLength})"
+                        state.transitionAutoCrossfade -> "Auto Crossfade active"
+                        state.crossfadeDuration != "Off" -> "Manual Crossfade • ${state.crossfadeDuration}"
+                        else -> "Auto Crossfade, Manual Blend & Smart AutoMix"
+                    },
+                    iconRes = R.drawable.ic_settings_crossfade,
+                    keywords = listOf("transition", "crossfade", "automix", "afterglow", "blend", "studio"),
+                    trailingValue = "Configure",
+                    onAction = onOpenTransitionStudio,
+                ),
                 SettingsEntry.Toggle(
                     id = "automix",
                     title = context.getString(R.string.settings_automix),

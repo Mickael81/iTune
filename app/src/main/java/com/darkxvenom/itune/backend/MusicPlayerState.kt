@@ -347,6 +347,11 @@ object MusicPlayerState : Player.Listener {
                     exoPlayer?.playbackParameters = params
                 }
             },
+            reapplyVolume = {
+                if (!TransitionEngine.active) {
+                    exoPlayer?.volume = AudioEngineManager.shapeVolume(volume)
+                }
+            },
         )
 
         restorePlaybackSession(appContext)
@@ -382,9 +387,12 @@ object MusicPlayerState : Player.Listener {
                     com.darkxvenom.itune.audio.BitPerfectAudioProcessorChain(
                         upstreamProcessors = arrayOf(
                             TransitionEngine.probe,
+                            AudioEngineManager.parametricEqProcessor,
                             AudioEngineManager.djProcessor,
                             AudioEngineManager.spatialProcessor,
                             AudioEngineManager.eightDProcessor,
+                            AudioEngineManager.reverbProcessor,
+                            AudioEngineManager.loudnessProcessor,
                             AudioEngineManager.lowPassProcessor,
                         ),
                         bitPerfectProcessor = bitPerfectProc,
@@ -407,7 +415,7 @@ object MusicPlayerState : Player.Listener {
             .setHandleAudioBecomingNoisy(true)
             .build().apply {
                 addListener(this@MusicPlayerState)
-                volume = this@MusicPlayerState.volume
+                volume = AudioEngineManager.shapeVolume(this@MusicPlayerState.volume)
                 val preferredId = AudioOutputManager.state.value.preferredDeviceId
                 val preferred = AudioOutputManager.state.value.devices.firstOrNull { it.id == preferredId }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && preferred != null) {
@@ -1266,7 +1274,7 @@ object MusicPlayerState : Player.Listener {
     internal fun engineBusy(): Boolean = resolvingStream || restoredPendingStream
 
     internal fun engineRestoreVolume() {
-        exoPlayer?.volume = volume
+        exoPlayer?.volume = AudioEngineManager.shapeVolume(volume)
     }
 
     internal fun startTransitionPlayback(index: Int, track: MusicTrack, url: String) {
@@ -1340,7 +1348,9 @@ object MusicPlayerState : Player.Listener {
 
     fun adjustVolume(vol: Float) {
         volume = vol.coerceIn(0f, 1f)
-        exoPlayer?.volume = volume
+        if (!TransitionEngine.active) {
+            exoPlayer?.volume = AudioEngineManager.shapeVolume(volume)
+        }
     }
 
     fun toggleShuffle() {

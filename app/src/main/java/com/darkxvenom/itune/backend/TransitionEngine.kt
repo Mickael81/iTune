@@ -178,8 +178,10 @@ object TransitionEngine {
 
     // ── Monitoring ──
 
-    private fun crossfadeMs(state: SettingsUiState): Long =
-        (state.crossfadeDuration.substringBefore(' ').toLongOrNull() ?: 0L) * 1_000L
+    private fun crossfadeMs(state: SettingsUiState): Long {
+        if (state.transitionAutoCrossfade) return 5_000L
+        return SettingsStore.parseCrossfadeDurationMs(state.crossfadeDuration).toLong()
+    }
 
     private fun currentMode(): Mode {
         val state = SettingsStore.state.value
@@ -191,27 +193,42 @@ object TransitionEngine {
         }
     }
 
-    private fun buildPlan(mode: Mode, durationMs: Long): Plan = when (mode) {
-        Mode.CROSSFADE -> Plan(
-            fadeMs = min(crossfadeMs(SettingsStore.state.value), durationMs / 3),
-            guardMs = CROSSFADE_GUARD_MS,
-            smoothCurve = false,
-            skipSilentIntro = false,
-            levelMatch = false,
-        )
-        else -> {
-            val base = when {
-                durationMs < 120_000L -> 3_000L
-                durationMs < 210_000L -> 6_000L
-                else -> 8_000L
-            }
-            Plan(
-                fadeMs = min(base, durationMs / 3),
-                guardMs = AUTOMIX_GUARD_MS,
-                smoothCurve = true,
-                skipSilentIntro = true,
-                levelMatch = true,
+    private fun buildPlan(mode: Mode, durationMs: Long): Plan {
+        val state = SettingsStore.state.value
+        return when (mode) {
+            Mode.CROSSFADE -> Plan(
+                fadeMs = min(crossfadeMs(state), durationMs / 3),
+                guardMs = CROSSFADE_GUARD_MS,
+                smoothCurve = state.transitionAutoCrossfade || state.transitionMixStyle == "Smooth Blend",
+                skipSilentIntro = false,
+                levelMatch = false,
             )
+            else -> {
+                val base = when (state.transitionMixLength) {
+                    "Short" -> when {
+                        durationMs < 120_000L -> 2_000L
+                        durationMs < 210_000L -> 3_500L
+                        else -> 5_000L
+                    }
+                    "Long" -> when {
+                        durationMs < 120_000L -> 4_500L
+                        durationMs < 210_000L -> 8_500L
+                        else -> 11_500L
+                    }
+                    else -> when {
+                        durationMs < 120_000L -> 3_000L
+                        durationMs < 210_000L -> 6_000L
+                        else -> 8_000L
+                    }
+                }
+                Plan(
+                    fadeMs = min(base, durationMs / 3),
+                    guardMs = AUTOMIX_GUARD_MS,
+                    smoothCurve = state.transitionMixStyle != "Equal-Power",
+                    skipSilentIntro = true,
+                    levelMatch = true,
+                )
+            }
         }
     }
 
