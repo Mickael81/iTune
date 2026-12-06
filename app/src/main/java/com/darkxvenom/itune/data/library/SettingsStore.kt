@@ -239,6 +239,7 @@ object SettingsStore {
     const val TOP_CARD_TYPE_PORTRAIT = "Portrait"
     const val TOP_CARD_TYPE_LANDSCAPE = "Landscape"
     const val TOP_CARD_TYPE_APPLE = "Apple"
+    const val TOP_CARD_TYPE_DYNAMIC = "Dynamic"
     const val PLAYER_STYLE_PRIMARY = "Primary"
     const val PLAYER_STYLE_SECONDARY = "Secondary"
     const val PLAYER_STYLE_FLAGSHIP = "Flagship"
@@ -585,6 +586,7 @@ object SettingsStore {
                 topCardType = when {
                     normalized.equals(TOP_CARD_TYPE_LANDSCAPE, ignoreCase = true) -> TOP_CARD_TYPE_LANDSCAPE
                     normalized.equals(TOP_CARD_TYPE_APPLE, ignoreCase = true) -> TOP_CARD_TYPE_APPLE
+                    normalized.equals(TOP_CARD_TYPE_DYNAMIC, ignoreCase = true) -> TOP_CARD_TYPE_DYNAMIC
                     else -> TOP_CARD_TYPE_PORTRAIT
                 },
             )

@@ -143,6 +143,7 @@ private val PlayerStyleOptions = listOf(
 )
 
 private val TopCardOptions = listOf(
+    SettingsStore.TOP_CARD_TYPE_DYNAMIC,
     SettingsStore.TOP_CARD_TYPE_PORTRAIT,
     SettingsStore.TOP_CARD_TYPE_APPLE,
     SettingsStore.TOP_CARD_TYPE_LANDSCAPE,

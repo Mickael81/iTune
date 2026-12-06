@@ -324,6 +324,35 @@ private fun MiniTransportDots(accent: Color) {
 internal fun HomeTopCardLivePreview(topCardType: String, coverRadiusDp: Int) {
     val radius = RoundedCornerShape((coverRadiusDp * 0.25f).coerceIn(2f, 12f).dp)
     when (topCardType) {
+        SettingsStore.TOP_CARD_TYPE_DYNAMIC -> Column(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxWidth().height(108.dp).background(PreviewArtWarm)) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to VisualFrameFill.copy(alpha = 0.55f),
+                                0.36f to Color.Transparent,
+                                0.66f to Color.Transparent,
+                                1f to VisualFrameFill,
+                            ),
+                        ),
+                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp),
+                ) {
+                    PreviewBar(42.dp, 4.5.dp)
+                    PreviewBar(30.dp, 4.5.dp)
+                    Spacer(Modifier.height(2.dp))
+                    Box(Modifier.size(width = 24.dp, height = 8.dp).background(VisualInk, CircleShape))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 12.dp)) {
+                repeat(3) { Box(Modifier.size(32.dp).clip(radius).background(VisualBone)) }
+            }
+        }
         SettingsStore.TOP_CARD_TYPE_APPLE -> Column(Modifier.fillMaxSize().padding(10.dp)) {
             Box(Modifier.fillMaxWidth().height(104.dp).clip(radius).background(PreviewArtWarm)) {
                 Column(Modifier.align(Alignment.TopStart).padding(8.dp)) {

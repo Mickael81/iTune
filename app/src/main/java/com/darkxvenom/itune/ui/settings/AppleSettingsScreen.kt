@@ -3968,16 +3968,22 @@ private fun buildSettingsSections(
                 id = "top_card_type",
                 title = context.getString(R.string.settings_home_top_card_style),
                 subtitle = when (state.topCardType) {
+                    SettingsStore.TOP_CARD_TYPE_DYNAMIC -> "Dynamic — Blurred full-bleed embedded artwork with curved swipe wipe"
                     SettingsStore.TOP_CARD_TYPE_PORTRAIT -> "Portrait — Apple Music card with frosted blur"
                     SettingsStore.TOP_CARD_TYPE_APPLE -> "Apple — Full artwork, title on top, frosted details"
                     else -> "Landscape — Wide 16:9 banner card"
                 },
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf(
-                    "top", "card", "hero", "portrait", "landscape", "home", "carousel",
-                    "style", "orientation", "shape", "banner", "apple"
+                    "top", "card", "hero", "dynamic", "wipe", "blur", "portrait", "landscape",
+                    "home", "carousel", "style", "orientation", "shape", "banner", "apple"
                 ),
-                options = listOf(SettingsStore.TOP_CARD_TYPE_LANDSCAPE, SettingsStore.TOP_CARD_TYPE_PORTRAIT, SettingsStore.TOP_CARD_TYPE_APPLE),
+                options = listOf(
+                    SettingsStore.TOP_CARD_TYPE_DYNAMIC,
+                    SettingsStore.TOP_CARD_TYPE_LANDSCAPE,
+                    SettingsStore.TOP_CARD_TYPE_PORTRAIT,
+                    SettingsStore.TOP_CARD_TYPE_APPLE,
+                ),
                 selectedOption = state.topCardType,
                 onSelect = { onSelectString(SettingsStore.KEY_TOP_CARD_TYPE, it) },
             ),

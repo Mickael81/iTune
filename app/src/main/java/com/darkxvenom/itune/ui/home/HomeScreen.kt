@@ -103,11 +103,13 @@ import com.darkxvenom.itune.data.model.HomeFeedShelf
 import com.darkxvenom.itune.data.model.HomeHeroCard
 import com.darkxvenom.itune.data.model.HomeItemKind
 import com.darkxvenom.itune.ui.components.ArtistCircleShelf
+import com.darkxvenom.itune.ui.components.DynamicHeroCarousel
 import com.darkxvenom.itune.ui.components.HomeShelfSkeleton
 import com.darkxvenom.itune.ui.components.LiveFeaturedHeroCarousel
 import com.darkxvenom.itune.ui.components.SmoothHomeAppear
 import com.darkxvenom.itune.ui.components.SquareCardShelf
 import com.darkxvenom.itune.ui.components.WideCardShelf
+import com.darkxvenom.itune.ui.components.rememberDynamicHeroHeight
 import com.darkxvenom.itune.data.library.NewReleasesRepository
 import com.darkxvenom.itune.data.library.PersonalizedHomeRepository
 import com.darkxvenom.itune.data.library.SettingsStore
@@ -648,6 +650,17 @@ fun HomeScreen(
                 .then(with(AppBackdropRecede) { Modifier.backdropRecedeLayer() })
                 .then(if (liquidNav) Modifier.layerBackdrop(navBackdrop) else Modifier),
         ) {
+        val isDynamicTop = settingsState.topCardType == SettingsStore.TOP_CARD_TYPE_DYNAMIC
+        val dynamicHeroHeightPx = with(density) { rememberDynamicHeroHeight().toPx() }.coerceAtLeast(1f)
+        val dynamicScrollProgress by remember(isDynamicTop, dynamicHeroHeightPx) {
+            derivedStateOf {
+                if (!isDynamicTop) 0f
+                else if (listState.firstVisibleItemIndex > 0) 1f
+                else (listState.firstVisibleItemScrollOffset.toFloat() / dynamicHeroHeightPx).coerceIn(0f, 1f)
+            }
+        }
+        val homeSurfaceBg = MaterialTheme.colorScheme.background
+
         // SCREEN 1: HOME SCREEN (Retained in GPU layer, 0ms switch time)
         Box(
             modifier = Modifier
@@ -664,87 +677,156 @@ fun HomeScreen(
                     .fillMaxSize()
                     .springOverscroll(overscrollState)
             ) {
-                // Top Bar with ic_itune_waves and Apple Memoji Avatar
-                item(key = "top_header") {
-                    TopHeaderBar(
-                        displayName = settingsState.displayName,
-                        showBrandLogoAndTitle = showTopBarBrand,
-                        onBrandBoundsChanged = onTopBarBrandBoundsChanged,
-                        onProfileClick = {
-                            showSettings = true
-                        },
-                        onProfileLongClick = handleProfileLongClick,
-                    )
-                }
-
-                // Red Continue with Google card shown at top below TopHeaderBar when signed out; hides smoothly once logged in
-                item(key = "home_google_connect_card") {
-                    AnimatedVisibility(
-                        visible = !ytAccountState.isSignedIn,
-                        enter = fadeIn(tween(260)) + expandVertically(
-                            spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-                        ),
-                        exit = fadeOut(tween(180)) + shrinkVertically(
-                            spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-                        ),
-                    ) {
-                        ContinueWithGoogleRedCard(
-                            title = "Continue with Google",
-                            subtitlePhrases = listOf(
-                                "Sync your YouTube Music playlists",
-                                "Sync liked songs, artists & history",
-                                "Personalize your feed in real time",
-                            ),
-                            onClick = { showHomeGoogleLogin = true },
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                if (!isDynamicTop) {
+                    // Top Bar with ic_itune_waves and Apple Memoji Avatar
+                    item(key = "top_header") {
+                        TopHeaderBar(
+                            displayName = settingsState.displayName,
+                            showBrandLogoAndTitle = showTopBarBrand,
+                            onBrandBoundsChanged = onTopBarBrandBoundsChanged,
+                            onProfileClick = {
+                                showSettings = true
+                            },
+                            onProfileLongClick = handleProfileLongClick,
                         )
                     }
-                }
 
-                // Your 2026 iTune Wrap Showcase Card (appears smoothly after the 3D Wrap orb is tapped)
-                item(key = "home_2026_wrap_banner") {
-                    val activeWrap = wrapData?.takeIf { !it.isEmpty && WrapReleaseSchedule.isWrapAvailable() }
-                    AnimatedVisibility(
-                        visible = activeWrap != null && wrapOrbRevealed,
-                        enter = fadeIn(tween(280)) + expandVertically(
-                            spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
-                        ) + scaleIn(
-                            initialScale = 0.96f,
-                            animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
-                        ),
-                        exit = fadeOut(tween(180)) + shrinkVertically(
-                            spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-                        ),
-                    ) {
-                        if (activeWrap != null) {
-                            WrapDiscoveryCard(
-                                data = activeWrap,
-                                displayName = settingsState.displayName,
-                                onClick = {
-                                    WrapRepository.refreshWrap(context)
-                                    wrapRevealOrigin = null
-                                    showWrapExperience = true
-                                },
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    // Red Continue with Google card shown at top below TopHeaderBar when signed out; hides smoothly once logged in
+                    item(key = "home_google_connect_card") {
+                        AnimatedVisibility(
+                            visible = !ytAccountState.isSignedIn,
+                            enter = fadeIn(tween(260)) + expandVertically(
+                                spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                            ),
+                            exit = fadeOut(tween(180)) + shrinkVertically(
+                                spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                            ),
+                        ) {
+                            ContinueWithGoogleRedCard(
+                                title = "Continue with Google",
+                                subtitlePhrases = listOf(
+                                    "Sync your YouTube Music playlists",
+                                    "Sync liked songs, artists & history",
+                                    "Personalize your feed in real time",
+                                ),
+                                onClick = { showHomeGoogleLogin = true },
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                             )
+                        }
+                    }
+
+                    // Your 2026 iTune Wrap Showcase Card (appears smoothly after the 3D Wrap orb is tapped)
+                    item(key = "home_2026_wrap_banner") {
+                        val activeWrap = wrapData?.takeIf { !it.isEmpty && WrapReleaseSchedule.isWrapAvailable() }
+                        AnimatedVisibility(
+                            visible = activeWrap != null && wrapOrbRevealed,
+                            enter = fadeIn(tween(280)) + expandVertically(
+                                spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
+                            ) + scaleIn(
+                                initialScale = 0.96f,
+                                animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
+                            ),
+                            exit = fadeOut(tween(180)) + shrinkVertically(
+                                spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                            ),
+                        ) {
+                            if (activeWrap != null) {
+                                WrapDiscoveryCard(
+                                    data = activeWrap,
+                                    displayName = settingsState.displayName,
+                                    onClick = {
+                                        WrapRepository.refreshWrap(context)
+                                        wrapRevealOrigin = null
+                                        showWrapExperience = true
+                                    },
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                                )
+                            }
                         }
                     }
                 }
 
-                // Top cards — real data: headline pick, newest release, trending, top artist, podcast
+                // Top cards — full-bleed Dynamic blurred embed OR Apple / Portrait / Landscape shelf carousel
                 item(key = "featured_hero") {
-                    val isPortrait = settingsState.topCardType == SettingsStore.TOP_CARD_TYPE_PORTRAIT
-                    val isApple = settingsState.topCardType == SettingsStore.TOP_CARD_TYPE_APPLE
-                    LiveFeaturedHeroCarousel(
-                        cards = heroCards,
-                        isLoading = feedLoading || heroCards.isEmpty() && !feedFailed,
-                        isPortrait = isPortrait,
-                        isApple = isApple,
-                        sectionTitle = "Top Picks for You",
-                        modifier = Modifier.padding(top = 4.dp),
-                        onCardClick = { card -> onFeedItemClick(card.item, card.queue) },
-                        onCardMenuClick = { card, offset -> onFeedItemMenuClick(card.item, offset) },
-                    )
+                    if (isDynamicTop) {
+                        DynamicHeroCarousel(
+                            cards = heroCards,
+                            isLoading = feedLoading || heroCards.isEmpty() && !feedFailed,
+                            settings = settingsState,
+                            backgroundColor = homeSurfaceBg,
+                            heroScrollProgressProvider = { dynamicScrollProgress },
+                            onCardClick = { card -> onFeedItemClick(card.item, card.queue) },
+                            onCardMenuClick = { card, offset -> onFeedItemMenuClick(card.item, offset) },
+                        )
+                    } else {
+                        val isPortrait = settingsState.topCardType == SettingsStore.TOP_CARD_TYPE_PORTRAIT
+                        val isApple = settingsState.topCardType == SettingsStore.TOP_CARD_TYPE_APPLE
+                        LiveFeaturedHeroCarousel(
+                            cards = heroCards,
+                            isLoading = feedLoading || heroCards.isEmpty() && !feedFailed,
+                            isPortrait = isPortrait,
+                            isApple = isApple,
+                            sectionTitle = "Top Picks for You",
+                            modifier = Modifier.padding(top = 4.dp),
+                            onCardClick = { card -> onFeedItemClick(card.item, card.queue) },
+                            onCardMenuClick = { card, offset -> onFeedItemMenuClick(card.item, offset) },
+                        )
+                    }
+                }
+
+                // Preserve Google login & 2026 Wrap cards cleanly below the embedded Dynamic hero when Dynamic is active
+                if (isDynamicTop) {
+                    item(key = "home_google_connect_card") {
+                        AnimatedVisibility(
+                            visible = !ytAccountState.isSignedIn,
+                            enter = fadeIn(tween(260)) + expandVertically(
+                                spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                            ),
+                            exit = fadeOut(tween(180)) + shrinkVertically(
+                                spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                            ),
+                        ) {
+                            ContinueWithGoogleRedCard(
+                                title = "Continue with Google",
+                                subtitlePhrases = listOf(
+                                    "Sync your YouTube Music playlists",
+                                    "Sync liked songs, artists & history",
+                                    "Personalize your feed in real time",
+                                ),
+                                onClick = { showHomeGoogleLogin = true },
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+
+                    item(key = "home_2026_wrap_banner") {
+                        val activeWrap = wrapData?.takeIf { !it.isEmpty && WrapReleaseSchedule.isWrapAvailable() }
+                        AnimatedVisibility(
+                            visible = activeWrap != null && wrapOrbRevealed,
+                            enter = fadeIn(tween(280)) + expandVertically(
+                                spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
+                            ) + scaleIn(
+                                initialScale = 0.96f,
+                                animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
+                            ),
+                            exit = fadeOut(tween(180)) + shrinkVertically(
+                                spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                            ),
+                        ) {
+                            if (activeWrap != null) {
+                                WrapDiscoveryCard(
+                                    data = activeWrap,
+                                    displayName = settingsState.displayName,
+                                    onClick = {
+                                        WrapRepository.refreshWrap(context)
+                                        wrapRevealOrigin = null
+                                        showWrapExperience = true
+                                    },
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
                 }
 
                 item(key = "spacer_hero") {
@@ -884,6 +966,20 @@ fun HomeScreen(
                         )
                     )
             )
+
+            // In Dynamic style, float TopHeaderBar crisply over the blurred embedded top hero
+            if (isDynamicTop) {
+                TopHeaderBar(
+                    displayName = settingsState.displayName,
+                    showBrandLogoAndTitle = showTopBarBrand,
+                    onBrandBoundsChanged = onTopBarBrandBoundsChanged,
+                    onProfileClick = {
+                        showSettings = true
+                    },
+                    onProfileLongClick = handleProfileLongClick,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
 
             // Sleek Left-to-Right Animated Loading Line: ONLY visible when at the top
             TopSpringLoadingBar(
