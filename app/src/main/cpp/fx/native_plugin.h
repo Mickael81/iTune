@@ -24,7 +24,7 @@ namespace fx {
 struct NativeType {
     std::string key;  // "<library path>|<processor id>", what a saved mix points at
     PluginInfo info;
-    const itune_fx_processor* api = nullptr;
+    const ITUNE_FX_processor* api = nullptr;
 };
 
 // opens the library once and lists its processors; empty with [error] filled when it isn't a iTune one
@@ -51,7 +51,7 @@ public:
 private:
     NativePlugin() = default;
 
-    const itune_fx_processor* api_ = nullptr;
+    const ITUNE_FX_processor* api_ = nullptr;
     void* self_ = nullptr;
     int channels_ = 2;
 };

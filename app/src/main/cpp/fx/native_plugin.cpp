@@ -29,21 +29,21 @@ std::deque<NativeType>& registry() {
 
 std::string text(const char* s) { return s ? std::string(s) : std::string(); }
 
-PluginInfo infoOf(const itune_fx_processor& p) {
+PluginInfo infoOf(const ITUNE_FX_processor& p) {
     PluginInfo info;
     info.id = text(p.id);
     info.name = text(p.name);
     info.category = text(p.category);
     info.description = text(p.description);
     for (int i = 0; i < p.param_count; i++) {
-        const itune_fx_param& q = p.params[i];
+        const ITUNE_FX_param& q = p.params[i];
         ParamInfo param{text(q.id), text(q.name), text(q.unit), q.min, q.max, q.def, static_cast<Scale>(q.scale), text(q.choices)};
         if (!(param.max > param.min)) param.max = param.min + 1.0f;
         param.def = param.clamp(param.def);
         info.params.push_back(param);
     }
     for (int i = 0; i < p.meter_count; i++) {
-        const itune_fx_meter& m = p.meters[i];
+        const ITUNE_FX_meter& m = p.meters[i];
         info.meters.push_back(MeterInfo{text(m.id), text(m.name), text(m.unit), m.min, m.max});
     }
     info.stereoOnly = (p.flags & ITUNE_FX_STEREO_ONLY) != 0;
@@ -65,11 +65,11 @@ std::vector<NativeType> loadNativeLibrary(const std::string& path, std::string* 
         if (error) *error = text(dlerror());
         return found;
     }
-    auto entry = reinterpret_cast<itune_fx_processors_fn>(dlsym(library, ITUNE_FX_ENTRY));
+    auto entry = reinterpret_cast<ITUNE_FX_processors_fn>(dlsym(library, ITUNE_FX_ENTRY));
     int count = 0;
-    const itune_fx_processor* const* list = entry ? entry(&count) : nullptr;
+    const ITUNE_FX_processor* const* list = entry ? entry(&count) : nullptr;
     for (int i = 0; list && i < count; i++) {
-        const itune_fx_processor* p = list[i];
+        const ITUNE_FX_processor* p = list[i];
         // a processor built for a newer table than this iTune knows could read past what's there
         if (p == nullptr || p->abi != ITUNE_FX_ABI || p->id == nullptr || p->create == nullptr || p->destroy == nullptr || p->process == nullptr) continue;
         NativeType type{path + "|" + p->id, infoOf(*p), p};
