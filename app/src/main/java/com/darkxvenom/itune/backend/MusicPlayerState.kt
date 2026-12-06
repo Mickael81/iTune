@@ -36,6 +36,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -53,6 +54,7 @@ import coil.request.ImageRequest
 import coil.size.Size
 import com.darkxvenom.itune.audio.AudioEngineManager
 import com.darkxvenom.itune.audio.AudioOutputManager
+import com.darkxvenom.itune.audio.CrossmixTransitionAudioProcessor
 import com.darkxvenom.itune.audio.SimultaneousAudioProcessor
 import com.darkxvenom.itune.backend.lyrics.LyricsHelper
 import com.darkxvenom.itune.data.artist.ArtistStateStore

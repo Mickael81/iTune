@@ -100,7 +100,7 @@ internal fun LiveprogEditorScreen(
         title = LabTitle("EEL2", "Liveprog", firstSize = 40.sp, secondSize = 54.sp, firstDim = true),
         hasMiniPlayer = hasMiniPlayer,
         backLabel = backLabel,
-        subtitle = parsed.description.ifBlank { "REAL-TIME DSP SCRIPT EDITOR" },
+        subtitle = parsed.description.orEmpty().ifBlank { "REAL-TIME DSP SCRIPT EDITOR" },
         onBack = onBack,
     ) {
         if (slot == null) {

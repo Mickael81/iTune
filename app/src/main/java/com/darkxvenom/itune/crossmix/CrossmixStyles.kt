@@ -11,6 +11,7 @@
 
 package com.darkxvenom.itune.crossmix
 
+import com.darkxvenom.itune.crossmix.FxParams.Companion.OpenHz
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
