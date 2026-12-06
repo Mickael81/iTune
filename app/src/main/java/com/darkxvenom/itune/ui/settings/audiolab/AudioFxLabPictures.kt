@@ -95,7 +95,9 @@ import kotlin.math.sqrt
 
 internal data class ActiveEffect(val key: String, val label: String)
 
-internal fun activeEffectsList(s: AudioEngineUiState): List<ActiveEffect> = buildList {
+internal fun activeEffectsList(s: AudioEngineUiState, mixerEnabled: Boolean = false): List<ActiveEffect> = buildList {
+    if (s.stage.enabled) add(ActiveEffect("stage", "3D Sims"))
+    if (mixerEnabled) add(ActiveEffect("mixer", "Mixer"))
     if (s.reverb.enabled) add(ActiveEffect("reverb", "Reverb"))
     if (s.eightDAudioEnabled) add(ActiveEffect("eight_d", "${s.eightDAudioLevel}D Audio"))
     if (s.loudness.enabled) add(ActiveEffect("loudness", "Loudness"))

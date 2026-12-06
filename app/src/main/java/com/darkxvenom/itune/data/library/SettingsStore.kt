@@ -67,6 +67,13 @@ data class SettingsUiState(
     val transitionAutoCrossfade: Boolean = false,
     val transitionMixStyle: String = "Auto",
     val transitionMixLength: String = "Medium",
+    val transitionTempoMatch: String = "Full",
+    val transitionStunts: Boolean = true,
+    val transitionAlwaysMix: Boolean = true,
+    val transitionGaplessAlbums: Boolean = true,
+    val transportFadeEnabled: Boolean = true,
+    val transportFadeMs: Int = 2_000,
+    val transportEffect: String = "Off",
     val afterglowDuration: String = "Off",
     val soundCheck: Boolean = true,
     val animatedArtwork: Boolean = true,
@@ -216,6 +223,13 @@ object SettingsStore {
     const val KEY_TRANSITION_AUTO_CROSSFADE = "transition_auto_crossfade"
     const val KEY_TRANSITION_MIX_STYLE = "transition_mix_style"
     const val KEY_TRANSITION_MIX_LENGTH = "transition_mix_length"
+    const val KEY_TRANSITION_TEMPO_MATCH = "transition_tempo_match"
+    const val KEY_TRANSITION_STUNTS = "transition_stunts"
+    const val KEY_TRANSITION_ALWAYS_MIX = "transition_always_mix"
+    const val KEY_TRANSITION_GAPLESS_ALBUMS = "transition_gapless_albums"
+    const val KEY_TRANSPORT_FADE_ENABLED = "transport_fade_enabled"
+    const val KEY_TRANSPORT_FADE_MS = "transport_fade_ms"
+    const val KEY_TRANSPORT_EFFECT = "transport_effect"
     const val KEY_AFTERGLOW_DURATION = "afterglow_duration"
     const val KEY_SOUND_CHECK = "sound_check"
     const val KEY_ANIMATED_ARTWORK = "animated_artwork"
@@ -463,6 +477,10 @@ object SettingsStore {
             KEY_DOLBY_ATMOS -> cur.copy(dolbyAtmos = value)
             KEY_AUTOMIX -> cur.copy(autoMix = value, automixEnabled = value)
             KEY_TRANSITION_AUTO_CROSSFADE -> cur.copy(transitionAutoCrossfade = value)
+            KEY_TRANSITION_STUNTS -> cur.copy(transitionStunts = value)
+            KEY_TRANSITION_ALWAYS_MIX -> cur.copy(transitionAlwaysMix = value)
+            KEY_TRANSITION_GAPLESS_ALBUMS -> cur.copy(transitionGaplessAlbums = value)
+            KEY_TRANSPORT_FADE_ENABLED -> cur.copy(transportFadeEnabled = value)
             KEY_LOSSLESS_AUDIO -> cur.copy(losslessAudio = value)
             KEY_JIOSAAVN_PROVIDER -> cur.copy(jioSaavnProvider = value)
             KEY_UPGRADE_CACHED -> cur.copy(upgradeCachedSongs = value)
@@ -528,6 +546,7 @@ object SettingsStore {
         _state.value = when (key) {
             KEY_AOD_TIMEOUT -> cur.copy(aodTimeoutSeconds = value)
             KEY_COVER_CORNER_RADIUS -> cur.copy(coverCornerRadius = value)
+            KEY_TRANSPORT_FADE_MS -> cur.copy(transportFadeMs = value.coerceIn(500, 4_000))
             else -> cur
         }
     }
@@ -602,6 +621,8 @@ object SettingsStore {
             KEY_CROSSFADE -> cur.copy(crossfadeDuration = normalized)
             KEY_TRANSITION_MIX_STYLE -> cur.copy(transitionMixStyle = normalized)
             KEY_TRANSITION_MIX_LENGTH -> cur.copy(transitionMixLength = normalized)
+            KEY_TRANSITION_TEMPO_MATCH -> cur.copy(transitionTempoMatch = normalized)
+            KEY_TRANSPORT_EFFECT -> cur.copy(transportEffect = normalized)
             KEY_AFTERGLOW_DURATION -> cur.copy(afterglowDuration = normalizeAfterglowDuration(normalized))
             KEY_CELLULAR_STREAMING -> cur.copy(cellularStreaming = normalized)
             KEY_OPTIMIZE_STORAGE -> cur.copy(optimizeStorage = normalized)
@@ -983,6 +1004,13 @@ object SettingsStore {
             transitionAutoCrossfade = p.getBoolean(KEY_TRANSITION_AUTO_CROSSFADE, false),
             transitionMixStyle = p.getString(KEY_TRANSITION_MIX_STYLE, "Auto") ?: "Auto",
             transitionMixLength = p.getString(KEY_TRANSITION_MIX_LENGTH, "Medium") ?: "Medium",
+            transitionTempoMatch = p.getString(KEY_TRANSITION_TEMPO_MATCH, "Full") ?: "Full",
+            transitionStunts = p.getBoolean(KEY_TRANSITION_STUNTS, true),
+            transitionAlwaysMix = p.getBoolean(KEY_TRANSITION_ALWAYS_MIX, true),
+            transitionGaplessAlbums = p.getBoolean(KEY_TRANSITION_GAPLESS_ALBUMS, true),
+            transportFadeEnabled = p.getBoolean(KEY_TRANSPORT_FADE_ENABLED, true),
+            transportFadeMs = p.getInt(KEY_TRANSPORT_FADE_MS, 2_000).coerceIn(500, 4_000),
+            transportEffect = p.getString(KEY_TRANSPORT_EFFECT, "Off") ?: "Off",
             afterglowDuration = p.getString(KEY_AFTERGLOW_DURATION, "Off") ?: "Off",
             soundCheck = p.getBoolean(KEY_SOUND_CHECK, true),
             animatedArtwork = p.getBoolean(KEY_ANIMATED_ARTWORK, true),

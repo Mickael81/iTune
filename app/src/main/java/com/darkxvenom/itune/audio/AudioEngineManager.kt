@@ -26,6 +26,17 @@ import androidx.media3.common.C
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.util.UnstableApi
 import com.darkxvenom.itune.R
+import com.darkxvenom.itune.audio.mixer.MixerAudioProcessor
+import com.darkxvenom.itune.audio.mixer.MixerStore
+import com.darkxvenom.itune.audio.stage.StageAudioProcessor
+import com.darkxvenom.itune.audio.stage.StageListener
+import com.darkxvenom.itune.audio.stage.StageNative
+import com.darkxvenom.itune.audio.stage.StageObject
+import com.darkxvenom.itune.audio.stage.StageOutput
+import com.darkxvenom.itune.audio.stage.StageParams
+import com.darkxvenom.itune.audio.stage.StagePresets
+import com.darkxvenom.itune.audio.stage.StageSettings
+import com.darkxvenom.itune.audio.stage.StageSource
 import com.darkxvenom.itune.data.library.SettingsStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -149,6 +160,8 @@ data class AudioEngineUiState(
     val autoEqCorrectionEnabled: Boolean = true,
     val fxPresets: List<FxPreset> = emptyList(),
     val activeFxPresetId: String? = null,
+    val stage: StageSettings = StageSettings(),
+    val stageOutput: StageOutput = StageOutput.PhoneSpeaker,
 )
 
 /**
@@ -163,6 +176,77 @@ object AudioEngineManager {
     private const val PREFS = "itune_audio_engine_prefs"
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
+    @Volatile
+    var stageParams: StageParams = StageParams.Off
+        private set
+
+    /**
+     * Per-deck isolated DSP processor bundle so primary and transition ExoPlayer instances
+     * never contend on shared filter/ring state during zero-lag crossfades or AutoMix overlaps.
+     */
+    class DeckFxRack internal constructor(
+        val mixerProcessor: MixerAudioProcessor,
+        val stageProcessor: StageAudioProcessor,
+        val djProcessor: DjAudioProcessor,
+        val spatialProcessor: SpatialAudioProcessor,
+        val eightDProcessor: EightDAudioProcessor,
+        val reverbProcessor: ReverbAudioProcessor,
+        val loudnessProcessor: LoudnessAudioProcessor,
+        val parametricEqProcessor: ParametricEqAudioProcessor,
+        val lowPassProcessor: LowPassAudioProcessor,
+    ) {
+        fun processors(): Array<androidx.media3.common.audio.AudioProcessor> = arrayOf(
+            parametricEqProcessor,
+            mixerProcessor,
+            stageProcessor,
+            djProcessor,
+            spatialProcessor,
+            eightDProcessor,
+            reverbProcessor,
+            loudnessProcessor,
+            lowPassProcessor,
+        )
+    }
+
+    private val deckRacks = java.util.concurrent.CopyOnWriteArrayList<DeckFxRack>()
+
+    fun createDeckRack(): DeckFxRack {
+        val rack = DeckFxRack(
+            mixerProcessor = MixerAudioProcessor { MixerStore.active && !_state.value.bypassAllEffects && !(_state.value.bitPerfectEnabled && _state.value.bitPerfectActive) },
+            stageProcessor = StageAudioProcessor(
+                contextProvider = { appContext },
+                paramsProvider = { stageParams },
+            ),
+            djProcessor = DjAudioProcessor(),
+            spatialProcessor = SpatialAudioProcessor(),
+            eightDProcessor = EightDAudioProcessor(),
+            reverbProcessor = ReverbAudioProcessor(),
+            loudnessProcessor = LoudnessAudioProcessor(),
+            parametricEqProcessor = ParametricEqAudioProcessor(),
+            lowPassProcessor = LowPassAudioProcessor(),
+        )
+        deckRacks.add(rack)
+        syncDeckRack(rack, _state.value)
+        return rack
+    }
+
+    fun releaseDeckRack(rack: DeckFxRack?) {
+        if (rack != null) deckRacks.remove(rack)
+    }
+
+    fun primaryStageLevels(): FloatArray {
+        for (i in deckRacks.indices.reversed()) {
+            val levels = deckRacks[i].stageProcessor.stageLevels
+            if (levels.any { it > 0.001f }) return levels
+        }
+        return stageProcessor.stageLevels
+    }
+
+    val mixerProcessor = MixerAudioProcessor { MixerStore.active && !_state.value.bypassAllEffects && !(_state.value.bitPerfectEnabled && _state.value.bitPerfectActive) }
+    val stageProcessor = StageAudioProcessor(
+        contextProvider = { appContext },
+        paramsProvider = { stageParams },
+    )
     val djProcessor = DjAudioProcessor()
     val spatialProcessor = SpatialAudioProcessor()
     val eightDProcessor = EightDAudioProcessor()
@@ -201,14 +285,20 @@ object AudioEngineManager {
 
         if (prefs == null) {
             prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            MixerStore.init(ctx)
             loadPersistedState()
             scope.launch {
                 AudioOutputManager.state.collectLatest { out ->
                     val cur = _state.value
-                    if (cur.bitPerfectEnabled != out.bitPerfectEnabled || cur.bitPerfectActive != out.bitPerfectActive) {
+                    val resolvedOut = StageOutput.fromEntry(ctx, out.activeDevice)
+                    if (cur.bitPerfectEnabled != out.bitPerfectEnabled ||
+                        cur.bitPerfectActive != out.bitPerfectActive ||
+                        cur.stageOutput != resolvedOut
+                    ) {
                         _state.value = cur.copy(
                             bitPerfectEnabled = out.bitPerfectEnabled,
                             bitPerfectActive = out.bitPerfectActive,
+                            stageOutput = resolvedOut,
                         )
                         reconcileAllEffects()
                     }
@@ -917,7 +1007,9 @@ object AudioEngineManager {
     }
 
     fun setLowPassProcessorMix(mix: Float) {
-        lowPassProcessor.mix = if (hardwareEq == null) mix else 0f
+        val value = if (hardwareEq == null) mix else 0f
+        lowPassProcessor.mix = value
+        deckRacks.forEach { it.lowPassProcessor.mix = value }
     }
 
     fun applyLowPassInterpolated(bands: List<Int>) {
@@ -1192,6 +1284,68 @@ object AudioEngineManager {
         AudioOutputManager.setBitPerfectEnabled(enabled)
     }
 
+    // ── 3D Sims (Native C++ HRTF Spatial Room) ──
+
+    fun updateStage(transform: (StageSettings) -> StageSettings) {
+        updateAndSave { cur ->
+            val updated = transform(cur.stage)
+            if (updated.enabled) {
+                appContext?.let { ctx ->
+                    scope.launch(Dispatchers.Default) { StageNative.ensureHrtfLoaded(ctx) }
+                }
+            }
+            prefs?.edit()?.putString("stage_json", studioJson.encodeToString(updated))?.apply()
+            cur.copy(stage = updated, activeFxPresetId = null)
+        }
+    }
+
+    fun updateStageListener(transform: (StageListener) -> StageListener) {
+        updateStage { it.copy(listener = transform(it.listener), presetId = null) }
+    }
+
+    fun updateStageObject(id: Int, transform: (StageObject) -> StageObject) {
+        updateStage { s ->
+            s.copy(
+                objects = s.objects.map { if (it.id == id) transform(it) else it },
+                presetId = null,
+            )
+        }
+    }
+
+    fun addStageObject(source: StageSource): Int? {
+        val current = _state.value.stage
+        val existing = current.objects.count { it.source == source }
+        if (existing >= StageNative.Copies) return null
+        val newId = (current.objects.maxOfOrNull { it.id } ?: -1) + 1
+        val offset = existing * 0.14f
+        val obj = when (source) {
+            StageSource.Vocal -> StageObject(newId, source, (0f + offset).coerceIn(-0.9f, 0.9f), 0.42f, 0.45f)
+            StageSource.Center -> StageObject(newId, source, (0f - offset).coerceIn(-0.9f, 0.9f), 0.40f, 0.52f)
+            StageSource.Left -> StageObject(newId, source, (-0.62f + offset).coerceIn(-0.9f, 0.9f), 0.40f, 0.42f)
+            StageSource.Right -> StageObject(newId, source, (0.62f - offset).coerceIn(-0.9f, 0.9f), 0.40f, 0.42f)
+            StageSource.Ambience -> StageObject(newId, source, 0f, (0.72f - offset).coerceIn(0.1f, 0.95f), -0.65f, width = 0.7f)
+            StageSource.Sub -> StageObject(newId, source, (-0.5f + offset * 2f).coerceIn(-0.9f, 0.9f), 0.06f, 0.55f)
+        }
+        updateStage { s -> s.copy(objects = s.objects + obj, presetId = null) }
+        return newId
+    }
+
+    fun removeStageObject(id: Int) {
+        updateStage { s -> s.copy(objects = s.objects.filterNot { it.id == id }, presetId = null) }
+    }
+
+    fun applyStagePreset(presetId: String) {
+        val preset = StagePresets.All.firstOrNull { it.id == presetId } ?: return
+        updateStage { StagePresets.apply(it, preset) }
+    }
+
+    fun setStageOutputKind(key: String, speaker: Boolean?) {
+        updateStage { s ->
+            val nextMap = if (speaker == null) s.outputKinds - key else s.outputKinds + (key to speaker)
+            s.copy(outputKinds = nextMap)
+        }
+    }
+
     fun openSystemDolbyOrAudioEffects(context: Context): Boolean {
         val sid = sessionIdProvider?.invoke() ?: C.AUDIO_SESSION_ID_UNSET
         val candidates = listOf(
@@ -1236,9 +1390,74 @@ object AudioEngineManager {
         reconcileAllEffects()
     }
 
+    private fun syncDeckRack(rack: DeckFxRack, s: AudioEngineUiState) {
+        val locked = s.bypassAllEffects || (s.bitPerfectEnabled && s.bitPerfectActive)
+        rack.lowPassProcessor.bypass = locked
+        rack.lowPassProcessor.cutoffHz = s.lowPassCutoffHz
+        if (!locked && s.lowPassAlwaysOn) {
+            rack.lowPassProcessor.mix = s.lowPassDepth.coerceIn(0f, 1f)
+        } else if (locked || !s.lowPassFilterActive) {
+            rack.lowPassProcessor.mix = 0f
+        }
+
+        rack.spatialProcessor.bypass = locked || stageParams.enabled
+        rack.spatialProcessor.enabled = !locked && !stageParams.enabled && (s.dolbyAtmosEnabled || s.spatialAudioEnabled)
+        rack.spatialProcessor.mono = !locked && s.monoEnabled
+        rack.spatialProcessor.widthGain = when {
+            s.dolbyAtmosEnabled && s.dolbyWidthWide -> 2.75f
+            s.dolbyAtmosEnabled -> 2.25f
+            else -> s.spatialWidth
+        }
+        rack.spatialProcessor.crossfeedEnabled = if (s.dolbyAtmosEnabled) true else s.spatialCrossfeed
+        rack.spatialProcessor.mode = if (s.dolbyAtmosEnabled) SpatialMode.CROSSFEED else s.spatialMode
+        rack.spatialProcessor.cutoffHz = s.spatialCutoffHz
+        rack.spatialProcessor.feedDb = s.spatialFeedDb
+        rack.spatialProcessor.speakerAngle = s.spatialSpeakerAngle
+        rack.spatialProcessor.amount = if (s.dolbyAtmosEnabled) 1.0f else s.spatialAmount
+
+        rack.eightDProcessor.bypass = locked
+        rack.eightDProcessor.enabled = !locked && s.eightDAudioEnabled
+        rack.eightDProcessor.level = s.eightDAudioLevel
+        rack.eightDProcessor.rotationSpeedHzOverride = s.eightDSpeedHz
+        rack.eightDProcessor.depthOverride = s.eightDDepth
+        rack.eightDProcessor.reverbLevelOverride = s.eightDReverbLevel
+
+        rack.reverbProcessor.bypass = locked
+        rack.reverbProcessor.settings = s.reverb
+        rack.loudnessProcessor.bypass = locked
+        rack.loudnessProcessor.settings = s.loudness
+
+        rack.djProcessor.bypass = locked
+        rack.djProcessor.enabled = !locked && s.djEnabled
+        rack.djProcessor.echoEnabled = s.echoEnabled
+        rack.djProcessor.echoDelayMs = s.echoDelayMs
+        rack.djProcessor.echoFeedback = s.echoFeedback
+        rack.djProcessor.echoWetMix = s.echoWetMix
+        rack.djProcessor.echoPingPong = s.echoPingPong
+        rack.djProcessor.filterSweep = s.filterSweep
+        rack.djProcessor.flangerEnabled = s.flangerEnabled
+        rack.djProcessor.flangerRate = s.flangerRate
+        rack.djProcessor.flangerDepth = s.flangerDepth
+        rack.djProcessor.saturation = s.saturation
+
+        val parametricActive = !locked && !s.lowPassFilterActive && s.eqEnabled
+        rack.parametricEqProcessor.bypass = locked
+        if (parametricActive) {
+            val bands = activeEqBands(s)
+            val totalPreamp = s.eqPreampDb + autoHeadroomDb(s) + (if (s.autoEqCorrectionEnabled) s.autoEqCorrection?.preamp ?: 0.0 else 0.0)
+            rack.parametricEqProcessor.applyProfile(ParametricEQ(preamp = totalPreamp, bands = bands))
+        } else {
+            rack.parametricEqProcessor.disable()
+        }
+    }
+
     private fun reconcileAllEffects() {
         val s = _state.value
         val locked = s.bypassAllEffects || (s.bitPerfectEnabled && s.bitPerfectActive)
+
+        // 0. 3D Sims (Native C++ HRTF Spatial Room): takes priority over standard spatializer when enabled
+        stageParams = if (locked) StageParams.Off else s.stage.toParams(s.stageOutput.isSpeaker(s.stage))
+        deckRacks.forEach { syncDeckRack(it, s) }
 
         lowPassProcessor.bypass = locked
         lowPassProcessor.cutoffHz = s.lowPassCutoffHz
@@ -1249,8 +1468,8 @@ object AudioEngineManager {
         }
 
         // 1. Spatial, Mono & Dolby Atmos PCM processor
-        spatialProcessor.bypass = locked
-        spatialProcessor.enabled = !locked && (s.dolbyAtmosEnabled || s.spatialAudioEnabled)
+        spatialProcessor.bypass = locked || stageParams.enabled
+        spatialProcessor.enabled = !locked && !stageParams.enabled && (s.dolbyAtmosEnabled || s.spatialAudioEnabled)
         spatialProcessor.mono = !locked && s.monoEnabled
         spatialProcessor.widthGain = when {
             s.dolbyAtmosEnabled && s.dolbyWidthWide -> 2.75f
@@ -1442,6 +1661,15 @@ object AudioEngineManager {
         val fxPresets = p.getString("fx_presets_json", null)?.let { raw ->
             runCatching { studioJson.decodeFromString<List<FxPreset>>(raw) }.getOrNull()
         } ?: emptyList()
+        val stageSettings = p.getString("stage_json", null)?.let { raw ->
+            runCatching { studioJson.decodeFromString<StageSettings>(raw) }.getOrNull()
+        } ?: StageSettings()
+        if (stageSettings.enabled) {
+            appContext?.let { ctx ->
+                scope.launch(Dispatchers.Default) { StageNative.ensureHrtfLoaded(ctx) }
+            }
+        }
+        val initialOut = StageOutput.fromEntry(appContext, AudioOutputManager.state.value.activeDevice)
         val spatialMode = runCatching {
             SpatialMode.valueOf(p.getString("spatial_mode", SpatialMode.CROSSFEED.name) ?: SpatialMode.CROSSFEED.name)
         }.getOrDefault(SpatialMode.CROSSFEED)
@@ -1498,6 +1726,8 @@ object AudioEngineManager {
             pitchSemitones = p.getFloat("fx_pitch_semitones", 0f).coerceIn(-12f, 12f),
             fxPresets = fxPresets,
             activeFxPresetId = p.getString("fx_active_preset_id", null),
+            stage = stageSettings,
+            stageOutput = initialOut,
         )
     }
 }
@@ -1520,6 +1750,11 @@ internal fun resolveAudioEnginePillBadge(
         !locked && s.dolbyAtmosEnabled -> PlayerPillBadge(
             iconRes = R.drawable.ic_dolby_atmos,
             text = "Dolby Atmos",
+            isBrandedITune = false,
+        )
+        !locked && s.stage.enabled -> PlayerPillBadge(
+            iconRes = R.drawable.ic_fx_spatial,
+            text = "3D Sims",
             isBrandedITune = false,
         )
         !locked && s.eightDAudioEnabled -> PlayerPillBadge(

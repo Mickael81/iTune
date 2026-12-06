@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import com.darkxvenom.itune.audio.AudioEngineManager
 import com.darkxvenom.itune.audio.AudioOutputManager
+import com.darkxvenom.itune.audio.mixer.MixerStore
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.ui.artist.components.LocalAppBackdrop
 import com.darkxvenom.itune.ui.artist.components.LocalLiquidGlassEnabled
@@ -60,6 +63,10 @@ import com.darkxvenom.itune.ui.settings.audiolab.SpatialAudioLabScreen
 import com.darkxvenom.itune.ui.settings.audiolab.SpeedPitchLabScreen
 import com.darkxvenom.itune.ui.settings.audiolab.TransitionLabScreen
 import com.darkxvenom.itune.ui.settings.audiolab.VolumeCurveLabScreen
+import com.darkxvenom.itune.ui.settings.audiolab.mixer.BusScreen
+import com.darkxvenom.itune.ui.settings.audiolab.mixer.LiveprogEditorScreen
+import com.darkxvenom.itune.ui.settings.audiolab.mixer.MixerScreen
+import com.darkxvenom.itune.ui.settings.audiolab.stage.StageLabScreen
 
 private fun EnginePopupPage.toAudioLabRoute(): AudioLabRoute = when (this) {
     EnginePopupPage.MAIN -> AudioLabRoute.HUB
@@ -76,6 +83,10 @@ private fun EnginePopupPage.toAudioLabRoute(): AudioLabRoute = when (this) {
 private fun AudioLabRoute.parentLabel(): String = when (this) {
     AudioLabRoute.HUB -> "Audio Lab"
     AudioLabRoute.AUDIO_FX -> "Audio FX"
+    AudioLabRoute.STAGE -> "3D Sims"
+    AudioLabRoute.MIXER -> "Sound Mixer"
+    AudioLabRoute.MIXER_BUS -> "Channel"
+    AudioLabRoute.LIVEPROG -> "Liveprog"
     AudioLabRoute.EQUALIZER -> "Equalizer"
     AudioLabRoute.TRANSITION -> "Transition"
     AudioLabRoute.QUALITY -> "Audio Quality"
@@ -128,6 +139,11 @@ fun SettingsAudioEffectScreen(
     val outputState by AudioOutputManager.state.collectAsStateWithLifecycle()
     val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
     val vizStats by AudioEngineManager.visualizerManager.stats.collectAsStateWithLifecycle()
+    val mixerStateHolder = MixerStore.state.collectAsStateWithLifecycle()
+    val mixerState by mixerStateHolder
+    val mixerPresets by MixerStore.presets.collectAsStateWithLifecycle()
+    var selectedBusId by remember { mutableIntStateOf(0) }
+    var selectedSlotUid by remember { mutableLongStateOf(0L) }
 
     val entryRoute = remember(initialPage, startAtTransition, targetOverride) {
         when {
@@ -200,6 +216,7 @@ fun SettingsAudioEffectScreen(
                             hasMiniPlayer = hasMiniPlayer,
                             onNavigate = ::pushRoute,
                             onBack = ::popRouteOrExit,
+                            mixerState = mixerState,
                         )
                         AudioLabRoute.AUDIO_FX -> AudioFxLabScreen(
                             engineState = engineState,
@@ -207,6 +224,46 @@ fun SettingsAudioEffectScreen(
                             hasMiniPlayer = hasMiniPlayer,
                             backLabel = backLabel,
                             onOpenInner = ::pushRoute,
+                            onBack = ::popRouteOrExit,
+                            mixerState = mixerState,
+                        )
+                        AudioLabRoute.STAGE -> StageLabScreen(
+                            engineState = engineState,
+                            hasMiniPlayer = hasMiniPlayer,
+                            backLabel = backLabel,
+                            onBack = ::popRouteOrExit,
+                        )
+                        AudioLabRoute.MIXER -> MixerScreen(
+                            stateHolder = mixerStateHolder,
+                            presets = mixerPresets,
+                            hasMiniPlayer = hasMiniPlayer,
+                            backLabel = backLabel,
+                            onOpenBus = { id ->
+                                selectedBusId = id
+                                pushRoute(AudioLabRoute.MIXER_BUS)
+                            },
+                            onEditScript = { uid ->
+                                selectedSlotUid = uid
+                                pushRoute(AudioLabRoute.LIVEPROG)
+                            },
+                            onBack = ::popRouteOrExit,
+                        )
+                        AudioLabRoute.MIXER_BUS -> BusScreen(
+                            state = mixerStateHolder,
+                            busId = selectedBusId,
+                            hasMiniPlayer = hasMiniPlayer,
+                            backLabel = backLabel,
+                            onEditScript = { uid ->
+                                selectedSlotUid = uid
+                                pushRoute(AudioLabRoute.LIVEPROG)
+                            },
+                            onBack = ::popRouteOrExit,
+                        )
+                        AudioLabRoute.LIVEPROG -> LiveprogEditorScreen(
+                            state = mixerState,
+                            uid = selectedSlotUid,
+                            hasMiniPlayer = hasMiniPlayer,
+                            backLabel = backLabel,
                             onBack = ::popRouteOrExit,
                         )
                         AudioLabRoute.EQUALIZER -> EqualizerLabScreen(

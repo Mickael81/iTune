@@ -69,6 +69,7 @@ import com.darkxvenom.itune.audio.AudioOutputUiState
 import com.darkxvenom.itune.audio.AudioVisualizerStats
 import com.darkxvenom.itune.audio.LabAudioTap
 import com.darkxvenom.itune.audio.ParametricEQBand
+import com.darkxvenom.itune.audio.mixer.MixerState
 import com.darkxvenom.itune.data.library.SettingsUiState
 import com.darkxvenom.itune.ui.theme.LocalAppFontFamily
 import kotlin.math.roundToInt
@@ -78,6 +79,10 @@ internal enum class AudioLabRoute {
     HUB,
     EQUALIZER,
     AUDIO_FX,
+    STAGE,
+    MIXER,
+    MIXER_BUS,
+    LIVEPROG,
     TRANSITION,
     QUALITY,
     BIT_PERFECT,
@@ -105,10 +110,11 @@ internal fun AudioLabHubScreen(
     hasMiniPlayer: Boolean,
     onNavigate: (AudioLabRoute) -> Unit,
     onBack: () -> Unit,
+    mixerState: MixerState = MixerState(),
 ) {
     ListenToAudio()
 
-    val effects = remember(engineState) { activeEffectsList(engineState) }
+    val effects = remember(engineState, mixerState.enabled) { activeEffectsList(engineState, mixerState.enabled) }
     val eqStatus = remember(engineState) {
         when {
             !engineState.eqEnabled -> "OFF"
@@ -254,6 +260,20 @@ internal fun AudioLabHubScreen(
         val reverbOn = engineState.reverb.enabled
         val speedOn = engineState.playbackSpeed != 1f || engineState.pitchSemitones != 0f || !engineState.preservePitch
         Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                QuickJumpTile(
+                    title = "3D Sims",
+                    status = if (engineState.stage.enabled) "${engineState.stage.objects.size} OBJECTS" else "OFF",
+                    on = engineState.stage.enabled,
+                    modifier = Modifier.weight(1f),
+                ) { onNavigate(AudioLabRoute.STAGE) }
+                QuickJumpTile(
+                    title = "Sound Mixer",
+                    status = if (mixerState.enabled) "${mixerState.buses.size} BUSES · FX" else "OFF",
+                    on = mixerState.enabled,
+                    modifier = Modifier.weight(1f),
+                ) { onNavigate(AudioLabRoute.MIXER) }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 QuickJumpTile(
                     title = "Spatial Audio",

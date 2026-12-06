@@ -16,7 +16,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -26,14 +28,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,9 +63,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.util.UnstableApi
+import com.darkxvenom.itune.backend.TransitionEngine
+import com.darkxvenom.itune.backend.TransportTransitions
+import com.darkxvenom.itune.crossmix.CrossmixStyle
+import com.darkxvenom.itune.crossmix.TransportEffect
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.library.SettingsUiState
 import com.darkxvenom.itune.ui.theme.LocalAppFontFamily
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
@@ -90,6 +106,7 @@ private class CardMotion(
     val opened: State<Float>,
 )
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 internal fun TransitionLabScreen(
     settingsState: SettingsUiState,
@@ -99,6 +116,9 @@ internal fun TransitionLabScreen(
 ) {
     val context = LocalContext.current
     ListenToAudio()
+    val liveStatus by TransitionEngine.status.collectAsState()
+    val isMixing by TransitionEngine.mixing.collectAsState()
+    var testMessage by remember { mutableStateOf<String?>(null) }
 
     val selectedMode = when {
         settingsState.autoMix -> TransitionModeChoice.AUTOMIX
@@ -135,6 +155,8 @@ internal fun TransitionLabScreen(
         if (mode != TransitionModeChoice.OFF && settingsState.afterglowDuration != "Off") {
             SettingsStore.setAfterglowDuration(context, "Off")
         }
+        testMessage = null
+        TransitionEngine.onSettingsChanged()
     }
 
     LabSubSettingsScaffold(
@@ -166,12 +188,20 @@ internal fun TransitionLabScreen(
                     picture = { TransitionPicture(TransitionStyle.Auto, overlap = 0.3f, active = isSelected) },
                 ) {
                     Text(
-                        "Balanced 5s equal-power blend applied cleanly at each track's end.",
+                        "Dual-deck beat & curve-matched fade computed natively for each track pair.",
                         fontFamily = LocalAppFontFamily.current,
                         fontSize = 12.5.sp,
                         lineHeight = 17.sp,
                         color = LabColors.Secondary,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                    )
+                    TestTransitionAction(
+                        statusText = testMessage ?: liveStatus,
+                        isMixing = isMixing,
+                        onTest = {
+                            val ok = TransitionEngine.testTransition()
+                            testMessage = if (ok) "Jumping to mix point…" else TransitionEngine.status.value
+                        },
                     )
                 }
                 TransitionModeChoice.MANUAL_CROSSFADE -> TransitionModeCard(
@@ -195,6 +225,7 @@ internal fun TransitionLabScreen(
                             onValueChange = { s ->
                                 val sec = s.roundToInt().coerceIn(1, 20)
                                 SettingsStore.setCrossfadeDuration(context, "$sec sec")
+                                TransitionEngine.onSettingsChanged()
                             },
                             valueRange = 1f..20f,
                             steps = 18,
@@ -203,6 +234,15 @@ internal fun TransitionLabScreen(
                             Text("1 sec", fontFamily = LocalAppFontFamily.current, fontSize = 11.sp, color = LabColors.Secondary, modifier = Modifier.weight(1f))
                             Text("20 sec", fontFamily = LocalAppFontFamily.current, fontSize = 11.sp, color = LabColors.Secondary)
                         }
+                        Spacer(Modifier.height(10.dp))
+                        TestTransitionAction(
+                            statusText = testMessage ?: liveStatus,
+                            isMixing = isMixing,
+                            onTest = {
+                                val ok = TransitionEngine.testTransition()
+                                testMessage = if (ok) "Jumping to mix point…" else TransitionEngine.status.value
+                            },
+                        )
                     }
                 }
                 else -> TransitionModeCard(
@@ -212,10 +252,21 @@ internal fun TransitionLabScreen(
                     onSelect = { selectMode(TransitionModeChoice.AUTOMIX) },
                     picture = { TransitionPicture(TransitionStyle.CrossMix, overlap = 0.42f, active = isSelected) },
                 ) {
-                    AutoMixControls(settingsState)
+                    AutoMixControls(
+                        settingsState = settingsState,
+                        statusText = testMessage ?: liveStatus,
+                        isMixing = isMixing,
+                        onTest = {
+                            val ok = TransitionEngine.testTransition()
+                            testMessage = if (ok) "Jumping to mix point…" else TransitionEngine.status.value
+                        },
+                    )
                 }
             }
         }
+
+        Spacer(Modifier.height(16.dp))
+        TransportTransitionsCard(settingsState)
 
         Spacer(Modifier.height(16.dp))
         TransitionHeading("Outro Low-Pass Effect")
@@ -247,6 +298,7 @@ internal fun TransitionLabScreen(
                         SettingsStore.setBoolean(context, SettingsStore.KEY_TRANSITION_AUTO_CROSSFADE, false)
                         SettingsStore.setCrossfadeDuration(context, "Off")
                     }
+                    TransitionEngine.onSettingsChanged()
                 },
                 height = 42.dp,
             )
@@ -254,37 +306,223 @@ internal fun TransitionLabScreen(
     }
 }
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun AutoMixControls(settingsState: SettingsUiState) {
+private fun AutoMixControls(
+    settingsState: SettingsUiState,
+    statusText: String,
+    isMixing: Boolean,
+    onTest: () -> Unit,
+) {
     val context = LocalContext.current
     val fontFamily = LocalAppFontFamily.current
-    val styles = listOf("Auto", "Smooth Blend", "Equal-Power")
     val lengths = listOf("Short", "Medium", "Long")
+    val tempos = listOf("Off", "Close", "Full")
+    val pickedStyle = CrossmixStyle.entries.firstOrNull {
+        it.label.equals(settingsState.transitionMixStyle, ignoreCase = true) ||
+            it.name.equals(settingsState.transitionMixStyle, ignoreCase = true)
+    }
+    val styleChips = remember {
+        listOf(LabChip("Auto", "Auto")) + CrossmixStyle.entries.map { LabChip(it.label, it.label) }
+    }
 
     Spacer(Modifier.height(14.dp))
     Column(Modifier.padding(horizontal = 6.dp)) {
-        Text("Mix Curve Style", fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = LabColors.Primary)
-        Text("Adapts blend timing, silent intro skip & RMS level matching", fontFamily = fontFamily, fontSize = 12.sp, lineHeight = 15.sp, color = LabColors.Secondary)
+        Text("Mix Style", fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = LabColors.Primary)
+        Text("Auto picks from 27 beat, stem, filter, spin & drop styles per pair", fontFamily = fontFamily, fontSize = 12.sp, lineHeight = 15.sp, color = LabColors.Secondary)
     }
     Spacer(Modifier.height(10.dp))
-    LabSelect(
-        options = styles,
-        selectedIndex = styles.indexOf(settingsState.transitionMixStyle).coerceAtLeast(0),
-        onSelect = { idx -> SettingsStore.setString(context, SettingsStore.KEY_TRANSITION_MIX_STYLE, styles[idx]) },
+    LabChips(
+        chips = styleChips,
+        selectedKey = pickedStyle?.label ?: "Auto",
+        onSelect = { key ->
+            SettingsStore.setString(context, SettingsStore.KEY_TRANSITION_MIX_STYLE, key)
+            TransitionEngine.onSettingsChanged()
+        },
     )
 
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(14.dp))
     Column(Modifier.padding(horizontal = 6.dp)) {
         Text("Blend Length", fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = LabColors.Primary)
-        Text("Controls how long incoming and outgoing tracks overlap", fontFamily = fontFamily, fontSize = 12.sp, lineHeight = 15.sp, color = LabColors.Secondary)
+        Text("Controls phrase overlap length between outgoing and incoming tracks", fontFamily = fontFamily, fontSize = 12.sp, lineHeight = 15.sp, color = LabColors.Secondary)
     }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(8.dp))
     LabSegmented(
         options = lengths,
-        selectedIndex = lengths.indexOf(settingsState.transitionMixLength).coerceAtLeast(1),
-        onSelect = { idx -> SettingsStore.setString(context, SettingsStore.KEY_TRANSITION_MIX_LENGTH, lengths[idx]) },
-        height = 42.dp,
+        selectedIndex = lengths.indexOfFirst { it.equals(settingsState.transitionMixLength, ignoreCase = true) }.let { if (it >= 0) it else 1 },
+        onSelect = { idx ->
+            SettingsStore.setString(context, SettingsStore.KEY_TRANSITION_MIX_LENGTH, lengths[idx])
+            TransitionEngine.onSettingsChanged()
+        },
+        height = 40.dp,
     )
+
+    Spacer(Modifier.height(14.dp))
+    Column(Modifier.padding(horizontal = 6.dp)) {
+        Text("Tempo Match", fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = LabColors.Primary)
+        Text("Lock BPM subtly without artifacts (Close ±4%, Full ±8%)", fontFamily = fontFamily, fontSize = 12.sp, lineHeight = 15.sp, color = LabColors.Secondary)
+    }
+    Spacer(Modifier.height(8.dp))
+    LabSegmented(
+        options = tempos,
+        selectedIndex = tempos.indexOfFirst { it.equals(settingsState.transitionTempoMatch, ignoreCase = true) }.let { if (it >= 0) it else 2 },
+        onSelect = { idx ->
+            SettingsStore.setString(context, SettingsStore.KEY_TRANSITION_TEMPO_MATCH, tempos[idx])
+            TransitionEngine.onSettingsChanged()
+        },
+        height = 40.dp,
+    )
+
+    Spacer(Modifier.height(10.dp))
+    LabPanel {
+        LabToggleRow(
+            title = "Allow Stunt Drops",
+            subtitle = "Permit backspins, tape stops, stutters & club cuts on compatible songs",
+            checked = settingsState.transitionStunts,
+            onCheckedChange = {
+                SettingsStore.setBoolean(context, SettingsStore.KEY_TRANSITION_STUNTS, it)
+                TransitionEngine.onSettingsChanged()
+            },
+        )
+        LabToggleRow(
+            title = "Always Mix Every Song",
+            subtitle = "Overlap even when tempos or energy levels differ significantly",
+            checked = settingsState.transitionAlwaysMix,
+            onCheckedChange = {
+                SettingsStore.setBoolean(context, SettingsStore.KEY_TRANSITION_ALWAYS_MIX, it)
+                TransitionEngine.onSettingsChanged()
+            },
+        )
+        LabToggleRow(
+            title = "Keep Gapless Albums Intact",
+            subtitle = "Skip mixing consecutive tracks from the same album",
+            checked = settingsState.transitionGaplessAlbums,
+            onCheckedChange = {
+                SettingsStore.setBoolean(context, SettingsStore.KEY_TRANSITION_GAPLESS_ALBUMS, it)
+                TransitionEngine.onSettingsChanged()
+            },
+        )
+    }
+
+    Spacer(Modifier.height(10.dp))
+    TestTransitionAction(
+        statusText = statusText,
+        isMixing = isMixing,
+        onTest = onTest,
+    )
+}
+
+@Composable
+private fun TestTransitionAction(
+    statusText: String,
+    isMixing: Boolean,
+    onTest: () -> Unit,
+) {
+    val fontFamily = LocalAppFontFamily.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        if (statusText.isNotBlank()) {
+            Text(
+                text = if (isMixing) "Live: $statusText" else statusText,
+                fontFamily = fontFamily,
+                fontSize = 12.sp,
+                color = if (isMixing) Color(0xFF8BE07A) else LabColors.Secondary,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(LabColors.Row)
+                .clickable(onClick = onTest)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "Test transition on this song",
+                fontFamily = fontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.5.sp,
+                color = Color.White,
+            )
+        }
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+private fun TransportTransitionsCard(settingsState: SettingsUiState) {
+    val context = LocalContext.current
+    val fontFamily = LocalAppFontFamily.current
+    val fadeSec = (settingsState.transportFadeMs.toFloat() / 1000f).coerceIn(0.5f, 4f)
+    val pickedEffect = TransportEffect.fromLabel(settingsState.transportEffect)
+    val dim = animatedDim(!settingsState.transportFadeEnabled)
+
+    TransitionHeading("Play, Pause & Skip")
+    LabCard(padding = 14.dp) {
+        LabToggleRow(
+            title = "Smooth Transport Fade",
+            subtitle = "Anti-click fade & optional DSP effect when pausing, resuming, or skipping",
+            checked = settingsState.transportFadeEnabled,
+            onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_TRANSPORT_FADE_ENABLED, it) },
+        )
+        LabCollapsible(visible = settingsState.transportFadeEnabled) {
+            Column(Modifier.fillMaxWidth().graphicsLayer { alpha = dim }) {
+                Spacer(Modifier.height(8.dp))
+                LabPanel {
+                    LabSlider(
+                        label = "Fade Length",
+                        valueText = String.format(Locale.ROOT, "%.1fs", fadeSec),
+                        value = fadeSec,
+                        onValueChange = { v ->
+                            val snapped = ((v * 2f).roundToInt() * 500).coerceIn(500, 4_000)
+                            SettingsStore.setInt(context, SettingsStore.KEY_TRANSPORT_FADE_MS, snapped)
+                        },
+                        valueRange = 0.5f..4f,
+                        steps = 6,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Layered Effect",
+                    fontFamily = fontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    color = LabColors.Secondary,
+                    modifier = Modifier.padding(start = 6.dp, bottom = 6.dp),
+                )
+                LabChips(
+                    chips = TransportEffect.entries.map { LabChip(it.label, it.label) },
+                    selectedKey = pickedEffect.label,
+                    onSelect = { SettingsStore.setString(context, SettingsStore.KEY_TRANSPORT_EFFECT, it) },
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(LabColors.Row)
+                        .clickable { TransportTransitions.testOnCurrentSong() }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Test on this song",
+                        fontFamily = fontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.5.sp,
+                        color = Color.White,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

@@ -68,9 +68,12 @@ import com.darkxvenom.itune.audio.LowPassFilterController
 import com.darkxvenom.itune.audio.NormalizationProfile
 import com.darkxvenom.itune.audio.ReverbPresets
 import com.darkxvenom.itune.audio.SpatialMode
+import com.darkxvenom.itune.audio.mixer.MixerState
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.ui.player.AudioEngineSubpageContent
 import com.darkxvenom.itune.ui.player.EnginePopupPage
+import com.darkxvenom.itune.ui.settings.audiolab.mixer.MixerCard
+import com.darkxvenom.itune.ui.settings.audiolab.stage.StageCard
 import com.darkxvenom.itune.ui.theme.LocalAppFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -91,9 +94,10 @@ internal fun AudioFxLabScreen(
     backLabel: String?,
     onOpenInner: (AudioLabRoute) -> Unit,
     onBack: () -> Unit,
+    mixerState: MixerState = MixerState(),
 ) {
     ListenToAudio()
-    val effects = remember(engineState) { activeEffectsList(engineState) }
+    val effects = remember(engineState, mixerState.enabled) { activeEffectsList(engineState, mixerState.enabled) }
 
     AudioLabPage(
         title = LabTitle("Audio", "FX", firstSize = 40.sp, secondSize = 78.sp, firstDim = true),
@@ -107,6 +111,10 @@ internal fun AudioFxLabScreen(
             pickedId = engineState.activeFxPresetId,
         )
         Spacer(Modifier.height(22.dp))
+        StageCard(engineState.stage) { onOpenInner(AudioLabRoute.STAGE) }
+        Spacer(Modifier.height(14.dp))
+        MixerCard(mixerState) { onOpenInner(AudioLabRoute.MIXER) }
+        Spacer(Modifier.height(14.dp))
         ReverbCard(engineState, onOpenStudio = { onOpenInner(AudioLabRoute.REVERB) })
         Spacer(Modifier.height(14.dp))
         EightDAudioCard(engineState, onOpenStudio = { onOpenInner(AudioLabRoute.EIGHT_D) })

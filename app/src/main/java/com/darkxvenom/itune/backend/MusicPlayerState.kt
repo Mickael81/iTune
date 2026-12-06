@@ -83,6 +83,13 @@ object MusicPlayerState : Player.Listener {
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private class DeckPipeline(
+        val rack: AudioEngineManager.DeckFxRack,
+        val transition: CrossmixTransitionAudioProcessor,
+        val sink: com.darkxvenom.itune.audio.CrossmixClockSink,
+    )
+
+    private val deckPipelines = java.util.IdentityHashMap<Player, DeckPipeline>()
     private var exoPlayer: ExoPlayer? = null
     private var appContext: Context? = null
     private var simultaneousProcessor: SimultaneousAudioProcessor? = null
@@ -242,7 +249,7 @@ object MusicPlayerState : Player.Listener {
         val queueSnapshot = queue.toList()
         val track = currentTrack
         oldPlayer.removeListener(this)
-        oldPlayer.release()
+        releaseDeckPlayer(oldPlayer)
         exoPlayer = buildExoPlayer(context, simultaneousProcessor ?: SimultaneousAudioProcessor(context))
         exoPlayer?.shuffleModeEnabled = shuffleEnabled
         exoPlayer?.repeatMode = repeatMode
@@ -331,9 +338,28 @@ object MusicPlayerState : Player.Listener {
 
         val dualProc = SimultaneousAudioProcessor(appContext)
         simultaneousProcessor = dualProc
-        exoPlayer = buildExoPlayer(appContext, dualProc)
-
         TransitionEngine.init(appContext)
+        exoPlayer = buildExoPlayer(appContext, dualProc)
+        TransportTransitions.attach(
+            object : TransportTransitions.Host {
+                override fun activePlayer(): ExoPlayer? = exoPlayer
+                override fun processorFor(player: ExoPlayer): com.darkxvenom.itune.audio.CrossmixTransitionAudioProcessor? =
+                    deckPipelines[player]?.transition
+                override fun targetVolume(): Float = AudioEngineManager.shapeVolume(volume)
+                override fun canFade(): Boolean = !TransitionEngine.active && !holdingFast &&
+                    SettingsStore.state.value.afterglowDuration == "Off"
+                override fun beatMsFor(mediaId: String?): Double? = TransitionEngine.beatMsFor(mediaId)
+                override fun onSkipNextImmediate() = performSkipNextImmediate()
+                override fun onSkipPreviousImmediate(forcePrevious: Boolean) = performSkipPreviousImmediate(forcePrevious)
+                override fun onPausedCleanly() {
+                    isPlaying = false
+                }
+                override fun onResumedCleanly() {
+                    com.darkxvenom.itune.radio.OnlineRadioController.pauseIfPlaying()
+                    isPlaying = true
+                }
+            },
+        )
         AudioOutputManager.init(appContext, dualProc) { targetDevice ->
             TransitionEngine.onPreferredDevice(targetDevice)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -366,7 +392,17 @@ object MusicPlayerState : Player.Listener {
     }
 
     @OptIn(UnstableApi::class)
-    private fun buildExoPlayer(context: Context, dualProc: SimultaneousAudioProcessor): ExoPlayer {
+    private fun buildExoPlayer(context: Context, dualProc: SimultaneousAudioProcessor): ExoPlayer =
+        buildDeckPlayer(context = context, dualProc = dualProc, handleAudioFocus = true).apply {
+            addListener(this@MusicPlayerState)
+        }
+
+    @OptIn(UnstableApi::class)
+    private fun buildDeckPlayer(
+        context: Context,
+        dualProc: SimultaneousAudioProcessor?,
+        handleAudioFocus: Boolean,
+    ): ExoPlayer {
         val httpDataSourceFactory = OkHttpDataSource.Factory(Net.client).setUserAgent(Net.USER_AGENT)
         val dataSourceFactory = SmbDataSource.RoutingFactory(DefaultDataSource.Factory(context, httpDataSourceFactory))
         val floatOutput = SettingsStore.state.value.pcmOutputFormat == "32-bit float PCM"
@@ -376,31 +412,35 @@ object MusicPlayerState : Player.Listener {
             it.targetBitDepth = if (floatOutput) 32 else 16
             nativeBitPerfectProcessor = it
         }
+        val rack = AudioEngineManager.createDeckRack()
+        val transitionProc = com.darkxvenom.itune.audio.CrossmixTransitionAudioProcessor()
+        var capturedSink: com.darkxvenom.itune.audio.CrossmixClockSink? = null
+
         val renderersFactory = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
                 context: Context,
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean,
-            ): AudioSink = DefaultAudioSink.Builder(context)
-                .setEnableFloatOutput(floatOutput)
-                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                .setAudioProcessorChain(
-                    com.darkxvenom.itune.audio.BitPerfectAudioProcessorChain(
-                        upstreamProcessors = arrayOf(
-                            TransitionEngine.probe,
-                            AudioEngineManager.parametricEqProcessor,
-                            AudioEngineManager.djProcessor,
-                            AudioEngineManager.spatialProcessor,
-                            AudioEngineManager.eightDProcessor,
-                            AudioEngineManager.reverbProcessor,
-                            AudioEngineManager.loudnessProcessor,
-                            AudioEngineManager.lowPassProcessor,
+            ): AudioSink {
+                val base = DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(floatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessorChain(
+                        com.darkxvenom.itune.audio.BitPerfectAudioProcessorChain(
+                            upstreamProcessors = arrayOf(
+                                TransitionEngine.probe,
+                                *rack.processors(),
+                                transitionProc,
+                            ),
+                            bitPerfectProcessor = bitPerfectProc,
+                            postProcessors = if (dualProc != null) arrayOf(dualProc) else emptyArray(),
                         ),
-                        bitPerfectProcessor = bitPerfectProc,
-                        postProcessors = arrayOf(dualProc),
-                    ),
-                )
-                .build()
+                    )
+                    .build()
+                return com.darkxvenom.itune.audio.CrossmixClockSink(base, transitionProc).also {
+                    capturedSink = it
+                }
+            }
         }
 
         return ExoPlayer.Builder(context, renderersFactory)
@@ -411,11 +451,21 @@ object MusicPlayerState : Player.Listener {
                     .setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                     .build(),
-                /* handleAudioFocus = */ true,
+                /* handleAudioFocus = */ handleAudioFocus,
             )
-            .setHandleAudioBecomingNoisy(true)
+            .setHandleAudioBecomingNoisy(handleAudioFocus)
             .build().apply {
-                addListener(this@MusicPlayerState)
+                if (capturedSink != null) {
+                    deckPipelines[this] = DeckPipeline(rack, transitionProc, capturedSink!!)
+                } else {
+                    // Fallback pipeline record cleanly bound if sink creation is deferred
+                    val fallbackBase = DefaultAudioSink.Builder(context).build()
+                    deckPipelines[this] = DeckPipeline(
+                        rack,
+                        transitionProc,
+                        com.darkxvenom.itune.audio.CrossmixClockSink(fallbackBase, transitionProc),
+                    )
+                }
                 volume = AudioEngineManager.shapeVolume(this@MusicPlayerState.volume)
                 val preferredId = AudioOutputManager.state.value.preferredDeviceId
                 val preferred = AudioOutputManager.state.value.devices.firstOrNull { it.id == preferredId }
@@ -579,7 +629,10 @@ object MusicPlayerState : Player.Listener {
         }
 
         // Any manual track change cancels a running crossfade; the engine's own hand-off must not.
-        if (!fromEngine) TransitionEngine.cancel()
+        if (!fromEngine) {
+            TransportTransitions.cancel()
+            TransitionEngine.cancel()
+        }
         plannedNext = null
         TransitionEngine.onTrackStarted()
         com.darkxvenom.itune.radio.OnlineRadioController.pauseIfPlaying()
@@ -864,6 +917,7 @@ object MusicPlayerState : Player.Listener {
     }
 
     fun pause() {
+        TransportTransitions.cancel()
         exoPlayer?.pause()
         isPlaying = false
     }
@@ -1205,12 +1259,7 @@ object MusicPlayerState : Player.Listener {
             return
         }
         exoPlayer?.let { player ->
-            if (player.isPlaying) {
-                player.pause()
-            } else {
-                com.darkxvenom.itune.radio.OnlineRadioController.pauseIfPlaying()
-                player.play()
-            }
+            TransportTransitions.togglePlayPause()
         }
         if (!isApplyingRemoteSync) IShareSyncManager.onLocalPlaybackEvent()
     }
@@ -1263,12 +1312,26 @@ object MusicPlayerState : Player.Listener {
 
     fun skipNext() {
         if (queue.isEmpty()) return
+        if (!TransitionEngine.active && SettingsStore.state.value.transportFadeEnabled && exoPlayer?.isPlaying == true) {
+            TransportTransitions.skipNext()
+            return
+        }
+        performSkipNextImmediate()
+    }
+
+    internal fun performSkipNextImmediate() {
+        if (queue.isEmpty()) return
         val (nextIndex, nextTrack) = peekNext() ?: return
         queueIndex = nextIndex
         play(nextTrack, expandPlayer = expanded)
     }
 
     // ── Bridge used by TransitionEngine ──
+
+    internal fun activeDeckPlayer(): ExoPlayer? = exoPlayer
+
+    internal fun transitionProcessorFor(player: Player): com.darkxvenom.itune.audio.CrossmixTransitionAudioProcessor? =
+        deckPipelines[player]?.transition
 
     internal fun enginePlayer(): ExoPlayer? = exoPlayer
 
@@ -1278,12 +1341,108 @@ object MusicPlayerState : Player.Listener {
         exoPlayer?.volume = AudioEngineManager.shapeVolume(volume)
     }
 
+    @OptIn(UnstableApi::class)
+    internal fun createIncomingDeckPlayer(
+        track: MusicTrack,
+        url: String,
+        startPositionMs: Long,
+        parameters: PlaybackParameters,
+        preferredDevice: android.media.AudioDeviceInfo?,
+    ): ExoPlayer? {
+        val ctx = appContext ?: return null
+        val deck = buildDeckPlayer(context = ctx, dualProc = null, handleAudioFocus = false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && preferredDevice != null) {
+            deck.setPreferredAudioDevice(preferredDevice)
+        }
+        deck.shuffleModeEnabled = shuffleEnabled
+        deck.repeatMode = repeatMode
+        deck.playbackParameters = parameters
+        deck.setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT)
+        val item = MediaItem.Builder()
+            .setMediaId(track.id)
+            .setUri(Uri.parse(url))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(track.title)
+                    .setArtist(track.artists)
+                    .setAlbumTitle(track.album)
+                    .setArtworkUri((track.thumbnailUrl?.highQualityThumbnail() ?: track.thumbnailUrl)?.let(Uri::parse))
+                    .build(),
+            )
+            .build()
+        deck.setMediaItem(item, startPositionMs.coerceAtLeast(0L))
+        return deck
+    }
+
+    @OptIn(UnstableApi::class)
+    internal fun promoteTransitionDeck(
+        incoming: ExoPlayer,
+        outgoing: ExoPlayer,
+        nextIndex: Int,
+        track: MusicTrack,
+    ) {
+        outgoing.removeListener(this)
+        exoPlayer = incoming
+        incoming.addListener(this)
+        incoming.volume = AudioEngineManager.shapeVolume(volume)
+
+        queueIndex = nextIndex
+        plannedNext = null
+        currentTrack = track
+        positionMs = incoming.currentPosition.coerceAtLeast(0L)
+        durationMs = incoming.duration.takeIf { it > 0L } ?: (track.durationSec * 1_000L).coerceAtLeast(0L)
+        resolvingStream = false
+        restoredPendingStream = false
+        isPlaying = true
+        isLoading = false
+        playbackSpeed = incoming.playbackParameters.speed
+
+        appContext?.let { ctx ->
+            PlaybackService.start(ctx)
+            LibraryStore.recordRecentSong(ctx, track)
+            com.darkxvenom.itune.data.library.ListeningProfileStore.recordPlay(ctx, track)
+            com.darkxvenom.itune.data.timetravel.TimeTravelPlaybackTracker.onTrackStarted(ctx, track)
+            prewarmTrackThumbnail(ctx, track)
+        }
+        com.darkxvenom.itune.audio.LowPassFilterController.onPlaybackStarted(track.id)
+        fetchLyricsForCurrentTrack(track)
+        if (incoming.audioSessionId > 0) {
+            AudioEngineManager.attachAudioSession(incoming.audioSessionId, true)
+        }
+        savePlaybackSession(sync = false)
+        if (!isApplyingRemoteSync) IShareSyncManager.onLocalPlaybackEvent()
+    }
+
+    internal fun releaseDeckPlayer(player: ExoPlayer) {
+        if (player === exoPlayer) return
+        player.removeListener(this)
+        deckPipelines.remove(player)?.let { pipeline ->
+            pipeline.transition.clear()
+            AudioEngineManager.releaseDeckRack(pipeline.rack)
+        }
+        runCatching {
+            player.playWhenReady = false
+            player.stop()
+            player.clearMediaItems()
+            player.release()
+        }
+    }
+
     internal fun startTransitionPlayback(index: Int, track: MusicTrack, url: String) {
         queueIndex = index
         play(track, expandPlayer = expanded, fromEngine = true, preResolvedUrl = url)
     }
 
     fun skipPrevious(forcePrevious: Boolean = false) {
+        if (queue.isEmpty()) return
+        if (!TransitionEngine.active && SettingsStore.state.value.transportFadeEnabled && exoPlayer?.isPlaying == true) {
+            TransportTransitions.skipPrevious(forcePrevious)
+            return
+        }
+        performSkipPreviousImmediate(forcePrevious)
+    }
+
+    internal fun performSkipPreviousImmediate(forcePrevious: Boolean = false) {
         if (queue.isEmpty()) return
         val hasPreviousInQueue = (shuffleEnabled && queue.size > 1) ||
             queueIndex > 0 ||
@@ -1311,6 +1470,7 @@ object MusicPlayerState : Player.Listener {
         if (!restoredPendingStream) {
             exoPlayer?.seekTo(safePos)
         }
+        TransitionEngine.onUserSeek()
         savePlaybackSession(sync = false)
         if (!isApplyingRemoteSync) IShareSyncManager.onLocalPlaybackEvent()
     }
@@ -1534,6 +1694,7 @@ object MusicPlayerState : Player.Listener {
     fun close() {
         com.darkxvenom.itune.data.discord.DiscordPresenceManager.clearActivity()
         TransitionEngine.cancel()
+        TransportTransitions.cancel()
         YouTubePlaybackTracker.onPlaybackFinished(positionMs / 1000L)
         loadJob?.cancel()
         lyricsJob?.cancel()
@@ -1582,6 +1743,7 @@ object MusicPlayerState : Player.Listener {
     @OptIn(UnstableApi::class)
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         LiveLogs.event("Player", if (isPlaying) "Playing" else "Playback paused or interrupted")
+        TransitionEngine.nudge()
         this.isPlaying = isPlaying
         AudioEngineManager.updatePlayingState(isPlaying)
         com.darkxvenom.itune.data.timetravel.TimeTravelPlaybackTracker.onIsPlayingChanged(isPlaying)
@@ -1742,6 +1904,7 @@ object MusicPlayerState : Player.Listener {
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
+        TransitionEngine.nudge()
         LiveLogs.event("Player", when (playbackState) {
             Player.STATE_BUFFERING -> "Buffering"
             Player.STATE_READY -> "Ready"
@@ -1961,6 +2124,7 @@ object MusicPlayerState : Player.Listener {
 
     @OptIn(UnstableApi::class)
     fun release() {
+        TransportTransitions.release()
         TransitionEngine.release()
         progressJob?.cancel()
         loadJob?.cancel()
@@ -1970,6 +2134,11 @@ object MusicPlayerState : Player.Listener {
         AudioOutputManager.release()
         simultaneousProcessor?.setEnabled(false)
         simultaneousProcessor = null
+        deckPipelines.values.forEach { pipeline ->
+            pipeline.transition.clear()
+            AudioEngineManager.releaseDeckRack(pipeline.rack)
+        }
+        deckPipelines.clear()
         exoPlayer?.release()
         exoPlayer = null
         isPlaying = false
