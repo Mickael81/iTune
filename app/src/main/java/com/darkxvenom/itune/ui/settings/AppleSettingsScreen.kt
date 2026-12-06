@@ -154,6 +154,7 @@ import com.darkxvenom.itune.data.updates.AppUpdateManager
 import com.darkxvenom.itune.data.updates.GithubReleaseInfo
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.library.SettingsUiState
+import com.darkxvenom.itune.data.library.SongSwipeAction
 import kotlin.math.roundToInt
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.backend.highQualityThumbnail
@@ -3778,7 +3779,7 @@ private fun buildSettingsSections(
             SettingsEntry.Action(
                 id = "swipes_gestures_studio",
                 title = "Swipes & Gestures Studio",
-                subtitle = "Swipe Right: ${state.swipeRightAction.title} · Swipe Left: ${state.swipeLeftAction.title}",
+                subtitle = "Swipe Right: ${SongSwipeAction.fromKey(state.swipeRightAction).title} · Swipe Left: ${SongSwipeAction.fromKey(state.swipeLeftAction).title}",
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf(
                     "swipe", "gestures", "swipe right", "swipe left", "play next", "queue",
