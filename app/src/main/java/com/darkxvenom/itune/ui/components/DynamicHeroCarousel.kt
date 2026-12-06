@@ -330,7 +330,7 @@ private fun DynamicHeroPager(
             val mediaLayer = rememberGraphicsLayer()
 
             val isCardPlaying = isPlaying && currentTrack != null &&
-                (currentTrack.id == card.item.videoId || currentTrack.id == card.item.id ||
+                (currentTrack.id == card.item.videoId || currentTrack.id == card.id ||
                     currentTrack.title.equals(card.title, ignoreCase = true))
 
             DynamicPageWipe(
