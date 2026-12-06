@@ -12,31 +12,20 @@
 package com.darkxvenom.itune.ui.components
 
 import android.os.Build
-import androidx.compose.animation.AnimatedContent
+import android.os.SystemClock
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,31 +33,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -85,6 +68,7 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -92,8 +76,8 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -101,25 +85,28 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
+import coil.imageLoader
 import coil.request.ImageRequest
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.data.library.SettingsUiState
+import com.darkxvenom.itune.data.model.HomeFeedItem
 import com.darkxvenom.itune.data.model.HomeHeroCard
 import com.darkxvenom.itune.data.model.HomeItemKind
 import com.darkxvenom.itune.ui.artist.haptics.Haptic
 import com.darkxvenom.itune.ui.artist.haptics.rememberHaptics
 import com.darkxvenom.itune.ui.player.flagship.FlagshipBlurCache
-import com.darkxvenom.itune.ui.settings.audiolab.pressBounce
 import com.darkxvenom.itune.ui.theme.LocalAppFontFamily
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import kotlin.random.Random
 
 private const val DynamicMediaTravel = 0.16f
-private const val DynamicTextTravel = 0.36f
 private const val DynamicWipeFeather = 0.55f
 private const val DynamicWipeTrail = 0.25f
 private const val DynamicWipeSettled = 0.001f
@@ -127,7 +114,7 @@ private const val DynamicWipeHidden = 0.999f
 private const val DynamicWipeCurveReach = 0.6f
 private const val DynamicWipeFlat = 0.04f
 private val DynamicSlideEasing = CubicBezierEasing(0.32f, 0f, 0.15f, 1f)
-private const val DynamicSlideMillis = 1100
+private const val DynamicSlideMillis = 1150
 private const val DynamicAdvanceMillis = 5500L
 
 private val FeatherEase = FloatArray(10) { i ->
@@ -159,8 +146,11 @@ fun DynamicHeroCarousel(
     backgroundColor: Color,
     heroScrollProgressProvider: () -> Float,
     modifier: Modifier = Modifier,
+    rollPool: List<HomeFeedItem> = emptyList(),
     onCardClick: (HomeHeroCard) -> Unit,
     onCardMenuClick: (HomeHeroCard, Offset) -> Unit = { _, _ -> },
+    onPlayRollItem: (HomeFeedItem, List<HomeFeedItem>) -> Unit = { _, _ -> },
+    onOpenRollPopup: () -> Unit = {},
 ) {
     val heroHeight = rememberDynamicHeroHeight()
     val tuckPx = with(LocalDensity.current) { 8.dp.roundToPx() }
@@ -235,6 +225,7 @@ fun DynamicHeroCarousel(
             } else {
                 DynamicHeroPager(
                     cards = cards,
+                    rollPool = rollPool,
                     settings = settings,
                     edgeBlur = edgeBlur,
                     elementBlur = elementBlur,
@@ -242,6 +233,8 @@ fun DynamicHeroCarousel(
                     heroScrollProgressProvider = heroScrollProgressProvider,
                     onCardClick = onCardClick,
                     onCardMenuClick = onCardMenuClick,
+                    onPlayRollItem = onPlayRollItem,
+                    onOpenRollPopup = onOpenRollPopup,
                 )
             }
         }
@@ -268,10 +261,16 @@ fun DynamicHeroCarousel(
     }
 }
 
+private sealed interface DynamicHeroSlot {
+    data class Card(val card: HomeHeroCard) : DynamicHeroSlot
+    data object Roll : DynamicHeroSlot
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DynamicHeroPager(
     cards: List<HomeHeroCard>,
+    rollPool: List<HomeFeedItem>,
     settings: SettingsUiState,
     edgeBlur: Boolean,
     elementBlur: Boolean,
@@ -279,31 +278,128 @@ private fun DynamicHeroPager(
     heroScrollProgressProvider: () -> Float,
     onCardClick: (HomeHeroCard) -> Unit,
     onCardMenuClick: (HomeHeroCard, Offset) -> Unit,
+    onPlayRollItem: (HomeFeedItem, List<HomeFeedItem>) -> Unit,
+    onOpenRollPopup: () -> Unit,
 ) {
     val context = LocalContext.current
+    val hapticFeedback = LocalHapticFeedback.current
     val haptics = rememberHaptics()
-    val fontFamily = LocalAppFontFamily.current
-    val isSingleItem = cards.size == 1
+    val scope = rememberCoroutineScope()
+
+    val usableRollPool = remember(rollPool) {
+        rollPool.filter { it.isPlayableTrack && !it.thumbnailUrl.isNullOrBlank() }.distinctBy { it.stableKey }
+    }
+    val slots = remember(cards, usableRollPool.size) {
+        buildList<DynamicHeroSlot> {
+            cards.firstOrNull()?.let { add(DynamicHeroSlot.Card(it)) }
+            if (usableRollPool.size >= RollMinPool) add(DynamicHeroSlot.Roll)
+            cards.drop(1).forEach { add(DynamicHeroSlot.Card(it)) }
+        }
+    }
+    val isSingleItem = slots.size <= 1
     val pagerState = rememberPagerState(
-        initialPage = if (isSingleItem) 0 else (Int.MAX_VALUE / 2) - ((Int.MAX_VALUE / 2) % cards.size),
-        pageCount = { if (isSingleItem) 1 else Int.MAX_VALUE },
+        initialPage = if (isSingleItem || slots.isEmpty()) 0 else (Int.MAX_VALUE / 2) - ((Int.MAX_VALUE / 2) % slots.size),
+        pageCount = { if (isSingleItem) slots.size.coerceAtLeast(1) else Int.MAX_VALUE },
     )
     val dragging by pagerState.interactionSource.collectIsDraggedAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
+    val roll = remember { RollEngineState() }
+    val sounds = remember { RollSounds(context.applicationContext) }
+    DisposableEffect(sounds) { onDispose { sounds.release() } }
+
+    LaunchedEffect(usableRollPool) {
+        if (roll.phase != RollPhase.Idle) return@LaunchedEffect
+        val available = usableRollPool.size
+        if (roll.candidates.isEmpty() || (roll.candidates.size < RollCandidateCount && available > roll.candidates.size)) {
+            roll.candidates = pickRollCandidates(usableRollPool)
+        }
+    }
+
+    LaunchedEffect(roll) {
+        var lastBuzz = 0L
+        snapshotFlow { roll.reel.value.roundToInt() }
+            .drop(1)
+            .collect {
+                if (roll.phase != RollPhase.Rolling) return@collect
+                sounds.tick()
+                val now = SystemClock.uptimeMillis()
+                if (now - lastBuzz >= 45L) {
+                    lastBuzz = now
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                launch {
+                    roll.pointerKick.snapTo(1f)
+                    roll.pointerKick.animateTo(0f, spring(dampingRatio = 0.4f, stiffness = 900f))
+                }
+            }
+    }
+
+    fun startRoll() {
+        if (roll.phase == RollPhase.Rolling || roll.candidates.size < RollMinPool) return
+        scope.launch {
+            roll.phase = RollPhase.Rolling
+            sounds.prepare()
+            try {
+                roll.candidates = refreshHiddenCandidates(roll, usableRollPool)
+                val candidates = roll.candidates
+                val count = candidates.size
+                val winner = Random.nextInt(count)
+                val duration = Random.nextInt(RollMinMillis, RollMaxMillis + 1)
+                val start = roll.reel.value.roundToInt()
+                roll.reel.snapTo(start.toFloat())
+                val spins = count * (2 + duration / 2500)
+                val landing = start + spins + (winner - (start + spins)).mod(count)
+                roll.reel.animateTo(landing.toFloat(), tween(duration, easing = RollDrumEasing))
+
+                val won = candidates[winner]
+                roll.result = won
+                roll.phase = RollPhase.Landed
+                sounds.win()
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                launch {
+                    roll.landPop.snapTo(1f)
+                    roll.landPop.animateTo(1.1f, tween(120))
+                    roll.landPop.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 320f))
+                }
+                launch {
+                    roll.burst.snapTo(0.001f)
+                    roll.burst.animateTo(1f, tween(1100, easing = CubicBezierEasing(0.2f, 0.7f, 0.3f, 1f)))
+                    roll.burst.snapTo(0f)
+                }
+                onPlayRollItem(won, usableRollPool)
+            } finally {
+                if (roll.phase == RollPhase.Rolling) roll.phase = RollPhase.Idle
+            }
+        }
+    }
+    val latestRoll = rememberUpdatedState { startRoll() }
+    val onRoll = remember { { latestRoll.value() } }
+
     if (!isSingleItem) {
-        LaunchedEffect(pagerState, cards.size, dragging, settings.animationsEnabled, settings.animationSpeed, lifecycle) {
-            if (dragging || !settings.animationsEnabled) return@LaunchedEffect
+        LaunchedEffect(pagerState, slots.size, dragging, roll.phase, lifecycle) {
+            if (dragging) return@LaunchedEffect
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
-                    delay(DynamicAdvanceMillis)
+                    val onRollCard = slots[pagerState.currentPage.mod(slots.size)] is DynamicHeroSlot.Roll
+                    if (onRollCard && roll.phase != RollPhase.Idle) return@repeatOnLifecycle
+                    delay(if (onRollCard) DynamicAdvanceMillis * 2 else DynamicAdvanceMillis)
                     if (heroScrollProgressProvider() > 0.08f || MusicPlayerState.expanded) continue
-                    val slideMs = (DynamicSlideMillis / settings.animationSpeed.coerceIn(0.5f, 2f)).roundToInt().coerceIn(360, 1800)
+                    val slideMs = (DynamicSlideMillis / settings.animationSpeed.coerceIn(0.5f, 2f)).roundToInt().coerceIn(480, 1800)
                     pagerState.animateScrollToPage(
                         pagerState.currentPage + 1,
                         animationSpec = tween(slideMs, easing = DynamicSlideEasing),
                     )
                 }
+            }
+        }
+
+        // Warm next cover so transitions never flash
+        LaunchedEffect(pagerState.currentPage, slots) {
+            val next = slots[(pagerState.currentPage + 1).mod(slots.size)]
+            val nextUrl = (next as? DynamicHeroSlot.Card)?.card?.imageUrl
+            if (!nextUrl.isNullOrBlank()) {
+                context.imageLoader.enqueue(ImageRequest.Builder(context).data(nextUrl).build())
             }
         }
     }
@@ -321,213 +417,148 @@ private fun DynamicHeroPager(
     Box(Modifier.fillMaxSize()) {
         HorizontalPager(
             state = pagerState,
-            userScrollEnabled = !isSingleItem,
+            userScrollEnabled = !isSingleItem && roll.phase != RollPhase.Rolling,
             modifier = Modifier.fillMaxSize(),
         ) { page ->
-            val card = cards[page.mod(cards.size)]
+            val slot = slots[page.mod(slots.size)]
             val pageOffset = { (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction }
-            var cardCenter by remember { mutableStateOf(Offset.Zero) }
-            val mediaLayer = rememberGraphicsLayer()
 
-            val isCardPlaying = isPlaying && currentTrack != null &&
-                (currentTrack.id == card.item.videoId || currentTrack.id == card.id ||
-                    currentTrack.title.equals(card.title, ignoreCase = true))
+            if (slot is DynamicHeroSlot.Roll) {
+                val res = roll.result
+                val isResultPlaying = isPlaying && res != null && currentTrack != null &&
+                    (currentTrack.id == res.videoId || currentTrack.title.equals(res.title, ignoreCase = true))
+                DynamicPageWipe(
+                    pageOffset = pageOffset,
+                    curve = { wipeCurve },
+                    edgeBlur = elementBlur,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    HeroRollGachaPage(
+                        state = roll,
+                        pageOffset = pageOffset,
+                        isResultPlaying = isResultPlaying,
+                        held = { heroScrollProgressProvider() > 0.08f || MusicPlayerState.expanded },
+                        onShown = { sounds.prepare() },
+                        onRoll = onRoll,
+                        onOpenSelectPopup = onOpenRollPopup,
+                    )
+                }
+            } else {
+                val card = (slot as DynamicHeroSlot.Card).card
+                var cardCenter by remember { mutableStateOf(Offset.Zero) }
+                val mediaLayer = rememberGraphicsLayer()
 
-            DynamicPageWipe(
-                pageOffset = pageOffset,
-                curve = { wipeCurve },
-                edgeBlur = elementBlur,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .onGloballyPositioned { coords ->
-                        if (coords.isAttached) {
-                            val pos = coords.positionInWindow()
-                            cardCenter = Offset(pos.x + coords.size.width / 2f, pos.y + coords.size.height / 2f)
-                        }
-                    }
-                    .combinedClickable(
-                        onClick = {
-                            haptics.play(Haptic.Tap)
-                            onCardClick(card)
-                        },
-                        onLongClick = {
-                            haptics.play(Haptic.Select)
-                            onCardMenuClick(card, cardCenter)
-                        },
-                    ),
-            ) {
-                // 1) Artwork with parallax drift + recorded into mediaLayer for blurred embed bands
-                Box(
+                val isCardPlaying = isPlaying && currentTrack != null &&
+                    (currentTrack.id == card.item.videoId || currentTrack.id == card.id ||
+                        currentTrack.title.equals(card.title, ignoreCase = true))
+
+                DynamicPageWipe(
+                    pageOffset = pageOffset,
+                    curve = { wipeCurve },
+                    edgeBlur = elementBlur,
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer {
-                            translationX = -pageOffset() * size.width * DynamicMediaTravel
+                        .onGloballyPositioned { coords ->
+                            if (coords.isAttached) {
+                                val pos = coords.positionInWindow()
+                                cardCenter = Offset(pos.x + coords.size.width / 2f, pos.y + coords.size.height / 2f)
+                            }
                         }
-                        .then(
-                            if (edgeBlur) {
-                                Modifier.drawWithContent {
-                                    mediaLayer.record { this@drawWithContent.drawContent() }
-                                    drawLayer(mediaLayer)
-                                }
-                            } else {
-                                Modifier
+                        .combinedClickable(
+                            onClick = {
+                                haptics.play(Haptic.Tap)
+                                if (isCardPlaying) MusicPlayerState.togglePlayPause() else onCardClick(card)
+                            },
+                            onLongClick = {
+                                haptics.play(Haptic.Select)
+                                onCardMenuClick(card, cardCenter)
                             },
                         ),
                 ) {
-                    if (!card.imageUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
-                                .data(card.imageUrl)
-                                .crossfade(300)
-                                .build(),
-                            contentDescription = card.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .background(Brush.verticalGradient(listOf(Color(0xFF3E3059), Color(0xFF1C1C22)))),
-                        )
-                    }
-                }
-
-                // 2) Top & Bottom Blurred Embed Bands blending cover seamlessly into status bar & Home OLED black
-                if (edgeBlur) {
-                    val blurStrength = (settings.blurStrengthPx * if (settings.blurHighQuality) 1.0f else 0.72f).coerceIn(10f, 52f)
-                    DynamicEdgeBlurBand(
-                        mediaLayer = mediaLayer,
-                        atTop = true,
-                        heightFraction = 0.45f,
-                        blurRadius = blurStrength * 0.85f,
-                    )
-                    DynamicEdgeBlurBand(
-                        mediaLayer = mediaLayer,
-                        atTop = false,
-                        heightFraction = 0.50f,
-                        blurRadius = blurStrength,
-                    )
-                }
-
-                // 3) Smooth embedded vertical fade scrim leaving center artwork crisp and melting edges into black
-                DynamicHeroScrims(backgroundColor = backgroundColor)
-
-                // 4) Foreground Metadata & Play/Open Pill with text parallax drift
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            translationX = -pageOffset() * size.width * DynamicTextTravel
-                        }
-                        .padding(start = 20.dp, end = 20.dp, bottom = 52.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(card.accentColor ?: Color(0xFFFA2D48)),
-                        )
-                        Text(
-                            text = if (isCardPlaying) "NOW PLAYING" else card.category.uppercase(),
-                            fontFamily = fontFamily,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
-                            color = Color.White.copy(alpha = 0.78f),
-                            maxLines = 1,
-                        )
-                    }
-
-                    Spacer(Modifier.height(6.dp))
-
-                    Text(
-                        text = card.title,
-                        fontFamily = fontFamily,
-                        fontSize = 27.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 31.sp,
-                        letterSpacing = (-0.5).sp,
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-
-                    if (card.subtitle.isNotBlank()) {
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = card.subtitle,
-                            fontFamily = fontFamily,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White.copy(alpha = 0.74f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        val isOpenKind = card.item.kind != HomeItemKind.SONG && card.queue.isEmpty()
-                        DynamicHeroActionPill(
-                            isPlaying = isCardPlaying,
-                            isOpenAction = isOpenKind,
-                            onClick = {
-                                haptics.play(Haptic.Tap)
-                                onCardClick(card)
-                            },
-                        )
-
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(35.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.16f))
-                                .border(0.6.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                                .clickable {
-                                    haptics.play(Haptic.Tap)
-                                    onCardMenuClick(card, cardCenter)
+                    // 1) Artwork with parallax drift + recorded into mediaLayer for blurred embed bands
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                translationX = -pageOffset() * size.width * DynamicMediaTravel
+                            }
+                            .then(
+                                if (edgeBlur) {
+                                    Modifier.drawWithContent {
+                                        mediaLayer.record { this@drawWithContent.drawContent() }
+                                        drawLayer(mediaLayer)
+                                    }
+                                } else {
+                                    Modifier
                                 },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreHoriz,
-                                contentDescription = "Options",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp),
+                            ),
+                    ) {
+                        if (!card.imageUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(card.imageUrl)
+                                    .crossfade(300)
+                                    .build(),
+                                contentDescription = card.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(Brush.verticalGradient(listOf(Color(0xFF3E3059), Color(0xFF1C1C22)))),
                             )
                         }
                     }
-                }
-            }
-        }
 
-        // Minimal dot pagination bottom-right
-        if (cards.size > 1) {
-            val activeIdx = pagerState.currentPage.mod(cards.size)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 20.dp, bottom = 62.dp),
-            ) {
-                cards.forEachIndexed { i, _ ->
-                    val active = i == activeIdx
-                    Box(
+                    // 2) Top & Bottom Blurred Embed Bands blending cover seamlessly into status bar & Home OLED black
+                    if (edgeBlur) {
+                        val blurStrength = (settings.blurStrengthPx * if (settings.blurHighQuality) 1.0f else 0.72f).coerceIn(10f, 52f)
+                        DynamicEdgeBlurBand(
+                            mediaLayer = mediaLayer,
+                            atTop = true,
+                            heightFraction = 0.45f,
+                            blurRadius = blurStrength * 0.85f,
+                        )
+                        DynamicEdgeBlurBand(
+                            mediaLayer = mediaLayer,
+                            atTop = false,
+                            heightFraction = 0.50f,
+                            blurRadius = blurStrength,
+                        )
+                    }
+
+                    // 3) Smooth embedded vertical fade scrim leaving center artwork crisp and melting edges into black
+                    DynamicHeroScrims(backgroundColor = backgroundColor)
+
+                    // 4) Exact 2-line HeroTextStack: top subtitle (no red dot), big title below, custom XML pill button
+                    val topSub = if (isCardPlaying) "Now playing" else card.category
+                    val bigTitle = if (card.subtitle.isNotBlank() && !card.title.contains(card.subtitle, ignoreCase = true)) {
+                        "${card.title} - ${card.subtitle}"
+                    } else {
+                        card.title
+                    }
+                    val isOpenKind = card.item.kind != HomeItemKind.SONG && card.item.kind != HomeItemKind.VIDEO && card.item.kind != HomeItemKind.EPISODE && card.queue.isEmpty()
+                    val pill = when {
+                        isOpenKind -> HeroPillKind.View
+                        isCardPlaying -> HeroPillKind.Pause
+                        else -> HeroPillKind.Play
+                    }
+
+                    HeroTextStack(
+                        topSubtitle = topSub,
+                        bigTitle = bigTitle,
+                        pill = pill,
+                        onPillClick = {
+                            haptics.play(Haptic.Tap)
+                            if (isCardPlaying) MusicPlayerState.togglePlayPause() else onCardClick(card)
+                        },
                         modifier = Modifier
-                            .size(width = if (active) 16.dp else 5.dp, height = 5.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = if (active) 0.88f else 0.32f)),
+                            .align(Alignment.BottomStart)
+                            .graphicsLayer {
+                                translationX = -pageOffset() * size.width * 0.36f
+                            },
                     )
                 }
             }
@@ -606,63 +637,6 @@ private fun BoxScope.DynamicHeroScrims(backgroundColor: Color) {
                 onDrawBehind { drawRect(scrim) }
             },
     )
-}
-
-@Composable
-private fun DynamicHeroActionPill(
-    isPlaying: Boolean,
-    isOpenAction: Boolean,
-    onClick: () -> Unit,
-) {
-    val fontFamily = LocalAppFontFamily.current
-    val interaction = remember { MutableInteractionSource() }
-    val label = when {
-        isPlaying -> "Pause"
-        isOpenAction -> "Open"
-        else -> "Play"
-    }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .pressBounce(interaction, 0.94f)
-            .height(35.dp)
-            .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.78f))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(start = 15.dp, end = 18.dp),
-    ) {
-        AnimatedContent(
-            targetState = when {
-                isPlaying -> 1
-                isOpenAction -> 2
-                else -> 0
-            },
-            transitionSpec = {
-                (scaleIn(initialScale = 0.7f, animationSpec = spring(dampingRatio = 0.65f, stiffness = 550f)) + fadeIn(tween(130))) togetherWith
-                    (scaleOut(targetScale = 0.7f, animationSpec = tween(100)) + fadeOut(tween(90)))
-            },
-            label = "dynPillIcon",
-        ) { mode ->
-            Icon(
-                imageVector = when (mode) {
-                    1 -> Icons.Rounded.Pause
-                    2 -> Icons.Rounded.OpenInNew
-                    else -> Icons.Rounded.PlayArrow
-                },
-                contentDescription = null,
-                tint = Color(0xFF1A1A1D),
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = label,
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 13.5.sp,
-            color = Color(0xFF1A1A1D),
-        )
-    }
 }
 
 private class DynamicWipeEdge {

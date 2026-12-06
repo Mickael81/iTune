@@ -550,22 +550,37 @@ fun LiveFeaturedHeroCarousel(
     isPortrait: Boolean = false,
     isApple: Boolean = false,
     sectionTitle: String = "Top Picks for You",
+    rollPreviewCovers: List<String> = emptyList(),
+    onOpenRollPopup: (autoRoll: Boolean) -> Unit = {},
     onCardClick: (HomeHeroCard) -> Unit,
     onCardMenuClick: (HomeHeroCard, Offset) -> Unit = { _, _ -> },
 ) {
     if (isPortrait || isApple) {
         Column(modifier = modifier.fillMaxWidth()) {
-            Text(
-                text = sectionTitle,
-                style = TextStyle(
-                    fontFamily = LocalAppFontFamily.current,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.4).sp
-                ),
-                color = AppleTextPrimary,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = sectionTitle,
+                    style = TextStyle(
+                        fontFamily = LocalAppFontFamily.current,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.4).sp,
+                    ),
+                    color = AppleTextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (rollPreviewCovers.isNotEmpty()) {
+                    HeroPillButton(
+                        kind = HeroPillKind.Roll,
+                        onClick = { onOpenRollPopup(true) },
+                    )
+                }
+            }
 
             Spacer(Modifier.height(8.dp))
 
@@ -588,10 +603,55 @@ fun LiveFeaturedHeroCarousel(
                     if (showSkeleton) {
                         items(2) { HeroPortraitSkeletonCard() }
                     } else {
-                        itemsIndexed(cards, key = { _, it -> it.id }) { index, card ->
+                        if (cards.isNotEmpty()) {
+                            val first = cards.first()
+                            item(key = first.id) {
+                                SmoothHomeAppear(
+                                    key = first.id,
+                                    index = 0,
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = tween(260),
+                                        placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                                        fadeOutSpec = tween(180),
+                                    ),
+                                ) {
+                                    if (isApple) {
+                                        AppleHeroCardItem(
+                                            card = first,
+                                            onClick = { onCardClick(first) },
+                                            onMenuClick = { offset -> onCardMenuClick(first, offset) },
+                                        )
+                                    } else {
+                                        PortraitHeroCardItem(
+                                            card = first,
+                                            onClick = { onCardClick(first) },
+                                            onMenuClick = { offset -> onCardMenuClick(first, offset) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (rollPreviewCovers.isNotEmpty()) {
+                            item(key = "hero_roll_card") {
+                                if (isApple) {
+                                    AppleRollHeroCardItem(
+                                        covers = rollPreviewCovers,
+                                        onOpenPopup = { onOpenRollPopup(false) },
+                                        onQuickRoll = { onOpenRollPopup(true) },
+                                    )
+                                } else {
+                                    PortraitRollHeroCardItem(
+                                        covers = rollPreviewCovers,
+                                        onOpenPopup = { onOpenRollPopup(false) },
+                                        onQuickRoll = { onOpenRollPopup(true) },
+                                    )
+                                }
+                            }
+                        }
+                        itemsIndexed(cards.drop(1), key = { _, it -> it.id }) { index, card ->
                             SmoothHomeAppear(
                                 key = card.id,
-                                index = index,
+                                index = index + 1,
                                 modifier = Modifier.animateItem(
                                     fadeInSpec = tween(260),
                                     placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
@@ -618,6 +678,32 @@ fun LiveFeaturedHeroCarousel(
             }
         }
     } else {
+        Column(modifier = modifier.fillMaxWidth()) {
+            if (rollPreviewCovers.isNotEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = sectionTitle,
+                        style = TextStyle(
+                            fontFamily = LocalAppFontFamily.current,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.4).sp,
+                        ),
+                        color = AppleTextPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    HeroPillButton(
+                        kind = HeroPillKind.Roll,
+                        onClick = { onOpenRollPopup(true) },
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+            }
         AnimatedContent(
             targetState = cards.isEmpty() && isLoading,
             transitionSpec = {
@@ -626,7 +712,7 @@ fun LiveFeaturedHeroCarousel(
                     animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
                 )) togetherWith fadeOut(tween(180))
             },
-            modifier = modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             label = "heroWideLoadTransition",
         ) { showSkeleton ->
             LazyRow(
@@ -638,131 +724,396 @@ fun LiveFeaturedHeroCarousel(
                 if (showSkeleton) {
                     items(2) { HeroSkeletonCard() }
                 } else {
-                    itemsIndexed(cards, key = { _, it -> it.id }) { index, card ->
+                    if (cards.isNotEmpty()) {
+                        val first = cards.first()
+                        item(key = first.id) {
+                            SmoothHomeAppear(
+                                key = first.id,
+                                index = 0,
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = tween(260),
+                                    placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                                    fadeOutSpec = tween(180),
+                                ),
+                            ) {
+                                LandscapeHeroCardItem(
+                                    card = first,
+                                    onCardClick = { onCardClick(first) },
+                                    onCardMenuClick = { offset -> onCardMenuClick(first, offset) },
+                                )
+                            }
+                        }
+                    }
+                    if (rollPreviewCovers.isNotEmpty()) {
+                        item(key = "hero_roll_card_landscape") {
+                            LandscapeRollHeroCardItem(
+                                covers = rollPreviewCovers,
+                                onOpenPopup = { onOpenRollPopup(false) },
+                                onQuickRoll = { onOpenRollPopup(true) },
+                            )
+                        }
+                    }
+                    itemsIndexed(cards.drop(1), key = { _, it -> it.id }) { index, card ->
                         SmoothHomeAppear(
                             key = card.id,
-                            index = index,
+                            index = index + 1,
                             modifier = Modifier.animateItem(
                                 fadeInSpec = tween(260),
                                 placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
                                 fadeOutSpec = tween(180),
                             ),
                         ) {
-                            var cardCenter by remember { mutableStateOf(Offset.Zero) }
-                    Column(
-                        Modifier
-                            .width(320.dp)
-                            .cardZoomSource(
-                                key = card.item.browseId ?: "name:${card.title.trim().lowercase()}",
-                                cornerRadiusDp = 18f,
-                                isCircle = false,
-                                thumbnailUrl = card.imageUrl,
+                            LandscapeHeroCardItem(
+                                card = card,
+                                onCardClick = { onCardClick(card) },
+                                onCardMenuClick = { offset -> onCardMenuClick(card, offset) },
                             )
-                            .onGloballyPositioned { coords ->
-                                if (coords.isAttached) {
-                                    val pos = coords.positionInWindow()
-                                    cardCenter = Offset(
-                                        x = pos.x + coords.size.width / 2f,
-                                        y = pos.y + coords.size.height / 2f,
-                                    )
-                                }
-                            }
-                            .clip(RoundedCornerShape(18.dp))
-                            .combinedClickable(
-                                onClick = {
-                                    CardZoomRegistry.captureTap(
-                                        key = card.item.browseId ?: "name:${card.title.trim().lowercase()}",
-                                        cornerRadiusDp = 18f,
-                                        isCircle = false,
-                                        thumbnailUrl = card.imageUrl,
-                                    )
-                                    onCardClick(card)
-                                },
-                                onLongClick = { onCardMenuClick(card, cardCenter) },
-                            ),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                card.category.uppercase(),
-                                color = AppleTextSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp,
-                                maxLines = 1,
-                            )
-                            IconButton(
-                                onClick = { onCardMenuClick(card, cardCenter) },
-                                modifier = Modifier.size(24.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreHoriz,
-                                    contentDescription = stringResource(R.string.ui_options_6bf5da9c),
-                                    tint = AppleTextSecondary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            card.title,
-                            color = AppleTextPrimary,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            lineHeight = 26.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(1.dp))
-                        Text(
-                            card.subtitle,
-                            color = AppleTextSecondary,
-                            fontSize = 15.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Box(
-                            Modifier
-                                .width(320.dp)
-                                .height(210.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(18.dp)),
-                        ) {
-                            if (!card.imageUrl.isNullOrBlank()) {
-                                Artwork(card.imageUrl, Modifier.fillMaxSize(), RoundedCornerShape(18.dp))
-                            } else if (card.heroType != null) {
-                                AlbumArtwork(type = card.heroType, modifier = Modifier.fillMaxSize(), cornerRadius = 18.dp)
-                            } else {
-                                AppleMusicAmbientArtwork(title = card.title, category = card.category)
-                            }
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .align(Alignment.BottomStart)
-                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                            ) {
-                                Text(
-                                    card.caption,
-                                    color = Color.White.copy(alpha = 0.92f),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    lineHeight = 17.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
                         }
                     }
                 }
             }
         }
+        }
     }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LandscapeHeroCardItem(
+    card: HomeHeroCard,
+    onCardClick: () -> Unit,
+    onCardMenuClick: (Offset) -> Unit,
+) {
+    var cardCenter by remember { mutableStateOf(Offset.Zero) }
+    Column(
+        Modifier
+            .width(320.dp)
+            .cardZoomSource(
+                key = card.item.browseId ?: "name:${card.title.trim().lowercase()}",
+                cornerRadiusDp = 18f,
+                isCircle = false,
+                thumbnailUrl = card.imageUrl,
+            )
+            .onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                    val pos = coords.positionInWindow()
+                    cardCenter = Offset(
+                        x = pos.x + coords.size.width / 2f,
+                        y = pos.y + coords.size.height / 2f,
+                    )
+                }
+            }
+            .clip(RoundedCornerShape(18.dp))
+            .combinedClickable(
+                onClick = {
+                    CardZoomRegistry.captureTap(
+                        key = card.item.browseId ?: "name:${card.title.trim().lowercase()}",
+                        cornerRadiusDp = 18f,
+                        isCircle = false,
+                        thumbnailUrl = card.imageUrl,
+                    )
+                    onCardClick()
+                },
+                onLongClick = { onCardMenuClick(cardCenter) },
+            ),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                card.category.uppercase(),
+                color = AppleTextSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                maxLines = 1,
+            )
+            IconButton(
+                onClick = { onCardMenuClick(cardCenter) },
+                modifier = Modifier.size(24.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MoreHoriz,
+                    contentDescription = stringResource(R.string.ui_options_6bf5da9c),
+                    tint = AppleTextSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            card.title,
+            color = AppleTextPrimary,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 26.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(1.dp))
+        Text(
+            card.subtitle,
+            color = AppleTextSecondary,
+            fontSize = 15.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier
+                .width(320.dp)
+                .height(210.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(18.dp)),
+        ) {
+            if (!card.imageUrl.isNullOrBlank()) {
+                Artwork(card.imageUrl, Modifier.fillMaxSize(), RoundedCornerShape(18.dp))
+            } else if (card.heroType != null) {
+                AlbumArtwork(type = card.heroType, modifier = Modifier.fillMaxSize(), cornerRadius = 18.dp)
+            } else {
+                AppleMusicAmbientArtwork(title = card.title, category = card.category)
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomStart)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    card.caption,
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 17.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RollArtMosaic(
+    covers: List<String>,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.background(
+            Brush.linearGradient(
+                colors = listOf(Color(0xFF473E73), Color(0xFF8E4D6B), Color(0xFF1D1B2A)),
+            ),
+        ),
+    ) {
+        if (covers.isNotEmpty()) {
+            val lead = covers.take(4)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 18.dp)
+                    .graphicsLayer { rotationZ = -9f },
+            ) {
+                lead.forEachIndexed { idx, url ->
+                    Artwork(
+                        url = url,
+                        modifier = Modifier
+                            .size(if (idx == 1) 92.dp else 72.dp)
+                            .graphicsLayer {
+                                translationY = if (idx % 2 == 0) (-10).dp.toPx() else 8.dp.toPx()
+                            },
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                }
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.16f), Color.Black.copy(alpha = 0.72f)))),
+        )
+    }
+}
+
+@Composable
+private fun LandscapeRollHeroCardItem(
+    covers: List<String>,
+    onOpenPopup: () -> Unit,
+    onQuickRoll: () -> Unit,
+) {
+    Column(
+        Modifier
+            .width(320.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onOpenPopup),
+    ) {
+        Text(
+            text = "GACHA HERE!",
+            color = AppleTextSecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = "Random plays",
+            color = AppleTextPrimary,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 26.sp,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(1.dp))
+        Text(
+            text = "Spin for a surprise pick from your mixes",
+            color = AppleTextSecondary,
+            fontSize = 15.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier
+                .width(320.dp)
+                .height(210.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(18.dp)),
+        ) {
+            RollArtMosaic(covers = covers, modifier = Modifier.fillMaxSize())
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                HeroPillButton(
+                    kind = HeroPillKind.Roll,
+                    onClick = onQuickRoll,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PortraitRollHeroCardItem(
+    covers: List<String>,
+    onOpenPopup: () -> Unit,
+    onQuickRoll: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .width(235.dp)
+            .height(325.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp))
+            .clickable(onClick = onOpenPopup),
+    ) {
+        RollArtMosaic(covers = covers, modifier = Modifier.fillMaxSize())
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomStart)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.90f)),
+                    ),
+                )
+                .padding(horizontal = 18.dp, vertical = 18.dp),
+        ) {
+            Text(
+                text = "Gacha here!",
+                style = TextStyle(
+                    fontFamily = LocalAppFontFamily.current,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                ),
+                color = Color.White.copy(alpha = 0.78f),
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Random plays",
+                style = TextStyle(
+                    fontFamily = LocalAppFontFamily.current,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp,
+                ),
+                color = Color.White,
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(10.dp))
+            HeroPillButton(
+                kind = HeroPillKind.Roll,
+                onClick = onQuickRoll,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppleRollHeroCardItem(
+    covers: List<String>,
+    onOpenPopup: () -> Unit,
+    onQuickRoll: () -> Unit,
+) {
+    Column(modifier = Modifier.width(AppleHeroWidth)) {
+        Text(
+            text = "Gacha here!",
+            style = TextStyle(
+                fontFamily = LocalAppFontFamily.current,
+                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
+                letterSpacing = (-0.1).sp,
+            ),
+            color = AppleTextSecondary,
+            maxLines = 1,
+            modifier = Modifier.padding(start = 2.dp, bottom = 8.dp),
+        )
+        Box(
+            modifier = Modifier
+                .width(AppleHeroWidth)
+                .height(AppleHeroHeight)
+                .clip(AppleHeroShape)
+                .clickable(onClick = onOpenPopup),
+        ) {
+            RollArtMosaic(covers = covers, modifier = Modifier.fillMaxSize())
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .padding(14.dp),
+            ) {
+                Text(
+                    text = "Random plays",
+                    style = TextStyle(
+                        fontFamily = LocalAppFontFamily.current,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 24.sp,
+                        lineHeight = 28.sp,
+                        letterSpacing = (-0.4).sp,
+                    ),
+                    color = Color.White,
+                    maxLines = 2,
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(14.dp),
+            ) {
+                HeroPillButton(
+                    kind = HeroPillKind.Roll,
+                    onClick = onQuickRoll,
+                )
+            }
+        }
     }
 }
 // Originally created by DxV Studio ~~ Dark | Credits: DxV Studio, AirBeats, Dark — Licensed under GPL-3.0.

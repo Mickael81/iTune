@@ -104,6 +104,7 @@ import com.darkxvenom.itune.data.model.HomeHeroCard
 import com.darkxvenom.itune.data.model.HomeItemKind
 import com.darkxvenom.itune.ui.components.ArtistCircleShelf
 import com.darkxvenom.itune.ui.components.DynamicHeroCarousel
+import com.darkxvenom.itune.ui.components.HeroRollSelectPopup
 import com.darkxvenom.itune.ui.components.HomeShelfSkeleton
 import com.darkxvenom.itune.ui.components.LiveFeaturedHeroCarousel
 import com.darkxvenom.itune.ui.components.SmoothHomeAppear
@@ -274,6 +275,56 @@ fun HomeScreen(
     }
     val visibleRemote = remember(remoteShelves, hideExplicit) { remoteShelves.withoutExplicit(hideExplicit) }
     val visiblePersonal = remember(personalShelves, hideExplicit) { personalShelves.withoutExplicit(hideExplicit) }
+    val rollPool = remember(
+        personalizedQuickPicks,
+        recentSongs,
+        profileSongs,
+        visibleRemote,
+        visiblePersonal,
+        hideExplicit,
+    ) {
+        fun MusicTrack.toRollItem(): HomeFeedItem = HomeFeedItem(
+            kind = if (isVideo) HomeItemKind.VIDEO else HomeItemKind.SONG,
+            title = title,
+            subtitle = artists,
+            thumbnailUrl = thumbnailUrl,
+            videoId = id,
+            artistName = artists,
+            artistId = artistId,
+            albumName = album,
+            albumId = albumId,
+            isExplicit = isExplicit,
+        )
+        val shelfItems = (visiblePersonal + visibleRemote).flatMap { it.items }
+        val playable = buildList {
+            addAll(personalizedQuickPicks.map { it.toRollItem() })
+            addAll(recentSongs.map { it.toMusicTrack().toRollItem() })
+            addAll(profileSongs.map { stat ->
+                HomeFeedItem(
+                    kind = HomeItemKind.SONG,
+                    title = stat.title,
+                    subtitle = stat.artists,
+                    thumbnailUrl = stat.thumbnailUrl,
+                    videoId = stat.id,
+                    artistName = stat.artists,
+                    artistId = stat.artistId,
+                )
+            })
+            addAll(shelfItems.filter { it.isPlayableTrack })
+        }
+            .filter { !it.thumbnailUrl.isNullOrBlank() && (!hideExplicit || !it.isExplicit) }
+            .distinctBy { it.videoId ?: it.stableKey }
+
+        if (playable.size >= 6) {
+            playable
+        } else {
+            (playable + shelfItems.filter { !it.thumbnailUrl.isNullOrBlank() })
+                .distinctBy { it.videoId ?: it.stableKey }
+        }
+    }
+    val rollPreviewCovers = remember(rollPool) {
+        rollPool.mapNotNull { it.thumbnailUrl }.distinct().take(6)
+    }
     val heroCards = remember(visibleRemote, visiblePersonal, newReleases, ytAccountState.isSignedIn) {
         val live = HomeFeedRepository.buildHeroCards(visibleRemote, visiblePersonal, newReleases, ytAccountState.isSignedIn)
         if (live.isNotEmpty()) live else {
@@ -462,6 +513,8 @@ fun HomeScreen(
     var showDynamicIsland by remember { mutableStateOf(false) }
     var showAvatarDialog by remember { mutableStateOf(false) }
     var showHomeGoogleLogin by remember { mutableStateOf(false) }
+    var showRollPopup by remember { mutableStateOf(false) }
+    var autoRollOnPopupOpen by remember { mutableStateOf(false) }
     var showIRecognition by remember { mutableStateOf(false) }
     var showDeveloperNewsScreen by remember { mutableStateOf(false) }
     var showWrapExperience by remember { mutableStateOf(false) }
@@ -751,18 +804,25 @@ fun HomeScreen(
                     if (isDynamicTop) {
                         DynamicHeroCarousel(
                             cards = heroCards,
+                            rollPool = rollPool,
                             isLoading = feedLoading || heroCards.isEmpty() && !feedFailed,
                             settings = settingsState,
                             backgroundColor = homeSurfaceBg,
                             heroScrollProgressProvider = { dynamicScrollProgress },
                             onCardClick = { card -> onFeedItemClick(card.item, card.queue) },
                             onCardMenuClick = { card, offset -> onFeedItemMenuClick(card.item, offset) },
+                            onPlayRollItem = { item, queue -> onFeedItemClick(item, queue) },
+                            onOpenRollPopup = {
+                                autoRollOnPopupOpen = false
+                                showRollPopup = true
+                            },
                         )
                     } else {
                         val isPortrait = settingsState.topCardType == SettingsStore.TOP_CARD_TYPE_PORTRAIT
                         val isApple = settingsState.topCardType == SettingsStore.TOP_CARD_TYPE_APPLE
                         LiveFeaturedHeroCarousel(
                             cards = heroCards,
+                            rollPreviewCovers = rollPreviewCovers,
                             isLoading = feedLoading || heroCards.isEmpty() && !feedFailed,
                             isPortrait = isPortrait,
                             isApple = isApple,
@@ -770,6 +830,10 @@ fun HomeScreen(
                             modifier = Modifier.padding(top = 4.dp),
                             onCardClick = { card -> onFeedItemClick(card.item, card.queue) },
                             onCardMenuClick = { card, offset -> onFeedItemMenuClick(card.item, offset) },
+                            onOpenRollPopup = { autoRoll ->
+                                autoRollOnPopupOpen = autoRoll
+                                showRollPopup = true
+                            },
                         )
                     }
                 }
@@ -1919,6 +1983,20 @@ fun HomeScreen(
                 onDismiss = {
                     showWrapExperience = false
                     wrapRevealOrigin = null
+                },
+            )
+        }
+
+        if (showRollPopup) {
+            HeroRollSelectPopup(
+                pool = rollPool,
+                currentPlayingId = MusicPlayerState.currentTrack?.id,
+                isPlaying = MusicPlayerState.isPlaying,
+                initialAutoRoll = autoRollOnPopupOpen,
+                onPlayItem = { item, queue -> onFeedItemClick(item, queue) },
+                onDismiss = {
+                    showRollPopup = false
+                    autoRollOnPopupOpen = false
                 },
             )
         }
