@@ -62,7 +62,9 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.darkxvenom.itune.R
+import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.ui.artist.icons.SfIcons
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInputScale
@@ -112,6 +114,10 @@ fun TopFadeBlur(
     pageColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    val settings by SettingsStore.state.collectAsStateWithLifecycle()
+    val blurOn = settings.liquidGlassChrome
+    val strength = settings.blurStrengthPx.coerceIn(8f, 50f).dp
+    val scale = if (settings.blurHighQuality) 0.42f else 0.25f
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -124,14 +130,18 @@ fun TopFadeBlur(
             .hazeEffect(state = hazeState) {
                 backgroundColor = pageColor
                 tints = emptyList()
-                blurRadius = BLUR_MAX
+                blurRadius = if (blurOn) strength else 0.dp
                 noiseFactor = 0f
-                inputScale = HazeInputScale.Fixed(0.33f)
-                progressive = HazeProgressive.verticalGradient(
-                    easing = EaseInOut,
-                    startIntensity = 1f,
-                    endIntensity = 0f,
-                )
+                inputScale = HazeInputScale.Fixed(scale)
+                progressive = if (blurOn && settings.progressiveBlurEnabled) {
+                    HazeProgressive.verticalGradient(
+                        easing = EaseInOut,
+                        startIntensity = 1f,
+                        endIntensity = 0f,
+                    )
+                } else {
+                    null
+                }
             },
     )
 }

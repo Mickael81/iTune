@@ -23,6 +23,25 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+enum class SongSwipeAction(
+    val key: String,
+    val title: String,
+    val pillLabel: String,
+    val colorHex: Long,
+) {
+    PLAY_NEXT("play_next", "Play Next", "Play Next", 0xFFFF9F0AL),
+    ADD_TO_QUEUE("add_to_queue", "Add to Queue", "Queue", 0xFF34C759L),
+    TOGGLE_LIKE("toggle_like", "Save to Liked", "Like", 0xFF9B72F2L),
+    DOWNLOAD("download", "Download Offline", "Download", 0xFF0A84FFL),
+    DETAILS("details", "Song Options", "Options", 0xFF5AC8FAL),
+    OFF("off", "Off", "Off", 0xFF636366L);
+
+    companion object {
+        fun fromKey(raw: String?): SongSwipeAction =
+            entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) } ?: PLAY_NEXT
+    }
+}
+
 @Immutable
 data class SettingsUiState(
     val displayName: String = "Dark Venom",
@@ -84,6 +103,16 @@ data class SettingsUiState(
     /** Settings screen layout: false = Maximised (one long list), true = Minimised (grouped into separate screens). */
     val settingsMinimised: Boolean = false,
     val liquidGlassChrome: Boolean = true,
+    val blurStrengthPx: Float = 25f,
+    val progressiveBlurEnabled: Boolean = true,
+    val elementBlurEnabled: Boolean = true,
+    val blurHighQuality: Boolean = true,
+    val animationsEnabled: Boolean = true,
+    val animationSpeed: Float = 1.0f,
+    val swipeRightAction: String = SongSwipeAction.PLAY_NEXT.key,
+    val swipeLeftAction: String = SongSwipeAction.ADD_TO_QUEUE.key,
+    val playerSwipeDownAnywhere: Boolean = true,
+    val playerSwipeUpFollows: Boolean = true,
     val tactileHaptics: Boolean = true,
     val cellularStreaming: String = "High Quality",
     val downloadOverWifiOnly: Boolean = true,
@@ -261,6 +290,16 @@ object SettingsStore {
     const val FLAGSHIP_BAR_VOLUME = "Volume"
     const val FLAGSHIP_BAR_STACK = "Cards"
     const val KEY_LIQUID_GLASS = "liquid_glass_chrome"
+    const val KEY_BLUR_STRENGTH_PX = "blur_strength_px"
+    const val KEY_PROGRESSIVE_BLUR = "progressive_blur_enabled"
+    const val KEY_ELEMENT_BLUR = "element_blur_enabled"
+    const val KEY_BLUR_HIGH_QUALITY = "blur_high_quality"
+    const val KEY_ANIMATIONS_ENABLED = "animations_enabled"
+    const val KEY_ANIMATION_SPEED = "animation_speed"
+    const val KEY_SWIPE_RIGHT_ACTION = "swipe_right_action"
+    const val KEY_SWIPE_LEFT_ACTION = "swipe_left_action"
+    const val KEY_PLAYER_SWIPE_DOWN_ANYWHERE = "player_swipe_down_anywhere"
+    const val KEY_PLAYER_SWIPE_UP_FOLLOWS = "player_swipe_up_follows"
     const val KEY_SETTINGS_MINIMISED = "settings_minimised"
     const val KEY_TACTILE_HAPTICS = "tactile_haptics"
     const val KEY_CELLULAR_STREAMING = "cellular_streaming"
@@ -444,6 +483,12 @@ object SettingsStore {
             KEY_IPOD_TALL_SCREEN -> cur.copy(ipodTallScreen = value)
             KEY_POSTER_VISUALIZER -> cur.copy(posterVisualizer = value)
             KEY_LIQUID_GLASS -> cur.copy(liquidGlassChrome = value)
+            KEY_PROGRESSIVE_BLUR -> cur.copy(progressiveBlurEnabled = value)
+            KEY_ELEMENT_BLUR -> cur.copy(elementBlurEnabled = value)
+            KEY_BLUR_HIGH_QUALITY -> cur.copy(blurHighQuality = value)
+            KEY_ANIMATIONS_ENABLED -> cur.copy(animationsEnabled = value)
+            KEY_PLAYER_SWIPE_DOWN_ANYWHERE -> cur.copy(playerSwipeDownAnywhere = value)
+            KEY_PLAYER_SWIPE_UP_FOLLOWS -> cur.copy(playerSwipeUpFollows = value)
             KEY_SETTINGS_MINIMISED -> cur.copy(settingsMinimised = value)
             KEY_TACTILE_HAPTICS -> cur.copy(tactileHaptics = value)
             KEY_DOWNLOAD_WIFI_ONLY -> cur.copy(downloadOverWifiOnly = value)
@@ -482,6 +527,17 @@ object SettingsStore {
         _state.value = when (key) {
             KEY_AOD_TIMEOUT -> cur.copy(aodTimeoutSeconds = value)
             KEY_COVER_CORNER_RADIUS -> cur.copy(coverCornerRadius = value)
+            else -> cur
+        }
+    }
+
+    fun setFloat(context: Context, key: String, value: Float) {
+        ensureInit(context)
+        prefs?.edit()?.putFloat(key, value)?.apply()
+        val cur = _state.value
+        _state.value = when (key) {
+            KEY_BLUR_STRENGTH_PX -> cur.copy(blurStrengthPx = value.coerceIn(10f, 50f))
+            KEY_ANIMATION_SPEED -> cur.copy(animationSpeed = value.coerceIn(0.5f, 2.0f))
             else -> cur
         }
     }
@@ -533,6 +589,8 @@ object SettingsStore {
                 },
             )
             KEY_APP_FONT -> cur.copy(appFont = normalized)
+            KEY_SWIPE_RIGHT_ACTION -> cur.copy(swipeRightAction = SongSwipeAction.fromKey(normalized).key)
+            KEY_SWIPE_LEFT_ACTION -> cur.copy(swipeLeftAction = SongSwipeAction.fromKey(normalized).key)
             KEY_SPATIAL_AUDIO -> cur.copy(spatialAudioMode = normalized)
             KEY_AUDIO_QUALITY -> cur.copy(audioQuality = normalizeAudioQuality(normalized))
             KEY_VOLUME_BAR_SIDE -> cur.copy(volumeBarSide = if (normalized.equals("Left", true)) "Left" else "Right")
@@ -958,6 +1016,16 @@ object SettingsStore {
             appFont = p.getString(KEY_APP_FONT, "system") ?: "system",
             settingsMinimised = p.getBoolean(KEY_SETTINGS_MINIMISED, false),
             liquidGlassChrome = p.getBoolean(KEY_LIQUID_GLASS, true),
+            blurStrengthPx = p.getFloat(KEY_BLUR_STRENGTH_PX, 25f).coerceIn(10f, 50f),
+            progressiveBlurEnabled = p.getBoolean(KEY_PROGRESSIVE_BLUR, true),
+            elementBlurEnabled = p.getBoolean(KEY_ELEMENT_BLUR, true),
+            blurHighQuality = p.getBoolean(KEY_BLUR_HIGH_QUALITY, true),
+            animationsEnabled = p.getBoolean(KEY_ANIMATIONS_ENABLED, true),
+            animationSpeed = p.getFloat(KEY_ANIMATION_SPEED, 1.0f).coerceIn(0.5f, 2.0f),
+            swipeRightAction = SongSwipeAction.fromKey(p.getString(KEY_SWIPE_RIGHT_ACTION, SongSwipeAction.PLAY_NEXT.key)).key,
+            swipeLeftAction = SongSwipeAction.fromKey(p.getString(KEY_SWIPE_LEFT_ACTION, SongSwipeAction.ADD_TO_QUEUE.key)).key,
+            playerSwipeDownAnywhere = p.getBoolean(KEY_PLAYER_SWIPE_DOWN_ANYWHERE, true),
+            playerSwipeUpFollows = p.getBoolean(KEY_PLAYER_SWIPE_UP_FOLLOWS, true),
             tactileHaptics = p.getBoolean(KEY_TACTILE_HAPTICS, true),
             cellularStreaming = p.getString(KEY_CELLULAR_STREAMING, "High Quality") ?: "High Quality",
             downloadOverWifiOnly = p.getBoolean(KEY_DOWNLOAD_WIFI_ONLY, true),

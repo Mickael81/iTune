@@ -614,7 +614,7 @@ fun HomeScreen(
         val screenHeightPx = with(density) { screenHeightDp.toPx() }
 
         val sheetMorph = rememberSheetMorph(
-            gentleSpring = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP,
+            gentleSpring = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP || !settingsState.animationsEnabled,
         ) { expanded ->
             MusicPlayerState.expanded = expanded
         }
@@ -1325,6 +1325,8 @@ fun HomeScreen(
                         maxSwipeDistancePx = maxSwipeDistancePx,
                         canSkipNext = { MusicPlayerState.hasNextTrack() },
                         canSkipPrevious = { MusicPlayerState.hasPreviousTrack() },
+                        swipeUpFollows = { settingsState.playerSwipeUpFollows },
+                        onInstantExpand = { MusicPlayerState.expanded = true },
                         onDismiss = {
                             MusicPlayerState.close()
                         },
@@ -1587,6 +1589,11 @@ fun HomeScreen(
                             .sheetMorphDrag(
                                 morph = sheetMorph,
                                 enabled = { sheetMorph.progress.value > 0.0005f },
+                                canStartAt = { offset, bounds ->
+                                    settingsState.playerSwipeDownAnywhere ||
+                                        bounds.height <= 0 ||
+                                        offset.y <= bounds.height * 0.54f
+                                },
                             ),
                     ) {
                         ITuneMusicPlayer(
@@ -1629,7 +1636,14 @@ fun HomeScreen(
                             )
                             .clip(RoundedCornerShape(curRadiusDp))
                             .background(Color.Black)
-                            .sheetMorphDrag(sheetMorph)
+                            .sheetMorphDrag(
+                                morph = sheetMorph,
+                                canStartAt = { offset, bounds ->
+                                    settingsState.playerSwipeDownAnywhere ||
+                                        bounds.height <= 0 ||
+                                        offset.y <= bounds.height * 0.54f
+                                },
+                            )
                     ) {
                         Box(
                             modifier = Modifier

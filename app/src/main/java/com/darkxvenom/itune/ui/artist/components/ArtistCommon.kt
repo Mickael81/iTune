@@ -11,17 +11,25 @@
 
 package com.darkxvenom.itune.ui.artist.components
 
+import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,27 +51,31 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxState
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -71,6 +83,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -88,25 +101,43 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.darkxvenom.itune.R
+import com.darkxvenom.itune.backend.AudioDownloader
+import com.darkxvenom.itune.backend.MusicPlayerState
+import com.darkxvenom.itune.data.library.LibraryStore
+import com.darkxvenom.itune.data.library.SettingsStore
+import com.darkxvenom.itune.data.library.SongSwipeAction
 import com.darkxvenom.itune.data.model.ROW_ART_PX
 import com.darkxvenom.itune.data.model.ShelfItem
 import com.darkxvenom.itune.data.model.Song
 import com.darkxvenom.itune.data.model.artworkAt
+import com.darkxvenom.itune.data.model.toMusicTrack
 import com.darkxvenom.itune.ui.artist.haptics.Haptic
 import com.darkxvenom.itune.ui.artist.haptics.rememberHaptics
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sign
 
 val PAGE_GUTTER = 16.dp
 val BAR_GUTTER = PAGE_GUTTER
@@ -224,13 +255,15 @@ fun SongRow(
     SwipeToQueueBox(
         onSwipeToQueue = onSwipeToQueue,
         modifier = modifier,
+        song = song,
+        onMore = onMore ?: onLongPress,
     ) {
         SongRowContent(
             song = song,
             onClick = onClick,
             onLongPress = onLongPress,
             onMore = onMore ?: onLongPress,
-            modifier = if (onSwipeToQueue != null) Modifier.background(rowBackground) else modifier,
+            modifier = Modifier.background(rowBackground),
             trackNumber = trackNumber,
             subtitleColor = subtitleColor,
             downloadedIds = downloadedIds,
@@ -245,106 +278,325 @@ fun SongRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private fun iconForSwipeAction(action: SongSwipeAction): ImageVector = when (action) {
+    SongSwipeAction.PLAY_NEXT -> Icons.Rounded.PlaylistPlay
+    SongSwipeAction.ADD_TO_QUEUE -> Icons.Rounded.QueueMusic
+    SongSwipeAction.TOGGLE_LIKE -> Icons.Rounded.Favorite
+    SongSwipeAction.DOWNLOAD -> Icons.Rounded.Download
+    SongSwipeAction.DETAILS -> Icons.Rounded.Info
+    SongSwipeAction.OFF -> Icons.Rounded.PlaylistPlay
+}
+
 @Composable
 fun SwipeToQueueBox(
     onSwipeToQueue: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    song: Song? = null,
+    onMore: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    if (onSwipeToQueue == null) {
+    if (onSwipeToQueue == null && song == null) {
         content()
         return
     }
+    val context = LocalContext.current
     val haptics = rememberHaptics()
-    val swipeStateHolder = remember { mutableStateOf<SwipeToDismissBoxState?>(null) }
-    var boxWidth by remember { mutableFloatStateOf(0f) }
-    val currentOnSwipeToQueue by rememberUpdatedState(onSwipeToQueue)
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val settings by SettingsStore.state.collectAsStateWithLifecycle()
 
-    val swipeState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            if (value != SwipeToDismissBoxValue.Settled) {
-                val offset = try { swipeStateHolder.value?.requireOffset() ?: 0f } catch (_: Exception) { 0f }
-                if (abs(offset) >= boxWidth * 0.45f) {
-                    haptics.play(Haptic.Select)
-                    currentOnSwipeToQueue()
-                }
-            }
-            false
-        },
-        positionalThreshold = { distance -> distance * 0.5f },
-    )
-    swipeStateHolder.value = swipeState
-
-    LaunchedEffect(swipeState, boxWidth) {
-        if (boxWidth <= 0f) return@LaunchedEffect
-        val armAt = boxWidth * 0.45f
-        var armed = false
-        snapshotFlow { try { swipeState.requireOffset() } catch (_: Exception) { 0f } }
-            .collect { offset ->
-                val travelled = abs(offset)
-                when {
-                    !armed && travelled >= armAt -> {
-                        armed = true
-                        haptics.play(Haptic.Tick)
-                    }
-                    armed && travelled < armAt * 0.8f -> armed = false
-                }
-            }
-    }
-
-    SwipeToDismissBox(
-        state = swipeState,
-        modifier = modifier.onSizeChanged { boxWidth = it.width.toFloat() },
-        backgroundContent = { QueueSwipeBackground(swipeState) },
-    ) {
+    val rightAction = SongSwipeAction.fromKey(settings.swipeRightAction)
+    val leftAction = SongSwipeAction.fromKey(settings.swipeLeftAction)
+    val bothOff = rightAction == SongSwipeAction.OFF && leftAction == SongSwipeAction.OFF
+    if (bothOff && onSwipeToQueue == null) {
         content()
+        return
     }
-}
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun QueueSwipeBackground(swipeState: SwipeToDismissBoxState) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .drawWithContent {
-                val offset = try { swipeState.requireOffset() } catch (_: Exception) { 0f }
-                if (offset > 0f) {
-                    clipRect(left = 0f, top = 0f, right = offset, bottom = size.height) {
-                        this@drawWithContent.drawContent()
-                    }
-                } else if (offset < 0f) {
-                    clipRect(left = size.width + offset, top = 0f, right = size.width, bottom = size.height) {
-                        this@drawWithContent.drawContent()
-                    }
+    val currentSong by rememberUpdatedState(song)
+    val currentOnQueue by rememberUpdatedState(onSwipeToQueue)
+    val currentOnMore by rememberUpdatedState(onMore)
+
+    fun fireSwipeAction(action: SongSwipeAction) {
+        val targetSong = currentSong
+        if (targetSong == null) {
+            if (action != SongSwipeAction.OFF) currentOnQueue?.invoke()
+            return
+        }
+        val track = targetSong.toMusicTrack()
+        when (action) {
+            SongSwipeAction.PLAY_NEXT -> {
+                if (currentOnQueue != null && rightAction == SongSwipeAction.PLAY_NEXT) {
+                    MusicPlayerState.playNext(track)
+                    Toast.makeText(context, "Playing next: ${track.title}", Toast.LENGTH_SHORT).show()
+                } else {
+                    MusicPlayerState.playNext(track)
+                    Toast.makeText(context, "Playing next: ${track.title}", Toast.LENGTH_SHORT).show()
                 }
             }
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
-            .padding(horizontal = PAGE_GUTTER),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        QueueSwipeLabel()
-        QueueSwipeLabel()
+            SongSwipeAction.ADD_TO_QUEUE -> {
+                MusicPlayerState.addToQueue(listOf(track))
+                Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show()
+            }
+            SongSwipeAction.TOGGLE_LIKE -> {
+                val alreadyLiked = LibraryStore.likedSongs.value.any { it.id == track.id }
+                if (alreadyLiked) {
+                    LibraryStore.removeLikedSong(context, track.id)
+                    Toast.makeText(context, "Removed from Liked Songs", Toast.LENGTH_SHORT).show()
+                } else {
+                    LibraryStore.saveLikedSong(context, track)
+                    Toast.makeText(context, "Saved to Liked Songs", Toast.LENGTH_SHORT).show()
+                }
+            }
+            SongSwipeAction.DOWNLOAD -> {
+                AudioDownloader.download(context, track)
+                Toast.makeText(context, "Downloading ${track.title}", Toast.LENGTH_SHORT).show()
+            }
+            SongSwipeAction.DETAILS -> {
+                currentOnMore?.invoke()
+            }
+            SongSwipeAction.OFF -> Unit
+        }
+    }
+
+    var rowSize by remember { mutableStateOf(IntSize.Zero) }
+    var offset by remember { mutableFloatStateOf(0f) }
+    var travel by remember { mutableFloatStateOf(0f) }
+    var armed by remember { mutableIntStateOf(0) }
+    var washColor by remember { mutableStateOf(Color.Transparent) }
+    var washFromStart by remember { mutableStateOf(true) }
+    var washSpread by remember { mutableFloatStateOf(0f) }
+    var washAlpha by remember { mutableFloatStateOf(0f) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+    var washJob by remember { mutableStateOf<Job?>(null) }
+    var startNeed by remember { mutableFloatStateOf(0f) }
+    var endNeed by remember { mutableFloatStateOf(0f) }
+
+    val minThreshold = with(density) { 100.dp.toPx() }
+    val maxThreshold = with(density) { 150.dp.toPx() }
+    val pillRoom = with(density) { 8.dp.toPx() }
+    val deadSideLimit = with(density) { 22.dp.toPx() }
+    val hysteresis = with(density) { 4.dp.toPx() }
+
+    val allowStart = rightAction != SongSwipeAction.OFF || (currentSong == null && currentOnQueue != null)
+    val allowEnd = leftAction != SongSwipeAction.OFF || (currentSong == null && currentOnQueue != null)
+
+    fun thresholdFor(dir: Float): Float =
+        maxOf(
+            (rowSize.width * 0.30f).coerceIn(minThreshold, maxThreshold),
+            (if (dir > 0f) startNeed else endNeed) + pillRoom,
+        )
+
+    fun resisted(raw: Float): Float {
+        val allowed = if (raw > 0f) allowStart else allowEnd
+        val dist = abs(raw)
+        val line = thresholdFor(raw)
+        val shown = when {
+            !allowed -> minOf(dist * 0.2f, deadSideLimit)
+            dist <= line -> dist
+            else -> line + (dist - line) * 0.35f
+        }
+        return sign(raw) * shown
+    }
+
+    fun unresisted(shown: Float): Float {
+        val dist = abs(shown)
+        val line = thresholdFor(shown)
+        return if (dist <= line) shown else sign(shown) * (line + (dist - line) / 0.35f)
+    }
+
+    val dragState = rememberDraggableState { delta ->
+        travel += delta
+        offset = resisted(travel)
+        val side = when {
+            offset > 0f && allowStart && offset >= thresholdFor(1f) -> 1
+            offset < 0f && allowEnd && -offset >= thresholdFor(-1f) -> -1
+            armed != 0 && sign(offset) == armed.toFloat() && abs(offset) >= thresholdFor(offset) - hysteresis -> armed
+            else -> 0
+        }
+        if (side != armed) {
+            armed = side
+            haptics.play(if (side != 0) Haptic.Select else Haptic.Tick)
+        }
+    }
+
+    val baseConfig = LocalViewConfiguration.current
+    val longHoldConfig = remember(baseConfig) {
+        object : ViewConfiguration by baseConfig {
+            override val longPressTimeoutMillis: Long
+                get() = maxOf(baseConfig.longPressTimeoutMillis, 560L)
+        }
+    }
+
+    val showStart by remember { derivedStateOf { offset > 0.5f && allowStart } }
+    val showEnd by remember { derivedStateOf { offset < -0.5f && allowEnd } }
+
+    CompositionLocalProvider(LocalViewConfiguration provides longHoldConfig) {
+        Box(
+            modifier = modifier
+                .onSizeChanged { rowSize = it }
+                .draggable(
+                    state = dragState,
+                    orientation = Orientation.Horizontal,
+                    enabled = allowStart || allowEnd,
+                    onDragStarted = {
+                        settleJob?.cancel()
+                        washJob?.cancel()
+                        washAlpha = 0f
+                        travel = unresisted(offset)
+                    },
+                    onDragStopped = { velocity ->
+                        val side = armed
+                        val chosen = when (side) {
+                            1 -> rightAction
+                            -1 -> leftAction
+                            else -> SongSwipeAction.OFF
+                        }
+                        if (side != 0) {
+                            haptics.play(Haptic.Select)
+                            val c = Color(chosen.colorHex)
+                            washColor = c
+                            washFromStart = side == 1
+                            washSpread = 0f
+                            washAlpha = 0.24f
+                            washJob = scope.launch {
+                                launch { animate(0f, 1f, animationSpec = spring(dampingRatio = 0.9f, stiffness = 300f)) { v, _ -> washSpread = v } }
+                                animate(0.24f, 0f, animationSpec = tween(420, delayMillis = 160)) { v, _ -> washAlpha = v }
+                            }
+                            fireSwipeAction(chosen)
+                        }
+                        armed = 0
+                        settleJob = scope.launch {
+                            animate(
+                                initialValue = offset,
+                                targetValue = 0f,
+                                initialVelocity = velocity.coerceIn(-3000f, 3000f) * 0.35f,
+                                animationSpec = spring(dampingRatio = 0.65f, stiffness = 380f),
+                            ) { v, _ ->
+                                offset = v
+                                travel = v
+                            }
+                        }
+                    },
+                ),
+        ) {
+            if (showStart) {
+                DirectionalSwipePill(
+                    action = rightAction,
+                    atStart = true,
+                    room = (offset - pillRoom).coerceAtLeast(0f),
+                    rowHeight = rowSize.height,
+                    armed = armed == 1,
+                    onNeed = { startNeed = it },
+                )
+            }
+            if (showEnd) {
+                DirectionalSwipePill(
+                    action = leftAction,
+                    atStart = false,
+                    room = (-offset - pillRoom).coerceAtLeast(0f),
+                    rowHeight = rowSize.height,
+                    armed = armed == -1,
+                    onNeed = { endNeed = it },
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .graphicsLayer { translationX = offset }
+                    .drawBehind {
+                        if (washAlpha > 0.002f) {
+                            val w = size.width * washSpread.coerceIn(0f, 1f)
+                            drawRoundRect(
+                                color = washColor.copy(alpha = washAlpha),
+                                topLeft = Offset(if (washFromStart) 0f else size.width - w, 0f),
+                                size = Size(w, size.height),
+                                cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+                            )
+                        }
+                    },
+            ) {
+                content()
+            }
+        }
     }
 }
 
 @Composable
-private fun QueueSwipeLabel() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            Icons.Rounded.PlaylistPlay,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = stringResource(R.string.play_next),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
+private fun BoxScope.DirectionalSwipePill(
+    action: SongSwipeAction,
+    atStart: Boolean,
+    room: Float,
+    rowHeight: Int,
+    armed: Boolean,
+    onNeed: (Float) -> Unit,
+) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val labelStyle = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+    val labelWidth = remember(action.pillLabel, measurer) {
+        measurer.measure(action.pillLabel, labelStyle).size.width.toFloat()
+    }
+    val need = with(density) { (26.dp + 18.dp + 6.dp).toPx() } + labelWidth
+    SideEffect { onNeed(need) }
+
+    val baseH = with(density) { (rowHeight.toDp() * 0.6f).coerceIn(32.dp, 38.dp) }
+    val widthPx = room.coerceIn(with(density) { 8.dp.toPx() }, maxOf(need, room))
+    val widthDp = with(density) { widthPx.toDp() }
+    val tint = Color(action.colorHex)
+    val bg by animateColorAsState(
+        targetValue = if (armed) tint else Color.White.copy(alpha = 0.14f),
+        animationSpec = tween(160),
+        label = "swipePillBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (armed) Color.Black else Color.White,
+        animationSpec = tween(160),
+        label = "swipePillFg",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (armed) 1.04f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 420f),
+        label = "swipePillScale",
+    )
+    val showText = widthPx >= need * 0.78f
+
+    Box(
+        modifier = Modifier
+            .align(if (atStart) Alignment.CenterStart else Alignment.CenterEnd)
+            .padding(horizontal = 10.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .size(width = widthDp, height = baseH)
+            .clip(RoundedCornerShape(50))
+            .background(bg),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (widthPx >= with(density) { 26.dp.toPx() }) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.padding(horizontal = 10.dp),
+            ) {
+                Icon(
+                    imageVector = iconForSwipeAction(action),
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(17.dp),
+                )
+                if (showText) {
+                    Text(
+                        text = action.pillLabel,
+                        style = labelStyle,
+                        color = fg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip,
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -28,10 +28,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -157,26 +159,31 @@ fun rememberSheetMorph(
 fun Modifier.sheetMorphDrag(
     morph: SheetMorph,
     enabled: () -> Boolean = { true },
+    canStartAt: (Offset, IntSize) -> Boolean = { _, _ -> true },
 ): Modifier = this.pointerInput(morph) {
     val velocityTracker = VelocityTracker()
+    var allowThisDrag = true
     detectVerticalDragGestures(
-        onDragStart = {
-            if (!enabled()) return@detectVerticalDragGestures
+        onDragStart = { startOffset ->
+            allowThisDrag = enabled() && canStartAt(startOffset, size)
+            if (!allowThisDrag) return@detectVerticalDragGestures
             velocityTracker.resetTracking()
         },
         onVerticalDrag = { change, dragAmount ->
-            if (!enabled()) return@detectVerticalDragGestures
+            if (!allowThisDrag || !enabled()) return@detectVerticalDragGestures
             velocityTracker.addPointerInputChange(change)
             morph.dragBy(dragAmount)
             change.consume()
         },
         onDragCancel = {
-            if (!enabled()) return@detectVerticalDragGestures
+            if (!allowThisDrag || !enabled()) return@detectVerticalDragGestures
+            allowThisDrag = false
             velocityTracker.resetTracking()
             morph.settle(0f)
         },
         onDragEnd = {
-            if (!enabled()) return@detectVerticalDragGestures
+            if (!allowThisDrag || !enabled()) return@detectVerticalDragGestures
+            allowThisDrag = false
             val velocityY = velocityTracker.calculateVelocity().y
             velocityTracker.resetTracking()
             morph.settle(velocityY)
@@ -186,7 +193,7 @@ fun Modifier.sheetMorphDrag(
 
 /**
  * Modifier for FloatingMiniPlayer with axis-locked 1:1 tip-of-finger physics:
- * - Upward drag: expands full player via SheetMorph
+ * - Upward drag: expands full player via SheetMorph (or triggers [onInstantExpand] when [swipeUpFollows] is false)
  * - Downward drag: moves mini player down and dismisses when released past threshold
  * - Left / Right swipe: slides mini player smoothly for Next / Previous track
  */
@@ -201,6 +208,8 @@ fun Modifier.miniPlayerGestures(
     maxSwipeDistancePx: Float,
     canSkipNext: () -> Boolean,
     canSkipPrevious: () -> Boolean,
+    swipeUpFollows: () -> Boolean = { true },
+    onInstantExpand: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onSwipeNext: () -> Unit,
     onSwipePrevious: () -> Unit
@@ -282,6 +291,12 @@ fun Modifier.miniPlayerGestures(
                             scope = scope
                         )
                     } else {
+                        if (accumY < 0f && !swipeUpFollows() && onInstantExpand != null) {
+                            onInstantExpand()
+                            velocityTracker.resetTracking()
+                            change.consume()
+                            break
+                        }
                         lockedAxis = 2
                         applyVerticalMiniDrag(morph, dismissOffset, accumY, scope)
                     }

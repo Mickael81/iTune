@@ -519,6 +519,12 @@ fun ITuneMusicPlayer(
         activeStyle = settingsState.playerStyle,
         onApplyStyle = { newStyle -> SettingsStore.setPlayerStyle(context, newStyle) },
     )
+    LaunchedEffect(MusicPlayerState.pendingOpenStyleStudio) {
+        if (MusicPlayerState.pendingOpenStyleStudio) {
+            MusicPlayerState.pendingOpenStyleStudio = false
+            studioController.open()
+        }
+    }
 
     LaunchedEffect(track.id, settingsState.lyricsTranslateLanguage) {
         withContext(Dispatchers.IO) {

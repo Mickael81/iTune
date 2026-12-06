@@ -193,6 +193,7 @@ import com.darkxvenom.itune.ui.library.LibraryCrimsonAccent
 import com.darkxvenom.itune.ui.library.LibraryFilterBar
 import com.darkxvenom.itune.ui.library.LibraryGlassEmptyCard
 import com.darkxvenom.itune.ui.player.EnginePopupPage
+import com.darkxvenom.itune.ui.settings.customization.CustomizationLabScreen
 import com.darkxvenom.itune.ui.spotify.SpotifyIntegrationScreen
 import com.darkxvenom.itune.ui.theme.LocalAppFontFamily
 import com.darkxvenom.itune.ui.theme.AppleMusicRed
@@ -391,12 +392,21 @@ fun AppleSettingsScreen(
     var showAodSettings by rememberSaveable { mutableStateOf(false) }
     var showWidgetSettings by rememberSaveable { mutableStateOf(false) }
     var showSpotifyIntegration by rememberSaveable { mutableStateOf(false) }
+    var showCustomizationStudio by rememberSaveable { mutableStateOf(false) }
+    var customizationInitialQuery by remember { mutableStateOf("") }
+    val openCustomizationStudio: (String) -> Unit = { query ->
+        customizationInitialQuery = query
+        showCustomizationStudio = true
+    }
     // Minimised layout: which grouped screen is open (null = the main settings screen).
     var activeSectionId by rememberSaveable { mutableStateOf<String?>(null) }
     var showAppearancePopup by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = activeSectionId != null && !showSpotifyIntegration && !showAodSettings && !showWidgetSettings && !showLyricsSettings && !showDeveloperNews && !showProfileAccount && activeAudioEffectPage == null && activePicker == null && !showNameDialog && !showAboutDialog) {
+    BackHandler(enabled = activeSectionId != null && !showCustomizationStudio && !showSpotifyIntegration && !showAodSettings && !showWidgetSettings && !showLyricsSettings && !showDeveloperNews && !showProfileAccount && activeAudioEffectPage == null && activePicker == null && !showNameDialog && !showAboutDialog) {
         activeSectionId = null
+    }
+    BackHandler(enabled = showCustomizationStudio && !showSpotifyIntegration && !showLyricsSettings && !showDeveloperNews && !showProfileAccount && activeAudioEffectPage == null && activePicker == null && !showNameDialog && !showAboutDialog) {
+        showCustomizationStudio = false
     }
     BackHandler(enabled = showSpotifyIntegration && !showLyricsSettings && !showDeveloperNews && !showProfileAccount && activeAudioEffectPage == null && activePicker == null && !showNameDialog && !showAboutDialog) {
         showSpotifyIntegration = false
@@ -424,7 +434,7 @@ fun AppleSettingsScreen(
         activeAudioEffectPage = null
     }
 
-    BackHandler(enabled = searchOpen && !showProfileAccount && activeAudioEffectPage == null && activePicker == null && !showNameDialog && !showAboutDialog) {
+    BackHandler(enabled = searchOpen && !showCustomizationStudio && !showProfileAccount && activeAudioEffectPage == null && activePicker == null && !showNameDialog && !showAboutDialog) {
         searchOpen = false
         searchQuery = ""
     }
@@ -559,6 +569,7 @@ fun AppleSettingsScreen(
             onOpenAudioEffect = { page -> openAudioLab(page, SettingsAudioLabTarget.DEFAULT) },
             onOpenAudioLabTarget = { page, target -> openAudioLab(page, target) },
             onOpenTransitionStudio = { openAudioLab(EnginePopupPage.MAIN, SettingsAudioLabTarget.TRANSITION) },
+            onOpenCustomizationStudio = openCustomizationStudio,
             onOpenSources = onOpenSources,
             onOpenLyricsSettings = { showLyricsSettings = true },
             onOpenDeveloperNews = { showDeveloperNews = true },
@@ -826,19 +837,28 @@ fun AppleSettingsScreen(
                                 val visibleEntries = section.entries.filter { it.id !in devAboutIds }
                                 if (visibleEntries.isEmpty()) return@mapNotNull null
                                 val isAudioEngine = section.id == "audio_engine_effects"
+                                val isVisualsGlass = section.id == "visuals_glass"
                                 SettingsEntry.Action(
                                     id = "nav_${section.id}",
                                     title = section.title,
-                                    subtitle = if (isAudioEngine) visibleEntries.first().subtitle else null,
+                                    subtitle = when {
+                                        isAudioEngine -> visibleEntries.first().subtitle
+                                        isVisualsGlass -> "Live previews, Liquid Glass, Cover Rounding, Swipes & Gestures"
+                                        else -> null
+                                    },
                                     iconRes = visibleEntries.first().iconRes,
                                     keywords = emptyList(),
-                                    trailingValue = if (isAudioEngine) "Audio Lab" else null,
+                                    trailingValue = when {
+                                        isAudioEngine -> "Audio Lab"
+                                        isVisualsGlass -> "Studio"
+                                        else -> null
+                                    },
                                     onAction = {
                                         haptics.play(Haptic.Tap)
-                                        if (isAudioEngine) {
-                                            openAudioLab(EnginePopupPage.MAIN, SettingsAudioLabTarget.DEFAULT)
-                                        } else {
-                                            activeSectionId = section.id
+                                        when {
+                                            isAudioEngine -> openAudioLab(EnginePopupPage.MAIN, SettingsAudioLabTarget.DEFAULT)
+                                            isVisualsGlass -> openCustomizationStudio("")
+                                            else -> activeSectionId = section.id
                                         }
                                     },
                                 )
@@ -867,10 +887,12 @@ fun AppleSettingsScreen(
                             }
                         } else {
                             filteredSections.forEach { section ->
-                                val displaySection = if (trimmedQuery.isEmpty() && section.id == "audio_engine_effects") {
-                                    section.copy(entries = section.entries.filter { it.id == "audio_lab_studio" })
-                                } else {
-                                    section
+                                val displaySection = when {
+                                    trimmedQuery.isEmpty() && section.id == "audio_engine_effects" ->
+                                        section.copy(entries = section.entries.filter { it.id == "audio_lab_studio" })
+                                    trimmedQuery.isEmpty() && section.id == "visuals_glass" ->
+                                        section.copy(entries = section.entries.filter { it.id == "customization_studio" })
+                                    else -> section
                                 }
                                 item(key = "sec_${displaySection.id}") {
                                     SettingsGroupBlock(
@@ -1012,6 +1034,30 @@ fun AppleSettingsScreen(
                         onBack = {
                             activeAudioEffectPage = null
                             activeAudioLabTarget = SettingsAudioLabTarget.DEFAULT
+                        },
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = showCustomizationStudio,
+                    enter = fadeIn(tween(200)) + slideInHorizontally(tween(260)) { it / 8 },
+                    exit = fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 8 },
+                ) {
+                    CustomizationLabScreen(
+                        hasMiniPlayer = hasMiniPlayer,
+                        initialQuery = customizationInitialQuery,
+                        onBack = { showCustomizationStudio = false },
+                        onOpenSpotifySetup = {
+                            showCustomizationStudio = false
+                            showSpotifyIntegration = true
+                        },
+                        onOpenLyricsProviders = {
+                            showCustomizationStudio = false
+                            showLyricsSettings = true
+                        },
+                        onOpenLivePlayerStudio = {
+                            MusicPlayerState.expanded = true
+                            MusicPlayerState.pendingOpenStyleStudio = true
                         },
                     )
                 }
@@ -3168,6 +3214,7 @@ private fun buildSettingsSections(
     onOpenAudioEffect: (EnginePopupPage) -> Unit,
     onOpenAudioLabTarget: (EnginePopupPage, SettingsAudioLabTarget) -> Unit,
     onOpenTransitionStudio: () -> Unit,
+    onOpenCustomizationStudio: (String) -> Unit,
     onOpenSources: () -> Unit,
     onOpenLyricsSettings: () -> Unit,
     onOpenDeveloperNews: () -> Unit,
@@ -3715,6 +3762,31 @@ private fun buildSettingsSections(
         id = "visuals_glass",
         title = context.getString(R.string.settings_now_playing_liquid_glass),
         entries = listOfNotNull(
+            SettingsEntry.Action(
+                id = "customization_studio",
+                title = "Now Playing & Liquid Glass Studio",
+                subtitle = "Live card previews • ${state.playerStyle} • ${state.coverCornerRadius}dp radius • Swipe & Gestures",
+                iconRes = R.drawable.ic_settings_liquid_glass,
+                keywords = listOf(
+                    "now playing", "liquid glass", "customization", "studio", "player style",
+                    "cover rounding", "blur", "progressive blur", "element blur", "typography",
+                    "font", "swipe", "gestures", "home card", "status bar", "canvas", "lyrics motion",
+                ),
+                trailingValue = "Open",
+                onAction = { onOpenCustomizationStudio("") },
+            ),
+            SettingsEntry.Action(
+                id = "swipes_gestures_studio",
+                title = "Swipes & Gestures Studio",
+                subtitle = "Swipe Right: ${state.swipeRightAction.label} · Swipe Left: ${state.swipeLeftAction.label}",
+                iconRes = R.drawable.ic_settings_liquid_glass,
+                keywords = listOf(
+                    "swipe", "gestures", "swipe right", "swipe left", "play next", "queue",
+                    "swipe down", "pull up", "mini player", "volume side",
+                ),
+                trailingValue = "Studio",
+                onAction = { onOpenCustomizationStudio("Swipe") },
+            ),
             SettingsEntry.Toggle(
                 id = "splash_screen",
                 title = context.getString(R.string.settings_splash_screen),
