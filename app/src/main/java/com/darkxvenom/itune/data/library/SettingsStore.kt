@@ -113,7 +113,7 @@ data class SettingsUiState(
     val appFont: String = "system",
     /** Settings screen layout: false = Maximised (one long list), true = Minimised (grouped into separate screens). */
     val settingsMinimised: Boolean = false,
-    val disableBlurEffects: Boolean = defaultDisableBlurEffects(),
+    val disableBlurEffects: Boolean = SettingsStore.defaultDisableBlurEffects(),
     val liquidGlassChrome: Boolean = true,
     val blurStrengthPx: Float = 25f,
     val progressiveBlurEnabled: Boolean = true,
