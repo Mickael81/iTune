@@ -98,6 +98,7 @@ import coil.request.ImageRequest
 import coil.size.Size as CoilSize
 import com.darkxvenom.itune.R
 import com.darkxvenom.itune.audio.AudioOutputManager
+import com.darkxvenom.itune.backend.AudioDownloader
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.backend.MusicTrack
 import com.darkxvenom.itune.backend.highQualityThumbnail
@@ -1149,7 +1150,7 @@ fun FlagshipPlayerScreen(
                                         }
                                         FlagshipStudioMenuAction.OUTPUT -> onOpenOutputPopup(chevronBounds.center.x, chevronBounds.top)
                                         FlagshipStudioMenuAction.EQUALIZER -> onOpenEnginePopup(chevronBounds.center.x, chevronBounds.top)
-                                        FlagshipStudioMenuAction.DOWNLOAD -> MusicPlayerState.downloadTrack(context, track)
+                                        FlagshipStudioMenuAction.DOWNLOAD -> AudioDownloader.download(context, track)
                                         FlagshipStudioMenuAction.TRANSLATE_LYRICS -> {
                                             SettingsStore.setBoolean(context, SettingsStore.KEY_LYRICS_TRANSLATION_ENABLED, !settingsState.lyricsTranslationEnabled)
                                         }

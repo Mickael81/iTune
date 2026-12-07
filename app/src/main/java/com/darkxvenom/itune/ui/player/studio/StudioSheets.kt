@@ -210,7 +210,7 @@ fun StudioSheets(
                                         ) {
                                             SeekBarTrack(
                                                 style = styleOption,
-                                                fraction = 0.52f,
+                                                fractionProvider = { 0.52f },
                                                 activeColor = Color.White,
                                                 inactiveColor = Color.White.copy(alpha = 0.22f),
                                                 animateWave = isSelected,

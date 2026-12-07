@@ -167,6 +167,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Size as CoilSize
 import com.darkxvenom.itune.R
+import com.darkxvenom.itune.backend.AudioDownloader
 import com.darkxvenom.itune.backend.LyricsLine
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.backend.MusicTrack
@@ -1466,7 +1467,7 @@ internal fun FlagshipExpandMenuOverlay(
             tint = Color.White.copy(alpha = 0.85f),
             onClick = {
                 onDismiss()
-                MusicPlayerState.currentTrack?.let { MusicPlayerState.downloadTrack(context, it) }
+                MusicPlayerState.currentTrack?.let { AudioDownloader.download(context, it) }
             },
         ),
         "TRANSLATE_LYRICS" to FlagshipMenuAction(
