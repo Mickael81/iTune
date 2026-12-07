@@ -726,7 +726,7 @@ fun AppleSettingsScreen(
                             SettingsQuickPick(
                                 title = context.getString(R.string.settings_ishare),
                                 subtitle = if (iShareSession != null) {
-                                    val modeTag = if (iShareIsLan) "Wi-Fi LAN" else "Pairing Code"
+                                    val modeTag = if (iShareMode == IShareConnectionMode.LAN) "Wi-Fi LAN" else "Pairing Code"
                                     "Live ($modeTag) • ${iShareSession?.code}"
                                 } else {
                                     "Listen together via Pairing Code & Wi-Fi LAN"

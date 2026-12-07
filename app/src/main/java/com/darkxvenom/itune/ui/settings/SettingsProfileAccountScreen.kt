@@ -13,6 +13,7 @@ package com.darkxvenom.itune.ui.settings
 
 
 import androidx.compose.ui.res.stringResource
+import android.annotation.SuppressLint
 import android.widget.Toast
 import android.graphics.Color as AndroidColor
 import android.os.Build
@@ -1672,8 +1673,8 @@ private fun AccountLabHeroHeader(
             .padding(start = inset, end = inset, top = statusTop + 62.dp, bottom = 24.dp),
     ) {
         Text(
-            text = stringResource(R.string.ui_welcome_back),
-            color = LabColors.TextMuted,
+            text = "Welcome back,",
+            color = LabColors.Secondary,
             fontSize = 13.5.sp,
             fontWeight = FontWeight.Medium,
         )
@@ -1694,7 +1695,7 @@ private fun AccountLabHeroHeader(
             } else {
                 "Personalize your iTune ID & cloud services"
             },
-            color = LabColors.TextDim,
+            color = LabColors.Ink,
             fontSize = 13.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1972,7 +1973,7 @@ private fun ITuneAccountPassCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.PhotoCamera,
-                                contentDescription = stringResource(R.string.change_avatar),
+                                contentDescription = "Change avatar",
                                 tint = Color.White,
                                 modifier = Modifier.size(12.dp),
                             )
