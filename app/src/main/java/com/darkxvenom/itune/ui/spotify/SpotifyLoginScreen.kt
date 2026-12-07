@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,10 +49,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +67,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.darkxvenom.itune.ui.auth.chromeBrowserUserAgent
+import com.darkxvenom.itune.ui.auth.destroyWebViewSafely
+import com.darkxvenom.itune.ui.auth.disableForcedDarkening
+import com.darkxvenom.itune.ui.auth.hideAppIdentity
+import com.darkxvenom.itune.ui.auth.lightWebViewContext
 import com.darkxvenom.itune.ui.theme.AppleOledBlack
 import com.darkxvenom.itune.ui.theme.AppleTextSecondary
 import kotlinx.coroutines.delay
@@ -138,7 +147,10 @@ fun SpotifyLoginScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val currentOnConnected by rememberUpdatedState(onConnected)
+    val currentOnClose by rememberUpdatedState(onClose)
     var webView by remember { mutableStateOf<WebView?>(null) }
+    var popupWebView by remember { mutableStateOf<WebView?>(null) }
     var pageLoading by remember { mutableStateOf(true) }
     var isCapturing by remember { mutableStateOf(false) }
     var canConfirm by remember { mutableStateOf(false) }
@@ -157,7 +169,7 @@ fun SpotifyLoginScreen(
         isCapturing = true
         scope.launch {
             delay(250L)
-            onConnected(token)
+            currentOnConnected(token)
             isCapturing = false
         }
     }
@@ -178,11 +190,25 @@ fun SpotifyLoginScreen(
     }
 
     BackHandler {
+        val popup = popupWebView
         val wv = webView
-        if (wv != null && wv.canGoBack() && !isCapturing) {
-            wv.goBack()
-        } else {
-            onClose()
+        when {
+            popup != null && popup.canGoBack() && !isCapturing -> popup.goBack()
+            popup != null && !isCapturing -> {
+                popupWebView = null
+                destroyWebViewSafely(popup)
+            }
+            wv != null && wv.canGoBack() && !isCapturing -> wv.goBack()
+            !isCapturing -> currentOnClose()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            popupWebView?.let(::destroyWebViewSafely)
+            popupWebView = null
+            webView?.let(::destroyWebViewSafely)
+            webView = null
         }
     }
 
@@ -190,7 +216,8 @@ fun SpotifyLoginScreen(
         modifier = modifier
             .fillMaxSize()
             .background(AppleOledBlack)
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .imePadding(),
     ) {
         // Apple Dark Liquid-Glass Top Bar (same design as GoogleLoginScreen)
         Column(
@@ -276,102 +303,123 @@ fun SpotifyLoginScreen(
             }
         }
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF121212)),
+        ) {
+            fun WebView.configureSpotifyWebView(isPopup: Boolean) {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+                setBackgroundColor(if (isPopup) android.graphics.Color.WHITE else 0xFF121212.toInt())
+                settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    @Suppress("DEPRECATION")
+                    databaseEnabled = true
+                    javaScriptCanOpenWindowsAutomatically = true
+                    setSupportMultipleWindows(true)
+                    userAgentString = if (isPopup) {
+                        chromeBrowserUserAgent(userAgentString)
+                    } else {
+                        SPOTIFY_BROWSER_UA
+                    }
+                    setSupportZoom(true)
+                    builtInZoomControls = true
+                    displayZoomControls = false
+                }
+                disableForcedDarkening()
+                hideAppIdentity()
+                val cm = CookieManager.getInstance()
+                cm.setAcceptCookie(true)
+                cm.setAcceptThirdPartyCookies(this, true)
+
+                webChromeClient = object : WebChromeClient() {
+                    override fun onCreateWindow(
+                        view: WebView?,
+                        isDialog: Boolean,
+                        isUserGesture: Boolean,
+                        resultMsg: Message?,
+                    ): Boolean {
+                        if (!isUserGesture || view == null) return false
+                        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                        popupWebView?.let(::destroyWebViewSafely)
+                        val popup = WebView(lightWebViewContext(view.context)).apply {
+                            configureSpotifyWebView(isPopup = true)
+                        }
+                        popupWebView = popup
+                        transport.webView = popup
+                        resultMsg.sendToTarget()
+                        return true
+                    }
+
+                    override fun onCloseWindow(window: WebView?) {
+                        if (window != null && window == popupWebView) {
+                            popupWebView = null
+                            destroyWebViewSafely(window)
+                        }
+                    }
+                }
+
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                    ): Boolean {
+                        val rawUrl = request?.url?.toString()
+                        val scheme = request?.url?.scheme?.lowercase() ?: return false
+                        // Prevent spotify:// or intent:// links from jumping out to the Spotify app
+                        return scheme != "http" && scheme != "https" && rawUrl != "about:blank"
+                    }
+
+                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                        super.onPageStarted(view, url, favicon)
+                        if (!isPopup) {
+                            LiveLogs.event("Spotify", "Sign-in page loading")
+                            pageLoading = true
+                        }
+                        inspectSession(url)
+                    }
+
+                    override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                        super.doUpdateVisitedHistory(view, url, isReload)
+                        inspectSession(url)
+                    }
+
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        if (!isPopup) {
+                            LiveLogs.event("Spotify", "Sign-in page loaded")
+                            pageLoading = false
+                        }
+                        inspectSession(url)
+                    }
+                }
+            }
+
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                        )
-                        settings.apply {
-                            javaScriptEnabled = true
-                            domStorageEnabled = true
-                            @Suppress("DEPRECATION")
-                            databaseEnabled = true
-                            javaScriptCanOpenWindowsAutomatically = true
-                            setSupportMultipleWindows(true)
-                            userAgentString = SPOTIFY_BROWSER_UA
-                            setSupportZoom(true)
-                            builtInZoomControls = true
-                            displayZoomControls = false
-                        }
-                        setBackgroundColor(0xFF121212.toInt())
-                        val cm = CookieManager.getInstance()
-                        cm.setAcceptCookie(true)
-                        cm.setAcceptThirdPartyCookies(this, true)
-
-                        val parentWebView = this
-                        webChromeClient = object : WebChromeClient() {
-                            override fun onCreateWindow(
-                                view: WebView?,
-                                isDialog: Boolean,
-                                isUserGesture: Boolean,
-                                resultMsg: Message?,
-                            ): Boolean {
-                                // Keep OAuth popups (Google / Facebook / Apple) inside this same WebView
-                                val popup = WebView(ctx).apply {
-                                    webViewClient = object : WebViewClient() {
-                                        override fun shouldOverrideUrlLoading(
-                                            v: WebView?,
-                                            request: WebResourceRequest?,
-                                        ): Boolean {
-                                            val popupUrl = request?.url?.toString()
-                                            if (!popupUrl.isNullOrBlank() &&
-                                                (popupUrl.startsWith("https://") || popupUrl.startsWith("http://"))
-                                            ) {
-                                                parentWebView.loadUrl(popupUrl)
-                                            }
-                                            v?.destroy()
-                                            return true
-                                        }
-                                    }
-                                }
-                                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
-                                transport.webView = popup
-                                resultMsg.sendToTarget()
-                                return true
-                            }
-                        }
-
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(
-                                view: WebView?,
-                                request: WebResourceRequest?,
-                            ): Boolean {
-                                val scheme = request?.url?.scheme?.lowercase() ?: return false
-                                // Prevent spotify:// or intent:// links from jumping out to the Spotify app
-                                return scheme != "http" && scheme != "https"
-                            }
-
-                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                super.onPageStarted(view, url, favicon)
-                                LiveLogs.event("Spotify", "Sign-in page loading")
-                                pageLoading = true
-                                inspectSession(url)
-                            }
-
-                            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
-                                super.doUpdateVisitedHistory(view, url, isReload)
-                                inspectSession(url)
-                            }
-
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                super.onPageFinished(view, url)
-                                LiveLogs.event("Spotify", "Sign-in page loaded")
-                                pageLoading = false
-                                inspectSession(url)
-                            }
-                        }
-
+                        configureSpotifyWebView(isPopup = false)
                         webView = this
                         loadUrl(SPOTIFY_LOGIN_URL)
                     }
                 },
-                onRelease = { it.destroy() },
             )
 
+            popupWebView?.let { popup ->
+                key(popup) {
+                    AndroidView(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.White),
+                        factory = { popup },
+                    )
+                }
+            }
         }
     }
 }

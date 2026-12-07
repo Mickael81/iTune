@@ -226,7 +226,6 @@ fun FlagshipPlayerScreen(
     val backdropMode = settingsState.flagshipBackdrop
     val transportMode = settingsState.flagshipTransportLayout
     val barMode = settingsState.flagshipBarStyle
-    val context = LocalContext.current
     val translationMap by LyricsTranslationHelper.currentSongTranslations.collectAsStateWithLifecycle()
     LaunchedEffect(track.id, settingsState.lyricsTranslateLanguage) {
         if (track.id.isNotBlank() && !translationMap.containsKey(track.id)) {

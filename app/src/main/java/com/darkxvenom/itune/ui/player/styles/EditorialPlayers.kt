@@ -516,6 +516,7 @@ fun PosterPlayerStyle(
                             r = r,
                             baseSize = r.sp(0.115f, 32f, 52f),
                             gap = 12.dp,
+                            replaceOriginal = settingsState.lyricsReplaceOriginal,
                             push = { Offset(0f, ring.expand.value * with(density) { RingPush.toPx() }) },
                         )
                     }
@@ -592,6 +593,7 @@ fun PosterPlayerStyle(
                             r = r,
                             baseSize = r.sp(0.092f, 26f, 44f),
                             gap = 8.dp,
+                            replaceOriginal = settingsState.lyricsReplaceOriginal,
                             push = { Offset(ring.expand.value * with(density) { RingPush.toPx() }, 0f) },
                         )
                     }
@@ -717,6 +719,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.PosterTextBlock(
     r: Responsive,
     baseSize: TextUnit,
     gap: Dp,
+    replaceOriginal: Boolean = false,
     push: () -> Offset,
 ) {
     val hasLyrics = lines.isNotEmpty()
@@ -756,7 +759,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.PosterTextBlock(
                     position = position,
                     color = tones.ink,
                     baseSize = baseSize,
-                    replaceOriginal = settingsState.lyricsReplaceOriginal,
+                    replaceOriginal = replaceOriginal,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

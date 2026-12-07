@@ -18,7 +18,12 @@ import androidx.compose.ui.res.stringResource
 import com.darkxvenom.itune.R
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.os.Message
+import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -34,6 +39,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,18 +47,18 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,7 +92,16 @@ import org.json.JSONObject
 
 private const val MUSIC_ORIGIN = "https://music.youtube.com"
 private const val LOGIN_URL =
-    "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&prompt=select_account&continue=https%3A%2F%2Fmusic.youtube.com%2F"
+    "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com"
+
+private fun isYouTubeMusicPage(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+    val scheme = uri.scheme?.lowercase() ?: return false
+    val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
+    val port = if (uri.port > 0) uri.port else 443
+    return scheme == "https" && host == "music.youtube.com" && port == 443
+}
 // Originally created by DxV Studio ~~ Dark | Credits: DxV Studio, AirBeats, Dark — Licensed under GPL-3.0.
 
 private const val YTCFG_PROBE = """
@@ -127,7 +142,10 @@ fun GoogleLoginScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val currentOnSignedIn by rememberUpdatedState(onSignedIn)
+    val currentOnClose by rememberUpdatedState(onClose)
     var webView by remember { mutableStateOf<WebView?>(null) }
+    var popupWebView by remember { mutableStateOf<WebView?>(null) }
     var pageLoading by remember { mutableStateOf(true) }
     var isCapturing by remember { mutableStateOf(false) }
     var canConfirm by remember { mutableStateOf(false) }
@@ -184,7 +202,7 @@ fun GoogleLoginScreen(
                     }
                     YouTubeLibrarySyncManager.launchFullSync(appCtx)
                     LiveLogs.event("Google", "Session verified and saved")
-                    onSignedIn()
+                    currentOnSignedIn()
                 } catch (e: Throwable) {
                     LiveLogs.event("Google", "Sign-in did not complete")
                     capturedOnce = false
@@ -197,11 +215,25 @@ fun GoogleLoginScreen(
     }
 
     BackHandler {
+        val popup = popupWebView
         val wv = webView
-        if (wv != null && wv.canGoBack() && !isCapturing) {
-            wv.goBack()
-        } else {
-            onClose()
+        when {
+            popup != null && popup.canGoBack() && !isCapturing -> popup.goBack()
+            popup != null && !isCapturing -> {
+                popupWebView = null
+                destroyWebViewSafely(popup)
+            }
+            wv != null && wv.canGoBack() && !isCapturing -> wv.goBack()
+            !isCapturing -> currentOnClose()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            popupWebView?.let(::destroyWebViewSafely)
+            popupWebView = null
+            webView?.let(::destroyWebViewSafely)
+            webView = null
         }
     }
 
@@ -209,7 +241,8 @@ fun GoogleLoginScreen(
         modifier = modifier
             .fillMaxSize()
             .background(AppleOledBlack)
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .imePadding(),
     ) {
         // Apple Dark Liquid-Glass Top Bar
         Column(
@@ -290,16 +323,115 @@ fun GoogleLoginScreen(
                     }
                 }
             }
-            if (pageLoading || isCapturing) {
-                LinearProgressIndicator(
-                    color = Color(0xFFFA2D48),
-                    trackColor = Color.White.copy(alpha = 0.08f),
-                    modifier = Modifier.fillMaxWidth().height(2.dp),
-                )
+            // Reserved fixed 2.dp height slot prevents AndroidView relayout/surface blink on load transitions
+            Box(Modifier.fillMaxWidth().height(2.dp)) {
+                if (pageLoading || isCapturing) {
+                    LinearProgressIndicator(
+                        color = Color(0xFFFA2D48),
+                        trackColor = Color.White.copy(alpha = 0.08f),
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.White),
+        ) {
+            fun WebView.configureGoogleWebView(isPopup: Boolean) {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+                setBackgroundColor(android.graphics.Color.WHITE)
+                settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    userAgentString = chromeBrowserUserAgent(userAgentString)
+                    setSupportZoom(true)
+                    builtInZoomControls = true
+                    displayZoomControls = false
+                    javaScriptCanOpenWindowsAutomatically = true
+                    setSupportMultipleWindows(true)
+                }
+                disableForcedDarkening()
+                hideAppIdentity()
+                val cm = CookieManager.getInstance()
+                cm.setAcceptCookie(true)
+                cm.setAcceptThirdPartyCookies(this, true)
+
+                webChromeClient = object : WebChromeClient() {
+                    override fun onCreateWindow(
+                        view: WebView,
+                        isDialog: Boolean,
+                        isUserGesture: Boolean,
+                        resultMsg: Message,
+                    ): Boolean {
+                        if (!isUserGesture) return false
+                        val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+                        popupWebView?.let(::destroyWebViewSafely)
+                        val popup = WebView(lightWebViewContext(view.context)).apply {
+                            configureGoogleWebView(isPopup = true)
+                        }
+                        popupWebView = popup
+                        transport.webView = popup
+                        resultMsg.sendToTarget()
+                        return true
+                    }
+
+                    override fun onCloseWindow(window: WebView) {
+                        if (window == popupWebView) {
+                            popupWebView = null
+                            destroyWebViewSafely(window)
+                        }
+                    }
+                }
+
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): Boolean {
+                        val rawUrl = request.url?.toString()
+                        val scheme = request.url?.scheme?.lowercase()
+                        return scheme != "https" && rawUrl != "about:blank"
+                    }
+
+                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                        super.onPageStarted(view, url, favicon)
+                        if (!isPopup) {
+                            LiveLogs.event("Google", "Sign-in page loading")
+                            pageLoading = true
+                        }
+                    }
+
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        if (!isPopup) {
+                            LiveLogs.event("Google", "Sign-in page loaded")
+                            pageLoading = false
+                        }
+                        if (isYouTubeMusicPage(url) && view != null) {
+                            runCatching { CookieManager.getInstance().flush() }
+                            val cookie = BrowserSession.readMergedYouTubeCookies()
+                            val hasSid = hasApiSid(cookie)
+                            val fullLogin = looksSignedInCookies(cookie)
+                            canConfirm = hasSid
+                            if (fullLogin && mode == WebSessionMode.SIGN_IN && !capturedOnce) {
+                                scope.launch {
+                                    delay(if (returnImmediatelyOnCapture) 1500L else 850L)
+                                    if (!capturedOnce && !isCapturing) {
+                                        finishCapture(view, manualTrigger = false)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
@@ -308,59 +440,24 @@ fun GoogleLoginScreen(
                     } else if (!initialCookie.isNullOrBlank()) {
                         BrowserSession.installGoogleCookies(initialCookie)
                     }
-                    WebView(ctx).apply {
-                        if (mode == WebSessionMode.SIGN_IN) {
-                            clearCache(true)
-                            clearHistory()
-                            clearFormData()
-                        }
-                        settings.apply {
-                            javaScriptEnabled = true
-                            domStorageEnabled = true
-                            // Strip WebView marker so Google treats the OAuth session as a standard browser.
-                            userAgentString = userAgentString.replace("; wv", "")
-                            setSupportZoom(true)
-                            builtInZoomControls = true
-                            displayZoomControls = false
-                        }
-                        val cm = CookieManager.getInstance()
-                        cm.setAcceptCookie(true)
-                        cm.setAcceptThirdPartyCookies(this, true)
-
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                                super.onPageStarted(view, url, favicon)
-                                LiveLogs.event("Google", "Sign-in page loading")
-                                pageLoading = true
-                            }
-
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                super.onPageFinished(view, url)
-                                LiveLogs.event("Google", "Sign-in page loaded")
-                                pageLoading = false
-                                val onMusic = url?.startsWith(MUSIC_ORIGIN) == true
-                                if (onMusic && view != null) {
-                                    runCatching { CookieManager.getInstance().flush() }
-                                    val cookie = BrowserSession.readMergedYouTubeCookies()
-                                    val hasSid = hasApiSid(cookie)
-                                    val fullLogin = looksSignedInCookies(cookie)
-                                    canConfirm = hasSid
-                                    if (fullLogin && mode == WebSessionMode.SIGN_IN && !capturedOnce) {
-                                        scope.launch {
-                                            delay(if (returnImmediatelyOnCapture) 1600L else 850L)
-                                            if (!capturedOnce && !isCapturing) {
-                                                finishCapture(view, manualTrigger = false)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    WebView(lightWebViewContext(ctx)).apply {
+                        configureGoogleWebView(isPopup = false)
                         webView = this
                         loadUrl(if (mode == WebSessionMode.SIGN_IN) LOGIN_URL else "$MUSIC_ORIGIN/")
                     }
                 },
             )
+
+            popupWebView?.let { popup ->
+                key(popup) {
+                    AndroidView(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.White),
+                        factory = { popup },
+                    )
+                }
+            }
 
             if (isCapturing) {
                 Box(

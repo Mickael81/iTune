@@ -186,7 +186,6 @@ import com.darkxvenom.itune.data.account.MultiAccountManager
 import com.darkxvenom.itune.data.account.UserAccount
 import com.darkxvenom.itune.ui.account.AccountSwitchTransitionOverlay
 import com.darkxvenom.itune.ui.account.HangingProfileIconsPopup
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
@@ -195,7 +194,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
@@ -1903,11 +1901,7 @@ fun HomeScreen(
             }
         }
 
-        AnimatedVisibility(
-            visible = showHomeGoogleLogin,
-            enter = fadeIn(tween(200)) + slideInHorizontally(tween(260)) { it / 6 },
-            exit = fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 6 },
-        ) {
+        if (showHomeGoogleLogin) {
             GoogleLoginScreen(
                 mode = WebSessionMode.SIGN_IN,
                 initialCookie = null,

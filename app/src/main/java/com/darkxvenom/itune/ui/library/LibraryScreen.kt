@@ -13,9 +13,17 @@ package com.darkxvenom.itune.ui.library
 
 
 import androidx.compose.ui.res.stringResource
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -27,6 +35,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,12 +48,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.HorizontalDivider
@@ -60,13 +72,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import com.darkxvenom.itune.data.library.PlaylistStorageHelper
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sign
+import kotlin.math.sin
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -120,7 +143,28 @@ fun LibraryScreen(
     onTimeTravelClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    var showImportChoiceDialog by remember { mutableStateOf(false) }
     var showSpotifyImportDialog by remember { mutableStateOf(false) }
+    val importFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val result = PlaylistStorageHelper.importFromFileUri(context, uri)
+            result.onSuccess { pl ->
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.toast_playlist_imported, pl.name, pl.songs.size),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }.onFailure { err ->
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.toast_playlist_import_failed, err.message ?: "Invalid file"),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
     val listState = rememberLazyListState()
     val overscrollState = rememberSpringOverscrollState()
     var isRefreshing by remember { mutableStateOf(false) }
@@ -219,22 +263,10 @@ fun LibraryScreen(
             }
 
             item(key = "library_action_cards") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 22.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    LibraryTimeTravelCard(
-                        onClick = onTimeTravelClick
-                    )
-                    LibraryGreenSpotifyCard(
-                        onClick = {
-                            showSpotifyImportDialog = true
-                            onSpotifyImportClick()
-                        }
-                    )
-                }
+                LibraryTransferBanner(
+                    onClick = { showImportChoiceDialog = true },
+                    modifier = Modifier.padding(bottom = 22.dp),
+                )
             }
 
             // Favorite Artists (max 6): 3 Columns x up to 2 Rows in the same rounded-square tile UI
@@ -320,6 +352,19 @@ fun LibraryScreen(
                                 ),
                             )
                         },
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 44.dp),
+                        color = Color(0x1FFFFFFF),
+                        thickness = 0.5.dp
+                    )
+                    LibraryMenuRow(
+                        item = LibraryMenuItem(
+                            id = "lm_time_travel",
+                            title = stringResource(R.string.ui_time_travel_88c82a47),
+                            iconRes = R.drawable.replay,
+                        ),
+                        onClick = onTimeTravelClick,
                     )
                     if (archivedWraps.isNotEmpty()) {
                         HorizontalDivider(
@@ -472,6 +517,21 @@ fun LibraryScreen(
             modifier = Modifier.align(Alignment.TopCenter)
         )
 
+        if (showImportChoiceDialog) {
+            PlaylistImportChoiceDialog(
+                onImportFromStorage = {
+                    showImportChoiceDialog = false
+                    importFileLauncher.launch(arrayOf("text/plain", "text/*", "*/*"))
+                },
+                onImportFromSpotify = {
+                    showImportChoiceDialog = false
+                    showSpotifyImportDialog = true
+                    onSpotifyImportClick()
+                },
+                onDismiss = { showImportChoiceDialog = false },
+            )
+        }
+
         if (showSpotifyImportDialog) {
             PlaylistImportDialog(
                 onDismiss = { showSpotifyImportDialog = false }
@@ -559,166 +619,201 @@ private fun LibraryRedRecognitionCard(
 }
 // Originally created by DxV Studio ~~ Dark | Credits: DxV Studio, AirBeats, Dark — Licensed under GPL-3.0.
 
+private enum class TransferProviderBadge {
+    APPLE_MUSIC,
+    SPOTIFY,
+    YOUTUBE_MUSIC,
+    TIDAL,
+    LINK,
+}
+
+private val TransferSquircleShape = GenericShape { size, _ ->
+    val w = size.width
+    val h = size.height
+    val cx = w / 2f
+    val cy = h / 2f
+    val rx = w / 2f
+    val ry = h / 2f
+    val invN = 2.0 / 5.0
+    val steps = 48
+    for (i in 0..steps) {
+        val theta = (2.0 * Math.PI * i) / steps
+        val cosT = cos(theta)
+        val sinT = sin(theta)
+        val x = (cx + rx * sign(cosT) * abs(cosT).pow(invN)).toFloat()
+        val y = (cy + ry * sign(sinT) * abs(sinT).pow(invN)).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
 @Composable
-private fun LibraryGreenSpotifyCard(
+private fun LibraryTransferBanner(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.98f else 1f,
+        targetValue = if (pressed) 0.985f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "spotifyCardScale",
+        label = "transferBannerScale",
     )
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .scale(scale)
-            .clip(RoundedCornerShape(18.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(Color(0xFF1DB954), Color(0xFF138A3A)),
-                ),
-            )
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xFF121214))
+            .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 onClick = onClick,
             )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(vertical = 22.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(Color.White),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_spotify),
-                    contentDescription = stringResource(R.string.ui_spotify),
-                    modifier = Modifier.size(26.dp),
-                )
-            }
+        TransferProviderMarquee(modifier = Modifier.fillMaxWidth())
 
-            Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.height(20.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.ui_import_spotify_playlist),
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = stringResource(R.string.ui_import_public_private_playlists_auto_sync),
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = stringResource(R.string.ui_import),
-                tint = Color.White.copy(alpha = 0.8f),
-                modifier = Modifier.size(22.dp),
+        Column(modifier = Modifier.padding(horizontal = 22.dp)) {
+            Text(
+                text = "Transfer & Import Music",
+                color = Color.White,
+                fontSize = 21.sp,
+                lineHeight = 25.sp,
+                letterSpacing = (-0.4).sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Import playlists from Spotify or backup files",
+                color = Color(0xFF8E8E93),
+                fontSize = 13.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
 @Composable
-private fun LibraryTimeTravelCard(
-    onClick: () -> Unit,
+private fun TransferProviderMarquee(
     modifier: Modifier = Modifier,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.98f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "timeTravelCardScale",
+    val providers = remember { TransferProviderBadge.entries }
+    val tile = 56.dp
+    val gap = 14.dp
+    val setWidth = (tile + gap) * providers.size
+    val setPx = with(LocalDensity.current) { setWidth.toPx() }
+    val transition = rememberInfiniteTransition(label = "transferMarquee")
+    val travel by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = setPx,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = 2600 * providers.size,
+                easing = LinearEasing,
+            ),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "transferTravel",
     )
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
-            .fillMaxWidth()
-            .scale(scale)
-            .clip(RoundedCornerShape(18.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(Color(0xFF8B2CF5), Color(0xFFFC3C44), Color(0xFF1E0614)),
-                ),
-            )
-            .border(
-                1.dp,
-                Color.White.copy(alpha = 0.2f),
-                RoundedCornerShape(18.dp),
-            )
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .height(tile)
+            .clipToBounds(),
     ) {
+        val sets = (ceil(maxWidth / setWidth).toInt() + 1).coerceAtLeast(2)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .wrapContentWidth(align = Alignment.Start, unbounded = true)
+                .graphicsLayer { translationX = -travel },
+            horizontalArrangement = Arrangement.spacedBy(gap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(Color.White),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.replay),
+            repeat(sets) {
+                providers.forEach { badge ->
+                    TransferProviderSquircle(badge = badge, size = tile)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransferProviderSquircle(
+    badge: TransferProviderBadge,
+    size: androidx.compose.ui.unit.Dp,
+) {
+    val backgroundBrush = when (badge) {
+        TransferProviderBadge.APPLE_MUSIC ->
+            Brush.verticalGradient(listOf(Color(0xFFFA5C70), Color(0xFFFA2D48)))
+        TransferProviderBadge.SPOTIFY ->
+            SolidColor(Color(0xFF191414))
+        TransferProviderBadge.YOUTUBE_MUSIC ->
+            SolidColor(Color(0xFFFF0000))
+        TransferProviderBadge.TIDAL ->
+            SolidColor(Color(0xFF0A0A0D))
+        TransferProviderBadge.LINK ->
+            Brush.verticalGradient(listOf(Color(0xFF3A3A44), Color(0xFF23232A)))
+    }
+
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(TransferSquircleShape)
+            .background(backgroundBrush)
+            .then(
+                if (badge == TransferProviderBadge.TIDAL || badge == TransferProviderBadge.SPOTIFY) {
+                    Modifier.border(0.6.dp, Color.White.copy(alpha = 0.12f), TransferSquircleShape)
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        when (badge) {
+            TransferProviderBadge.APPLE_MUSIC -> {
+                Image(
+                    painter = painterResource(R.drawable.ic_apple_logo),
                     contentDescription = null,
-                    tint = Color(0xFF8B2CF5),
-                    modifier = Modifier.size(24.dp),
+                    colorFilter = ColorFilter.tint(Color.White),
+                    modifier = Modifier.size(size * 0.50f),
                 )
             }
-
-            Spacer(Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.ui_time_travel_88c82a47),
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = stringResource(R.string.ui_your_music_replay_statistics),
-                    color = Color.White.copy(alpha = 0.82f),
-                    fontSize = 12.5.sp,
+            TransferProviderBadge.SPOTIFY -> {
+                Image(
+                    painter = painterResource(R.drawable.ic_spotify),
+                    contentDescription = null,
+                    modifier = Modifier.size(size * 0.56f),
                 )
             }
-
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.22f))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.ui_replay),
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp,
+            TransferProviderBadge.YOUTUBE_MUSIC -> {
+                Image(
+                    painter = painterResource(R.drawable.lyrics_provider_youtube_music),
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(Color.White),
+                    modifier = Modifier.size(size * 0.54f),
+                )
+            }
+            TransferProviderBadge.TIDAL -> {
+                Image(
+                    painter = painterResource(R.drawable.ic_provider_tidal),
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(Color.White),
+                    modifier = Modifier.size(size * 0.50f),
+                )
+            }
+            TransferProviderBadge.LINK -> {
+                Icon(
+                    imageVector = Icons.Rounded.Link,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(size * 0.48f),
                 )
             }
         }

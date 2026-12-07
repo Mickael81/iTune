@@ -12,6 +12,7 @@
 package com.darkxvenom.itune.data.auth
 
 import android.webkit.CookieManager
+import android.webkit.WebStorage
 
 /**
  * Manages the in-app WebView's Google/YouTube cookie jar locally without calling
@@ -28,6 +29,7 @@ object BrowserSession {
 
     private val REMOVE_ORIGINS = listOf(
         "https://accounts.google.com",
+        "https://google.com",
         "https://music.youtube.com",
         "https://www.youtube.com",
         "https://youtube.com",
@@ -37,6 +39,7 @@ object BrowserSession {
 
     private val REMOVE_DOMAINS = mapOf(
         "https://accounts.google.com" to "accounts.google.com",
+        "https://google.com" to ".google.com",
         "https://music.youtube.com" to "music.youtube.com",
         "https://www.youtube.com" to "www.youtube.com",
         "https://youtube.com" to ".youtube.com",
@@ -64,10 +67,13 @@ object BrowserSession {
                         cm.setCookie(url, "$name=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT$secureAttr")
                     } else {
                         cm.setCookie(url, "$name=; Domain=$domain; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT$secureAttr")
+                        cm.setCookie(url, "$name=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT$secureAttr")
                     }
                 }
             }
-            cm.removeSessionCookies(null)
+            GOOGLE_ORIGINS.forEach { origin ->
+                runCatching { WebStorage.getInstance().deleteOrigin(origin) }
+            }
             cm.flush()
         }
     }

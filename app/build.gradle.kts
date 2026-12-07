@@ -130,6 +130,7 @@ dependencies {
     implementation("androidx.palette:palette-ktx:1.0.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.work:work-runtime-ktx:2.11.2")
+    implementation("androidx.webkit:webkit:1.12.1")
     implementation("com.github.jeziellago:compose-markdown:0.5.4")
     implementation("dev.chrisbanes.haze:haze:1.3.1")
     implementation("dev.chrisbanes.haze:haze-materials:1.3.1")
