@@ -56,7 +56,6 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.HorizontalDivider
@@ -700,11 +699,10 @@ private fun LibraryTimeTravelDarkCard(
 }
 
 private enum class TransferProviderBadge {
-    APPLE_MUSIC,
     SPOTIFY,
-    YOUTUBE_MUSIC,
+    APPLE_MUSIC,
     TIDAL,
-    LINK,
+    YOUTUBE_MUSIC,
 }
 
 private val TransferSquircleShape = GenericShape { size, _ ->
@@ -830,16 +828,14 @@ private fun TransferProviderSquircle(
     size: androidx.compose.ui.unit.Dp,
 ) {
     val backgroundBrush = when (badge) {
-        TransferProviderBadge.APPLE_MUSIC ->
-            Brush.verticalGradient(listOf(Color(0xFFFA5C70), Color(0xFFFA2D48)))
         TransferProviderBadge.SPOTIFY ->
             SolidColor(Color(0xFF191414))
+        TransferProviderBadge.APPLE_MUSIC ->
+            Brush.verticalGradient(listOf(Color(0xFFFA5C70), Color(0xFFFA2D48)))
+        TransferProviderBadge.TIDAL ->
+            SolidColor(Color.Black)
         TransferProviderBadge.YOUTUBE_MUSIC ->
             SolidColor(Color(0xFFFF0000))
-        TransferProviderBadge.TIDAL ->
-            SolidColor(Color(0xFF0A0A0D))
-        TransferProviderBadge.LINK ->
-            Brush.verticalGradient(listOf(Color(0xFF3A3A44), Color(0xFF23232A)))
     }
 
     Box(
@@ -849,7 +845,7 @@ private fun TransferProviderSquircle(
             .background(backgroundBrush)
             .then(
                 if (badge == TransferProviderBadge.TIDAL || badge == TransferProviderBadge.SPOTIFY) {
-                    Modifier.border(0.6.dp, Color.White.copy(alpha = 0.12f), TransferSquircleShape)
+                    Modifier.border(0.6.dp, Color.White.copy(alpha = 0.14f), TransferSquircleShape)
                 } else {
                     Modifier
                 },
@@ -857,43 +853,32 @@ private fun TransferProviderSquircle(
         contentAlignment = Alignment.Center,
     ) {
         when (badge) {
-            TransferProviderBadge.APPLE_MUSIC -> {
-                Image(
-                    painter = painterResource(R.drawable.ic_apple_logo),
-                    contentDescription = null,
-                    colorFilter = ColorFilter.tint(Color.White),
-                    modifier = Modifier.size(size * 0.50f),
-                )
-            }
             TransferProviderBadge.SPOTIFY -> {
                 Image(
                     painter = painterResource(R.drawable.ic_spotify),
-                    contentDescription = null,
-                    modifier = Modifier.size(size * 0.56f),
+                    contentDescription = "Spotify",
+                    modifier = Modifier.size(size * 0.66f),
                 )
             }
-            TransferProviderBadge.YOUTUBE_MUSIC -> {
+            TransferProviderBadge.APPLE_MUSIC -> {
                 Image(
-                    painter = painterResource(R.drawable.lyrics_provider_youtube_music),
-                    contentDescription = null,
-                    colorFilter = ColorFilter.tint(Color.White),
-                    modifier = Modifier.size(size * 0.54f),
+                    painter = painterResource(R.drawable.ic_provider_apple_music),
+                    contentDescription = "Apple Music",
+                    modifier = Modifier.size(size * 0.60f),
                 )
             }
             TransferProviderBadge.TIDAL -> {
                 Image(
                     painter = painterResource(R.drawable.ic_provider_tidal),
-                    contentDescription = null,
-                    colorFilter = ColorFilter.tint(Color.White),
-                    modifier = Modifier.size(size * 0.50f),
+                    contentDescription = "Tidal",
+                    modifier = Modifier.size(size * 0.56f),
                 )
             }
-            TransferProviderBadge.LINK -> {
-                Icon(
-                    imageVector = Icons.Rounded.Link,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(size * 0.48f),
+            TransferProviderBadge.YOUTUBE_MUSIC -> {
+                Image(
+                    painter = painterResource(R.drawable.ic_provider_youtube_music),
+                    contentDescription = "YouTube Music",
+                    modifier = Modifier.size(size * 0.74f),
                 )
             }
         }
