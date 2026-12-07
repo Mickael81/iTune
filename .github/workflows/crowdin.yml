@@ -55,7 +55,6 @@ jobs:
         uses: crowdin/github-action@d651c77756acbe11a31d77a6fb79d8a239e1e05a # v3.6.0
         with:
           config: crowdin.yml
-          crowdin_branch_name: main
           upload_sources: true
           upload_translations: ${{ inputs.import_existing == true }}
           download_translations: ${{ github.event_name != 'push' && inputs.import_existing != true }}
@@ -64,7 +63,7 @@ jobs:
           pull_request_base_branch_name: main
           commit_message: "Update Android translations from Crowdin"
           pull_request_title: "Update Android translations from Crowdin"
-          pull_request_body: "Review the Android string updates exported from [Crowdin](https://crowdin.com/project/itune)."
+          pull_request_body: "Review the Android string updates exported from [Crowdin](https://crowdin.com/project/itune-new)."
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CROWDIN_PERSONAL_TOKEN: ${{ secrets.CROWDIN_PERSONAL_TOKEN }}

@@ -1,4 +1,4 @@
-project_id: 950137
+project_id: 952237
 api_token_env: CROWDIN_PERSONAL_TOKEN
 base_path: .
 preserve_hierarchy: true
