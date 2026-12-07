@@ -263,10 +263,19 @@ fun LibraryScreen(
             }
 
             item(key = "library_action_cards") {
-                LibraryTransferBanner(
-                    onClick = { showImportChoiceDialog = true },
-                    modifier = Modifier.padding(bottom = 22.dp),
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    LibraryTransferBanner(
+                        onClick = { showImportChoiceDialog = true },
+                    )
+                    LibraryTimeTravelDarkCard(
+                        onClick = onTimeTravelClick,
+                    )
+                }
             }
 
             // Favorite Artists (max 6): 3 Columns x up to 2 Rows in the same rounded-square tile UI
@@ -352,19 +361,6 @@ fun LibraryScreen(
                                 ),
                             )
                         },
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 44.dp),
-                        color = Color(0x1FFFFFFF),
-                        thickness = 0.5.dp
-                    )
-                    LibraryMenuRow(
-                        item = LibraryMenuItem(
-                            id = "lm_time_travel",
-                            title = stringResource(R.string.ui_time_travel_88c82a47),
-                            iconRes = R.drawable.replay,
-                        ),
-                        onClick = onTimeTravelClick,
                     )
                     if (archivedWraps.isNotEmpty()) {
                         HorizontalDivider(
@@ -618,6 +614,90 @@ private fun LibraryRedRecognitionCard(
     }
 }
 // Originally created by DxV Studio ~~ Dark | Credits: DxV Studio, AirBeats, Dark — Licensed under GPL-3.0.
+
+@Composable
+private fun LibraryTimeTravelDarkCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.985f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "timeTravelDarkScale",
+    )
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .scale(scale)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color(0xFF121214))
+            .border(0.7.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(22.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF232328))
+                .border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.replay),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+
+        Spacer(Modifier.width(14.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.ui_time_travel_88c82a47),
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.2).sp,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.ui_your_music_replay_statistics),
+                color = Color(0xFF8E8E93),
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Spacer(Modifier.width(10.dp))
+
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(0.5.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                .padding(horizontal = 11.dp, vertical = 5.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.ui_replay),
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+            )
+        }
+    }
+}
 
 private enum class TransferProviderBadge {
     APPLE_MUSIC,

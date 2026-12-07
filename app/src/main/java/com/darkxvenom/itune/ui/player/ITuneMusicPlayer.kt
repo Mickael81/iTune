@@ -2328,8 +2328,7 @@ fun ITuneMusicPlayer(
                     isAudioEnginePopupOpen = true
                 },
                 onOpenCustomize = {
-                    studioController.open()
-                    studioController.customizeStyleId = SettingsStore.PLAYER_STYLE_FLAGSHIP
+                    MusicPlayerState.flagshipEditorOpen = true
                 },
                 modifier = Modifier
                     .fillMaxSize()

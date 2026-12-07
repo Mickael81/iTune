@@ -165,6 +165,7 @@ object MusicPlayerState : Player.Listener {
     var queueOpen by mutableStateOf(false)
     var lyricsOpen by mutableStateOf(false)
     var pendingOpenStyleStudio by mutableStateOf(false)
+    var flagshipEditorOpen by mutableStateOf(false)
 
     // Sleep Timer & Navigation Intents
     var sleepTimerRemainingMs by mutableLongStateOf(0L)

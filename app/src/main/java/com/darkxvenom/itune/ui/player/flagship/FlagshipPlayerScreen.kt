@@ -12,6 +12,7 @@
 package com.darkxvenom.itune.ui.player.flagship
 
 import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -245,12 +246,18 @@ fun FlagshipPlayerScreen(
     )
 
     var expandMenuOpen by remember { mutableStateOf(false) }
+    var editorTarget by remember { mutableStateOf("cover") }
+    val flagshipEditorOpen = MusicPlayerState.flagshipEditorOpen
+    BackHandler(enabled = flagshipEditorOpen && spSettled) {
+        MusicPlayerState.flagshipEditorOpen = false
+    }
     var lyricsImmersive by remember { mutableStateOf(false) }
     var queueImmersive by remember { mutableStateOf(false) }
     if (!isLyricsOpen) lyricsImmersive = false
     if (!isQueueOpen) queueImmersive = false
-    LaunchedEffect(track.id, anyPopupOpen, spSettled) {
-        if (!spSettled || anyPopupOpen) expandMenuOpen = false
+    LaunchedEffect(track.id, anyPopupOpen, spSettled, flagshipEditorOpen) {
+        if (!spSettled || anyPopupOpen || flagshipEditorOpen) expandMenuOpen = false
+        if (!spSettled && MusicPlayerState.flagshipEditorOpen) MusicPlayerState.flagshipEditorOpen = false
     }
 
     // ── Canvas Video State & One-Tap Control Minimize ──
@@ -1218,7 +1225,9 @@ fun FlagshipPlayerScreen(
                                 tint = Color.White,
                                 containerColor = if (expandMenuOpen) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.14f),
                                 contentDescription = "Track actions",
-                                modifier = Modifier.onGloballyPositioned { chevronBounds = it.boundsInWindow() },
+                                modifier = Modifier
+                                    .onGloballyPositioned { chevronBounds = it.boundsInWindow() }
+                                    .graphicsLayer { alpha = if (expandMenuOpen) 0f else 1f },
                                 onClick = {
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                     expandMenuOpen = !expandMenuOpen
@@ -1281,9 +1290,10 @@ fun FlagshipPlayerScreen(
                 )
             }
 
-            // Two-stage Flagship chevron quick-action menu before full More Options popup
+            // Floating circular chevron action menu
             FlagshipExpandMenuOverlay(
-                visible = expandMenuOpen && spSettled,
+                visible = expandMenuOpen && spSettled && !flagshipEditorOpen,
+                chevronRect = chevronBounds,
                 isFavorite = isFavorite,
                 shuffleEnabled = shuffleEnabled,
                 repeatMode = repeatMode,
@@ -1310,10 +1320,416 @@ fun FlagshipPlayerScreen(
                     }
                 },
                 onOpenOutput = { onOpenOutputPopup(chevronBounds.center.x, chevronBounds.top) },
-                onOpenCustomize = onOpenCustomize,
+                onOpenCustomize = {
+                    expandMenuOpen = false
+                    MusicPlayerState.flagshipEditorOpen = true
+                },
                 onOpenMoreOptions = { onOpenMoreMenu(chevronBounds.center.x, chevronBounds.top) },
                 modifier = Modifier.fillMaxSize(),
             )
+
+            if (flagshipEditorOpen && spSettled) {
+                FlagshipLiveEditorOverlay(
+                    statusTop = statusTopDp,
+                    navBottom = navBottomDp,
+                    selectedTarget = editorTarget,
+                    onSelectTarget = { editorTarget = it },
+                    settingsState = settingsState,
+                    onDone = { MusicPlayerState.flagshipEditorOpen = false },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlagshipLiveEditorOverlay(
+    statusTop: androidx.compose.ui.unit.Dp,
+    navBottom: androidx.compose.ui.unit.Dp,
+    selectedTarget: String,
+    onSelectTarget: (String) -> Unit,
+    settingsState: com.darkxvenom.itune.data.library.SettingsUiState,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val borderStroke = Color.White.copy(alpha = 0.85f)
+    val dimBorder = Color.White.copy(alpha = 0.28f)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.30f)),
+    ) {
+        // Top live editor bar: Done & Reset
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(top = statusTop + 14.dp, start = FlagshipHorizontalPadding, end = FlagshipHorizontalPadding),
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xCC18181D))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                    .clickable {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_BACKDROP, SettingsStore.FLAGSHIP_BACKDROP_AMBIENT)
+                        SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_COVER_STYLE, SettingsStore.FLAGSHIP_COVER_EDGE)
+                        SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_TRANSPORT, SettingsStore.FLAGSHIP_TRANSPORT_THREE)
+                        SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_BAR_STYLE, SettingsStore.FLAGSHIP_BAR_VOLUME)
+                        SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_BAR_EXPANDED, false)
+                        SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_SHOW_OUTPUT_PILL, true)
+                        SettingsStore.setBoolean(context, SettingsStore.KEY_HIDE_VOLUME_BAR, false)
+                        SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_MENU_SLOTS, SettingsStore.DEFAULT_FLAGSHIP_MENU_SLOTS)
+                    }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text("Reset", color = Color.White, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xCC18181D))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text("Tap region to customize", color = Color.White.copy(alpha = 0.88f), fontFamily = SFProDisplay, fontWeight = FontWeight.Medium, fontSize = 12.5.sp)
+            }
+
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .clickable {
+                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        onDone()
+                    }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Text("Done", color = Color.Black, fontFamily = SFProDisplay, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+        }
+
+        // Interactive zone selector directly matching the real live Flagship player layout
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = statusTop + 62.dp, bottom = navBottom + 16.dp, start = 18.dp, end = 18.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            // 1. Real Cover & Backdrop target zone
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(RoundedCornerShape(24.dp))
+                    .border(
+                        width = if (selectedTarget == "cover") 2.dp else 1.dp,
+                        color = if (selectedTarget == "cover") borderStroke else dimBorder,
+                        shape = RoundedCornerShape(24.dp),
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onSelectTarget("cover")
+                    }
+                    .padding(14.dp),
+            ) {
+                FlagshipEditorZoneChip("Cover & Backdrop", active = selectedTarget == "cover", modifier = Modifier.align(Alignment.TopStart))
+                if (selectedTarget == "cover") {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(0xD916161B))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
+                            .padding(12.dp),
+                    ) {
+                        FlagshipEditorPillsRow(
+                            title = "Backdrop",
+                            options = listOf(
+                                SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
+                                SettingsStore.FLAGSHIP_BACKDROP_GRADIENT,
+                                SettingsStore.FLAGSHIP_BACKDROP_BLACK,
+                            ),
+                            selected = settingsState.flagshipBackdrop,
+                            onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_BACKDROP, it) },
+                        )
+                        FlagshipEditorPillsRow(
+                            title = "Cover",
+                            options = listOf(
+                                SettingsStore.FLAGSHIP_COVER_EDGE,
+                                SettingsStore.FLAGSHIP_COVER_SQUARED,
+                            ),
+                            selected = settingsState.flagshipCoverStyle,
+                            onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_COVER_STYLE, it) },
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // 2. Real Song Row / Chevron Menu target zone
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .border(
+                        width = if (selectedTarget == "menu") 2.dp else 1.dp,
+                        color = if (selectedTarget == "menu") borderStroke else dimBorder,
+                        shape = RoundedCornerShape(18.dp),
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onSelectTarget("menu")
+                    }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                FlagshipEditorZoneChip("Chevron Actions (Top 3 + More)", active = selectedTarget == "menu", modifier = Modifier.align(Alignment.CenterEnd))
+            }
+
+            if (selectedTarget == "menu") {
+                Spacer(Modifier.height(8.dp))
+                val activeSlots = settingsState.flagshipMenuSlots
+                    .split(',').map { it.trim().uppercase() }.filter { it.isNotEmpty() && it != "MORE" }.take(3).toSet()
+                val menuChoices = listOf(
+                    "FAVORITE" to "Favorite",
+                    "SHUFFLE" to "Shuffle",
+                    "REPEAT" to "Repeat",
+                    "LYRICS" to "Lyrics",
+                    "QUEUE" to "Queue",
+                    "OUTPUT" to "Output",
+                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xD916161B))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
+                        .padding(12.dp),
+                ) {
+                    menuChoices.chunked(3).forEach { rowItems ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            rowItems.forEach { (id, label) ->
+                                val active = id in activeSlots
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(34.dp)
+                                        .clip(CircleShape)
+                                        .background(if (active) Color.White else Color.White.copy(alpha = 0.12f))
+                                        .clickable {
+                                            val next = if (active && activeSlots.size > 1) {
+                                                activeSlots - id
+                                            } else if (!active && activeSlots.size >= 3) {
+                                                (activeSlots.drop(1) + id).toSet()
+                                            } else {
+                                                activeSlots + id
+                                            }
+                                            SettingsStore.setString(
+                                                context,
+                                                SettingsStore.KEY_FLAGSHIP_MENU_SLOTS,
+                                                menuChoices.map { it.first }.filter { it in next }.joinToString(","),
+                                            )
+                                        },
+                                ) {
+                                    Text(label, color = if (active) Color.Black else Color.White, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // 3. Real Transport Controls target zone
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(82.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .border(
+                        width = if (selectedTarget == "controls") 2.dp else 1.dp,
+                        color = if (selectedTarget == "controls") borderStroke else dimBorder,
+                        shape = RoundedCornerShape(20.dp),
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onSelectTarget("controls")
+                    }
+                    .padding(10.dp),
+            ) {
+                FlagshipEditorZoneChip("Control Icons", active = selectedTarget == "controls", modifier = Modifier.align(Alignment.TopStart))
+            }
+
+            if (selectedTarget == "controls") {
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xD916161B))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
+                        .padding(12.dp),
+                ) {
+                    FlagshipEditorPillsRow(
+                        title = "Layout",
+                        options = listOf(
+                            SettingsStore.FLAGSHIP_TRANSPORT_THREE,
+                            SettingsStore.FLAGSHIP_TRANSPORT_TEN_SEC,
+                            SettingsStore.FLAGSHIP_TRANSPORT_QUEUE_REPEAT,
+                        ),
+                        selected = settingsState.flagshipTransportLayout,
+                        onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_TRANSPORT, it) },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            if (selectedTarget == "bar") {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xD916161B))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
+                        .padding(12.dp),
+                ) {
+                    FlagshipEditorPillsRow(
+                        title = "Bottom Bar",
+                        options = listOf(
+                            SettingsStore.FLAGSHIP_BAR_VOLUME,
+                            SettingsStore.FLAGSHIP_BAR_STACK,
+                        ),
+                        selected = settingsState.flagshipBarStyle,
+                        onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_BAR_STYLE, it) },
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        val chips = listOf(
+                            Triple("Tall Card", settingsState.flagshipBarExpanded) {
+                                SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_BAR_EXPANDED, !settingsState.flagshipBarExpanded)
+                            },
+                            Triple("Output Pill", settingsState.flagshipShowOutputPill) {
+                                SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_SHOW_OUTPUT_PILL, !settingsState.flagshipShowOutputPill)
+                            },
+                            Triple("Hide Volume", settingsState.hideVolumeBar) {
+                                SettingsStore.setBoolean(context, SettingsStore.KEY_HIDE_VOLUME_BAR, !settingsState.hideVolumeBar)
+                            },
+                        )
+                        chips.forEach { (label, active, toggle) ->
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(34.dp)
+                                    .clip(CircleShape)
+                                    .background(if (active) Color.White else Color.White.copy(alpha = 0.12f))
+                                    .clickable(onClick = toggle),
+                            ) {
+                                Text(label, color = if (active) Color.Black else Color.White, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+
+            // 4. Real Bottom Bar / Deck target zone
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(104.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .border(
+                        width = if (selectedTarget == "bar") 2.dp else 1.dp,
+                        color = if (selectedTarget == "bar") borderStroke else dimBorder,
+                        shape = RoundedCornerShape(20.dp),
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onSelectTarget("bar")
+                    }
+                    .padding(10.dp),
+            ) {
+                FlagshipEditorZoneChip("Bottom Bar & Deck", active = selectedTarget == "bar", modifier = Modifier.align(Alignment.TopStart))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlagshipEditorZoneChip(
+    label: String,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(if (active) Color.White else Color(0xCC18181D))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = label,
+            color = if (active) Color.Black else Color.White,
+            fontFamily = SFProDisplay,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp,
+        )
+    }
+}
+
+@Composable
+private fun FlagshipEditorPillsRow(
+    title: String,
+    options: List<String>,
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, color = Color.White.copy(alpha = 0.7f), fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            options.forEach { option ->
+                val isSelected = option == selected
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) Color.White else Color.White.copy(alpha = 0.12f))
+                        .clickable { onSelect(option) },
+                ) {
+                    Text(option, color = if (isSelected) Color.Black else Color.White, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }

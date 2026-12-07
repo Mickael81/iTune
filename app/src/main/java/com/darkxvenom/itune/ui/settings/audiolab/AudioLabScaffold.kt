@@ -430,7 +430,7 @@ internal fun LabBackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-private fun Modifier.dotGrid(): Modifier = drawWithCache {
+internal fun Modifier.dotGrid(): Modifier = drawWithCache {
     val step = 12.dp.toPx().roundToInt().coerceAtLeast(2)
     val tile = ImageBitmap(step, step)
     val paint = Paint().apply {

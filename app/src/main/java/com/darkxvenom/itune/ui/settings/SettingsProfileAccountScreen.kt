@@ -14,7 +14,8 @@ package com.darkxvenom.itune.ui.settings
 
 import androidx.compose.ui.res.stringResource
 import android.widget.Toast
-import android.annotation.SuppressLint
+import android.graphics.Color as AndroidColor
+import android.os.Build
 import android.view.ViewGroup
 import android.webkit.JsResult
 import android.webkit.WebChromeClient
@@ -22,37 +23,50 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -70,8 +84,11 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Sync
+import com.darkxvenom.itune.audio.AudioEngineManager
+import com.darkxvenom.itune.backend.MusicCacheManager
 import com.darkxvenom.itune.data.account.MultiAccountManager
 import com.darkxvenom.itune.data.account.UserAccount
+import com.darkxvenom.itune.data.library.LibraryStore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -97,11 +114,20 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextLayoutResult
@@ -111,12 +137,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.darkxvenom.itune.R
 import com.darkxvenom.itune.data.auth.GoogleAccountSession
@@ -124,6 +153,7 @@ import com.darkxvenom.itune.data.auth.GoogleAuthStore
 import com.darkxvenom.itune.data.auth.CapturedSession
 import com.darkxvenom.itune.data.auth.WebSessionMode
 import com.darkxvenom.itune.data.auth.looksSignedInCookies
+import com.darkxvenom.itune.data.auth.YouTubeAccountUiState
 import com.darkxvenom.itune.data.auth.YouTubeLibrarySyncManager
 import com.darkxvenom.itune.data.auth.YouTubeProfile
 import com.darkxvenom.itune.data.library.SettingsStore
@@ -133,10 +163,12 @@ import com.darkxvenom.itune.data.repository.AvatarManager
 import com.darkxvenom.itune.ishare.IShareSyncManager
 import com.darkxvenom.itune.ui.artist.components.BottomFadeScrim
 import com.darkxvenom.itune.ui.artist.components.stableStatusBarInsets
-import com.darkxvenom.itune.ui.settings.audiolab.LabCollapsingTopBar
+import com.darkxvenom.itune.ui.player.flagship.FlagshipBlurCache
+import com.darkxvenom.itune.ui.settings.audiolab.LabBackButton
 import com.darkxvenom.itune.ui.settings.audiolab.LabColors
-import com.darkxvenom.itune.ui.settings.audiolab.LabExpandedHeaderHeight
-import com.darkxvenom.itune.ui.settings.audiolab.rememberLazyListCollapseProgress
+import com.darkxvenom.itune.ui.settings.audiolab.LabGroup
+import com.darkxvenom.itune.ui.settings.audiolab.LabSheetTitle
+import com.darkxvenom.itune.ui.settings.audiolab.dotGrid
 import com.darkxvenom.itune.ui.artist.haptics.Haptic
 import com.darkxvenom.itune.ui.artist.haptics.rememberHaptics
 import com.darkxvenom.itune.ui.artist.icons.SfIcons
@@ -148,14 +180,17 @@ import com.darkxvenom.itune.ui.components.springOverscroll
 import com.darkxvenom.itune.ui.theme.AppleMusicRed
 import com.darkxvenom.itune.ui.theme.AppleOledBlack
 import com.darkxvenom.itune.ui.theme.AppleTextSecondary
+import com.darkxvenom.itune.ui.theme.LocalAppFontFamily
 import com.darkxvenom.itune.ui.welcome.welcomeBackspaceDelayMs
 import com.darkxvenom.itune.ui.welcome.welcomeTypingKeystrokeDelayMs
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private val ProfileCardGrey = Color(0xFF1C1C1E)
 private val ProfileDivider = Color(0xFF2C2C2E)
@@ -212,11 +247,17 @@ fun SettingsProfileAccountScreen(
     var showRenameAccountDialog by remember { mutableStateOf(false) }
     var showDeleteAccountConfirmDialog by remember { mutableStateOf(false) }
 
-    val listState = rememberLazyListState()
+    val scrollState = rememberScrollState()
     val overscrollState = rememberSpringOverscrollState()
-    val hazeState = remember { HazeState() }
-    val collapse = rememberLazyListCollapseProgress(listState)
     val statusBarTop = stableStatusBarInsets().asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomClearance = navBottom + if (hasMiniPlayer) 140.dp else 48.dp
+    val likedSongs by LibraryStore.likedSongs.collectAsStateWithLifecycle()
+    val savedPlaylists by LibraryStore.savedPlaylists.collectAsStateWithLifecycle()
+    val audioEngineState by AudioEngineManager.state.collectAsStateWithLifecycle()
+    val cachedCount = MusicCacheManager.cachedTracks.size
+    val activeDisplayName = (activeAccount?.displayName ?: settingsState.displayName).ifBlank { "iTune Listener" }
+    val resolvedAvatarId = activeAccount?.avatarId ?: AvatarManager.currentAvatarId.value
 
     fun commitName() {
         if (cleanName.isBlank()) return
@@ -235,932 +276,715 @@ fun SettingsProfileAccountScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(AppleOledBlack),
+            .background(Color.Black),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeSource(state = hazeState),
-        ) {
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(
-                    top = statusBarTop + LabExpandedHeaderHeight + 4.dp,
-                    bottom = if (hasMiniPlayer) 200.dp else 120.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .springOverscroll(overscrollState),
-            ) {
-                // Tappable Memoji Avatar Hero opening AvatarSelectionDialog
-                item(key = "profile_avatar_hero") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(104.dp)
-                                .clickable {
-                                    haptics.play(Haptic.Tap)
-                                    onOpenAvatarPopup()
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            AppleMemojiAvatar(
-                                size = 96.dp,
-                                avatarId = activeAccount?.avatarId ?: AvatarManager.currentAvatarId.value,
-                                onClick = {
-                                    haptics.play(Haptic.Tap)
-                                    onOpenAvatarPopup()
-                                },
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(2.dp)
-                                    .size(30.dp)
-                                    .clip(CircleShape)
-                                    .background(AppleMusicRed)
-                                    .border(2.dp, AppleOledBlack, CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PhotoCamera,
-                                    contentDescription = stringResource(R.string.ui_choose_avatar),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                            }
-                        }
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val wide = maxWidth > 720.dp
+            val inset = if (wide) (maxWidth - 680.dp) / 2 + 20.dp else 20.dp
+            val viewport = maxHeight
+            val fontFamily = LocalAppFontFamily.current
+            val sheetShape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp)
+            val cornerShapes = remember { Array(61) { step -> RoundedCornerShape((step * 0.5f).dp) } }
 
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = stringResource(R.string.ui_tap_avatar_to_customize),
-                            color = AppleTextSecondary,
-                            fontSize = 13.sp,
-                            modifier = Modifier.clickable {
+            SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+                val loose = constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
+                val headerMeasurables = subcompose("account_hero_measure") {
+                    AccountLabHeroHeader(
+                        displayName = activeDisplayName,
+                        avatarId = resolvedAvatarId,
+                        ytAccount = ytAccount,
+                        likedCount = likedSongs.size,
+                        playlistsCount = savedPlaylists.size,
+                        cachedCount = cachedCount,
+                        eqActive = audioEngineState.eqEnabled,
+                        statusTop = statusBarTop,
+                        inset = inset,
+                        onOpenAvatar = {
+                            haptics.play(Haptic.Tap)
+                            onOpenAvatarPopup()
+                        },
+                    )
+                }
+                val headerHeight = headerMeasurables.maxOfOrNull { it.measure(loose).height } ?: 0
+                val headerDp = headerHeight.toDp()
+
+                val backdropPlaceables = subcompose("account_hero_backdrop") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val covered = (scrollState.value / headerHeight.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                val scale = 1f - 0.07f * covered
+                                scaleX = scale
+                                scaleY = scale
+                                transformOrigin = TransformOrigin(0.5f, 0f)
+                                alpha = 1f - 0.42f * covered
+                                shape = cornerShapes[(covered * 60 + 0.5f).toInt()]
+                                clip = covered > 0f
+                                renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    FlagshipBlurCache.get(18.dp.toPx() * covered, TileMode.Decal)
+                                } else {
+                                    null
+                                }
+                            }
+                            .background(Color(0xFF141416))
+                            .dotGrid(),
+                    ) {
+                        AccountLabHeroHeader(
+                            displayName = activeDisplayName,
+                            avatarId = resolvedAvatarId,
+                            ytAccount = ytAccount,
+                            likedCount = likedSongs.size,
+                            playlistsCount = savedPlaylists.size,
+                            cachedCount = cachedCount,
+                            eqActive = audioEngineState.eqEnabled,
+                            statusTop = statusBarTop,
+                            inset = inset,
+                            onOpenAvatar = {
                                 haptics.play(Haptic.Tap)
                                 onOpenAvatarPopup()
                             },
                         )
                     }
-                }
+                }.map { it.measure(constraints) }
 
-                // Profile Identity Grouped Settings Card (Editable Name + Avatar Picker)
-                item(key = "profile_identity_group") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.ui_profile),
-                            color = Color.White.copy(alpha = 0.56f),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.4.sp,
-                            modifier = Modifier.padding(start = 12.dp, bottom = 7.dp),
-                        )
-
+                val bodyPlaceables = subcompose("account_sheet_body") {
+                    Box(Modifier.fillMaxSize()) {
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(LabColors.Card),
+                                .fillMaxSize()
+                                .springOverscroll(overscrollState)
+                                .verticalScroll(scrollState),
                         ) {
-                            // Editable Name row
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.ui_name),
-                                    color = Color.White,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.width(68.dp),
-                                )
-                                BasicTextField(
-                                    value = nameInput,
-                                    onValueChange = { nameInput = it },
-                                    singleLine = true,
-                                    cursorBrush = SolidColor(AppleMusicRed),
-                                    textStyle = TextStyle(
-                                        color = Color.White,
-                                        fontSize = 15.5.sp,
-                                        fontWeight = FontWeight.Normal,
-                                    ),
-                                    keyboardOptions = KeyboardOptions(
-                                        capitalization = KeyboardCapitalization.Words,
-                                        imeAction = ImeAction.Done,
-                                    ),
-                                    keyboardActions = KeyboardActions(onDone = { commitName() }),
-                                    modifier = Modifier.weight(1f),
-                                    decorationBox = { inner ->
-                                        Box(contentAlignment = Alignment.CenterStart) {
-                                            if (nameInput.isEmpty()) {
-                                                Text(
-                                                    text = stringResource(R.string.ui_your_name),
-                                                    color = Color.White.copy(alpha = 0.35f),
-                                                    fontSize = 15.5.sp,
-                                                )
-                                            }
-                                            inner()
-                                        }
-                                    },
-                                )
-                                if (nameDirty) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(AppleMusicRed)
-                                            .clickable { commitName() }
-                                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = stringResource(R.string.ui_save_name),
-                                                tint = Color.White,
-                                                modifier = Modifier.size(13.dp),
-                                            )
-                                            Spacer(Modifier.width(3.dp))
-                                            Text(
-                                                text = stringResource(R.string.save),
-                                                color = Color.White,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Edit,
-                                        contentDescription = stringResource(R.string.ui_editable_name),
-                                        tint = Color.White.copy(alpha = 0.38f),
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
+                            Spacer(Modifier.height(headerDp))
 
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 16.dp),
-                                thickness = 0.5.dp,
-                                color = ProfileDivider,
-                            )
-
-                            // Avatar selector row
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        haptics.play(Haptic.Tap)
-                                        onOpenAvatarPopup()
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.ui_avatar),
-                                    color = Color.White,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    text = stringResource(R.string.ui_memoji_style),
-                                    color = AppleTextSecondary,
-                                    fontSize = 14.sp,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Icon(
-                                    imageVector = SfIcons.ChevronRight,
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.36f),
-                                    modifier = Modifier.size(13.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // ── Multi-Account Management Card ──
-                item(key = "multi_account_group") {
-                    val accounts by MultiAccountManager.accounts.collectAsStateWithLifecycle()
-                    val activeAccount by MultiAccountManager.activeAccount.collectAsStateWithLifecycle()
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.ui_accounts_d7cfa423),
-                            color = Color.White.copy(alpha = 0.56f),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.4.sp,
-                            modifier = Modifier.padding(start = 12.dp, bottom = 7.dp),
-                        )
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(LabColors.Card),
-                        ) {
-                            accounts.forEachIndexed { index, acc ->
-                                val isActive = acc.id == activeAccount?.id
-
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            if (!isActive) {
-                                                haptics.play(Haptic.Select)
-                                                val bounds = accountBoundsMap[acc.id]
-                                                onSwitchAccount(acc, bounds)
-                                            }
-                                        }
-                                        .padding(horizontal = 16.dp, vertical = 13.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    // Left side: profile in circle
-                                    Box(
-                                        modifier = Modifier.onGloballyPositioned { coords ->
-                                            accountBoundsMap[acc.id] = coords.boundsInRoot()
-                                        }
-                                    ) {
-                                        AppleMemojiAvatar(
-                                            size = 40.dp,
-                                            avatarId = acc.avatarId,
-                                        )
-                                    }
-
-                                    Spacer(Modifier.width(14.dp))
-
-                                    // Right side: Name
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = acc.displayName,
-                                            color = Color.White,
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        if (isActive) {
-                                            Text(
-                                                text = stringResource(R.string.ui_current_account),
-                                                color = AppleMusicRed,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Normal,
-                                            )
-                                        }
-                                    }
-
-                                    if (isActive) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = stringResource(R.string.ui_active),
-                                            tint = AppleMusicRed,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                    }
-
-                                    // 3-dot account options button (Rename / Delete)
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .clickable {
-                                                haptics.play(Haptic.Tap)
-                                                accountActionTarget = acc
-                                                showAccountActionMenu = true
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.MoreVert,
-                                            contentDescription = stringResource(R.string.ui_account_options),
-                                            tint = Color.White.copy(alpha = 0.58f),
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
-
-                                if (index < accounts.lastIndex) {
-                                    HorizontalDivider(
-                                        color = Color.White.copy(alpha = 0.08f),
-                                        thickness = 0.5.dp,
-                                        modifier = Modifier.padding(start = 70.dp),
-                                    )
-                                }
-                            }
-
-                            HorizontalDivider(
-                                color = Color.White.copy(alpha = 0.10f),
-                                thickness = 0.5.dp,
-                            )
-
-                            // Below that: Add Account button
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        haptics.play(Haptic.Tap)
-                                        onAddNewAccount()
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.10f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = stringResource(R.string.ui_add_account),
-                                        tint = AppleMusicRed,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-
-                                Spacer(Modifier.width(14.dp))
-
-                                Text(
-                                    text = stringResource(R.string.ui_add_account),
-                                    color = AppleMusicRed,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Google / YouTube Music Card Section
-                item(key = "google_account_section") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.ui_youtube_music_google),
-                            color = Color.White.copy(alpha = 0.56f),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.4.sp,
-                            modifier = Modifier.padding(start = 12.dp, bottom = 7.dp),
-                        )
-
-                        if (!ytAccount.isSignedIn) {
-                            ContinueWithGoogleRedCard(
-                                subtitle = "Sync YouTube Music playlists, liked songs, artists & history",
-                                subtitlePhrases = DEFAULT_GOOGLE_CARD_PHRASES,
-                                onClick = {
-                                    haptics.play(Haptic.Tap)
-                                    loginMode = WebSessionMode.SIGN_IN
-                                },
-                            )
-                        } else {
-                            // Signed-In Account Card + Red Google Switch Card + Sync / Sign Out controls
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(ProfileCardGrey),
+                                    .heightIn(min = viewport - headerDp + 40.dp)
+                                    .background(AppleOledBlack, sheetShape),
+                                horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Row(
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(22.dp),
                                     modifier = Modifier
+                                        .widthIn(max = 680.dp)
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                        .padding(horizontal = 20.dp)
+                                        .padding(top = 26.dp, bottom = bottomClearance),
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(46.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.White),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (!ytAccount.avatarUrl.isNullOrBlank()) {
-                                            AsyncImage(
-                                                model = ytAccount.avatarUrl,
-                                                contentDescription = ytAccount.accountName,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize().clip(CircleShape),
-                                            )
-                                        } else {
-                                            Image(
-                                                painter = painterResource(R.drawable.ic_google_logo),
-                                                contentDescription = stringResource(R.string.ui_google),
-                                                modifier = Modifier.size(24.dp),
-                                            )
-                                        }
-                                    }
-
-                                    Spacer(Modifier.width(14.dp))
-
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = ytAccount.accountName.ifBlank { "Google Account" },
-                                            color = Color.White,
-                                            fontSize = 17.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        val detailLine = ytAccount.accountEmail
-                                            .ifBlank { ytAccount.accountHandle }
-                                            .ifBlank { "Connected to YouTube Music" }
-                                        Text(
-                                            text = detailLine,
-                                            color = AppleTextSecondary,
-                                            fontSize = 13.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        if (!ytAccount.channelName.isNullOrBlank()) {
-                                            Text(
-                                                text = stringResource(R.string.ui_channel, ytAccount.channelName.orEmpty()),
-                                                color = Color(0xFF34C759),
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Medium,
-                                            )
-                                        }
-                                    }
-
-                                    Image(
-                                        painter = painterResource(R.drawable.ic_google_logo),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 16.dp),
-                                    thickness = 0.5.dp,
-                                    color = ProfileDivider,
-                                )
-
-                                // Sync Library Now
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable(enabled = !ytAccount.isSyncing) {
-                                            haptics.play(Haptic.Tap)
-                                            YouTubeLibrarySyncManager.launchFullSync(context)
-                                            Toast.makeText(context, context.getString(R.string.toast_syncing_youtube_music_library), Toast.LENGTH_SHORT).show()
-                                        }
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(29.dp)
-                                            .clip(RoundedCornerShape(7.dp))
-                                            .background(Color(0xFF0A84FF)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (ytAccount.isSyncing) {
-                                            CircularProgressIndicator(
-                                                color = Color.White,
-                                                strokeWidth = 1.8.dp,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        } else {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Sync,
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(17.dp),
-                                            )
-                                        }
-                                    }
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(
-                                        text = if (ytAccount.isSyncing) "Syncing Library..." else "Sync YouTube Music Now",
-                                        color = Color.White,
-                                        fontSize = 15.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Icon(
-                                        imageVector = SfIcons.ChevronRight,
-                                        contentDescription = null,
-                                        tint = Color.White.copy(alpha = 0.36f),
-                                        modifier = Modifier.size(13.dp),
-                                    )
-                                }
-
-                                if (!ytAccount.lastSyncError.isNullOrBlank()) {
-                                    Text(
-                                        text = stringResource(R.string.ui_sync_issue, ytAccount.lastSyncError.orEmpty()),
-                                        color = Color(0xFFFF6961),
-                                        fontSize = 12.sp,
-                                        lineHeight = 16.sp,
-                                        maxLines = 4,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                                    )
-                                }
-
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 16.dp),
-                                    thickness = 0.5.dp,
-                                    color = ProfileDivider,
-                                )
-
-                                // Switch YouTube Channel on current Google account
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            haptics.play(Haptic.Tap)
-                                            loginMode = WebSessionMode.SWITCH_CHANNEL
-                                        }
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(29.dp)
-                                            .clip(RoundedCornerShape(7.dp))
-                                            .background(Color(0xFF5E5CE6)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.SwapHoriz,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(17.dp),
-                                        )
-                                    }
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.ui_choose_youtube_channel),
-                                            color = Color.White,
-                                            fontSize = 15.5.sp,
-                                            fontWeight = FontWeight.Medium,
-                                        )
-                                        val channelSub = ytAccount.channelName?.takeIf { it.isNotBlank() }
-                                            ?: "Pick personal or brand channel"
-                                        Text(
-                                            text = channelSub,
-                                            color = AppleTextSecondary,
-                                            fontSize = 12.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = SfIcons.ChevronRight,
-                                        contentDescription = null,
-                                        tint = Color.White.copy(alpha = 0.36f),
-                                        modifier = Modifier.size(13.dp),
-                                    )
-                                }
-
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 16.dp),
-                                    thickness = 0.5.dp,
-                                    color = ProfileDivider,
-                                )
-
-                                // Sign Out active account (preserves remaining saved accounts if any)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            haptics.play(Haptic.Select)
-                                            val activeId = ytAccount.activeAccountId
-                                            if (!activeId.isNullOrBlank() && ytAccount.accounts.size > 1) {
-                                                val stillSignedIn = YouTubeLibrarySyncManager.removeAccountAndSwitch(context, activeId)
-                                                val msg = if (stillSignedIn) {
-                                                    "Signed out active account • Switched feed"
+                                    // 1. Profile Identity (Name + Avatar Picker)
+                                    Column(Modifier.fillMaxWidth()) {
+                                        LabSheetTitle(stringResource(R.string.ui_profile))
+                                        LabGroup {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.ui_name),
+                                                    color = Color.White,
+                                                    fontSize = 15.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    modifier = Modifier.width(68.dp),
+                                                )
+                                                BasicTextField(
+                                                    value = nameInput,
+                                                    onValueChange = { nameInput = it },
+                                                    singleLine = true,
+                                                    cursorBrush = SolidColor(AppleMusicRed),
+                                                    textStyle = TextStyle(
+                                                        color = Color.White,
+                                                        fontSize = 15.5.sp,
+                                                        fontWeight = FontWeight.Normal,
+                                                    ),
+                                                    keyboardOptions = KeyboardOptions(
+                                                        capitalization = KeyboardCapitalization.Words,
+                                                        imeAction = ImeAction.Done,
+                                                    ),
+                                                    keyboardActions = KeyboardActions(onDone = { commitName() }),
+                                                    modifier = Modifier.weight(1f),
+                                                    decorationBox = { inner ->
+                                                        Box(contentAlignment = Alignment.CenterStart) {
+                                                            if (nameInput.isEmpty()) {
+                                                                Text(
+                                                                    text = stringResource(R.string.ui_your_name),
+                                                                    color = Color.White.copy(alpha = 0.35f),
+                                                                    fontSize = 15.5.sp,
+                                                                )
+                                                            }
+                                                            inner()
+                                                        }
+                                                    },
+                                                )
+                                                if (nameDirty) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(CircleShape)
+                                                            .background(AppleMusicRed)
+                                                            .clickable { commitName() }
+                                                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                                                    ) {
+                                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                                            Icon(
+                                                                imageVector = Icons.Rounded.Check,
+                                                                contentDescription = stringResource(R.string.ui_save_name),
+                                                                tint = Color.White,
+                                                                modifier = Modifier.size(13.dp),
+                                                            )
+                                                            Spacer(Modifier.width(3.dp))
+                                                            Text(
+                                                                text = stringResource(R.string.save),
+                                                                color = Color.White,
+                                                                fontSize = 12.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                            )
+                                                        }
+                                                    }
                                                 } else {
-                                                    "Signed out (local likes preserved)"
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Edit,
+                                                        contentDescription = stringResource(R.string.ui_editable_name),
+                                                        tint = Color.White.copy(alpha = 0.38f),
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
                                                 }
-                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                            } else {
-                                                YouTubeLibrarySyncManager.signOutAndPreserveLocal(context)
-                                                Toast.makeText(context, context.getString(R.string.toast_signed_out_local_likes_preserved), Toast.LENGTH_SHORT).show()
+                                            }
+                                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp, modifier = Modifier.padding(horizontal = 10.dp))
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .clickable {
+                                                        haptics.play(Haptic.Tap)
+                                                        onOpenAvatarPopup()
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.ui_avatar),
+                                                    color = Color.White,
+                                                    fontSize = 15.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                Text(
+                                                    text = stringResource(R.string.ui_memoji_style),
+                                                    color = AppleTextSecondary,
+                                                    fontSize = 14.sp,
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                                Icon(
+                                                    imageVector = SfIcons.ChevronRight,
+                                                    contentDescription = null,
+                                                    tint = Color.White.copy(alpha = 0.36f),
+                                                    modifier = Modifier.size(13.dp),
+                                                )
                                             }
                                         }
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(29.dp)
-                                            .clip(RoundedCornerShape(7.dp))
-                                            .background(AppleMusicRed),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.Logout,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(16.dp),
-                                        )
                                     }
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(
-                                        text = if (ytAccount.accounts.size > 1) {
-                                            "Sign Out of Active Account"
+
+                                    // 2. Local Multi-Account Profiles
+                                    Column(Modifier.fillMaxWidth()) {
+                                        LabSheetTitle(stringResource(R.string.ui_accounts_d7cfa423))
+                                        LabGroup {
+                                            accountsList.forEachIndexed { index, acc ->
+                                                val isActive = acc.id == activeAccount?.id
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(18.dp))
+                                                        .clickable {
+                                                            if (!isActive) {
+                                                                haptics.play(Haptic.Select)
+                                                                val bounds = accountBoundsMap[acc.id]
+                                                                onSwitchAccount(acc, bounds)
+                                                            }
+                                                        }
+                                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier.onGloballyPositioned { coords ->
+                                                            accountBoundsMap[acc.id] = coords.boundsInRoot()
+                                                        },
+                                                    ) {
+                                                        AppleMemojiAvatar(size = 40.dp, avatarId = acc.avatarId)
+                                                    }
+                                                    Spacer(Modifier.width(12.dp))
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = acc.displayName,
+                                                            color = Color.White,
+                                                            fontSize = 16.sp,
+                                                            fontWeight = FontWeight.Medium,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                        if (isActive) {
+                                                            Text(
+                                                                text = stringResource(R.string.ui_current_account),
+                                                                color = AppleMusicRed,
+                                                                fontSize = 12.sp,
+                                                            )
+                                                        }
+                                                    }
+                                                    if (isActive) {
+                                                        Icon(Icons.Rounded.Check, stringResource(R.string.ui_active), tint = AppleMusicRed, modifier = Modifier.size(18.dp))
+                                                        Spacer(Modifier.width(8.dp))
+                                                    }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(34.dp)
+                                                            .clip(CircleShape)
+                                                            .clickable {
+                                                                haptics.play(Haptic.Tap)
+                                                                accountActionTarget = acc
+                                                                showAccountActionMenu = true
+                                                            },
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        Icon(Icons.Rounded.MoreVert, stringResource(R.string.ui_account_options), tint = Color.White.copy(alpha = 0.58f), modifier = Modifier.size(20.dp))
+                                                    }
+                                                }
+                                                if (index < accountsList.lastIndex) {
+                                                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp, modifier = Modifier.padding(start = 62.dp, end = 10.dp))
+                                                }
+                                            }
+                                            HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp, modifier = Modifier.padding(horizontal = 10.dp))
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(18.dp))
+                                                    .clickable {
+                                                        haptics.play(Haptic.Tap)
+                                                        onAddNewAccount()
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(40.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color.White.copy(alpha = 0.10f)),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(Icons.Rounded.Add, stringResource(R.string.ui_add_account), tint = AppleMusicRed, modifier = Modifier.size(22.dp))
+                                                }
+                                                Spacer(Modifier.width(12.dp))
+                                                Text(stringResource(R.string.ui_add_account), color = AppleMusicRed, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                    }
+
+                                    // 3. YouTube Music & Google Sync
+                                    Column(Modifier.fillMaxWidth()) {
+                                        LabSheetTitle(stringResource(R.string.ui_youtube_music_google))
+                                        if (!ytAccount.isSignedIn) {
+                                            ContinueWithGoogleRedCard(
+                                                subtitle = "Sync YouTube Music playlists, liked songs, artists & history",
+                                                subtitlePhrases = DEFAULT_GOOGLE_CARD_PHRASES,
+                                                onClick = {
+                                                    haptics.play(Haptic.Tap)
+                                                    loginMode = WebSessionMode.SIGN_IN
+                                                },
+                                            )
                                         } else {
-                                            "Sign Out of Google"
-                                        },
-                                        color = AppleMusicRed,
-                                        fontSize = 15.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-
-                                if (ytAccount.accounts.size > 1) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(start = 16.dp),
-                                        thickness = 0.5.dp,
-                                        color = ProfileDivider,
-                                    )
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                haptics.play(Haptic.Select)
-                                                YouTubeLibrarySyncManager.signOutAndPreserveLocal(context)
-                                                Toast.makeText(context, context.getString(R.string.toast_signed_out_of_all_google_accounts), Toast.LENGTH_SHORT).show()
+                                            LabGroup {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(46.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color.White),
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        if (!ytAccount.avatarUrl.isNullOrBlank()) {
+                                                            AsyncImage(
+                                                                model = ytAccount.avatarUrl,
+                                                                contentDescription = ytAccount.accountName,
+                                                                contentScale = ContentScale.Crop,
+                                                                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                                            )
+                                                        } else {
+                                                            Image(painter = painterResource(R.drawable.ic_google_logo), contentDescription = stringResource(R.string.ui_google), modifier = Modifier.size(24.dp))
+                                                        }
+                                                    }
+                                                    Spacer(Modifier.width(14.dp))
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(ytAccount.accountName.ifBlank { "Google Account" }, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                        val detailLine = ytAccount.accountEmail.ifBlank { ytAccount.accountHandle }.ifBlank { "Connected to YouTube Music" }
+                                                        Text(detailLine, color = AppleTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                        if (!ytAccount.channelName.isNullOrBlank()) {
+                                                            Text(stringResource(R.string.ui_channel, ytAccount.channelName.orEmpty()), color = Color(0xFF34C759), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                                        }
+                                                    }
+                                                    Image(painter = painterResource(R.drawable.ic_google_logo), contentDescription = null, modifier = Modifier.size(20.dp))
+                                                }
+                                                HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp, modifier = Modifier.padding(horizontal = 10.dp))
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(16.dp))
+                                                        .clickable(enabled = !ytAccount.isSyncing) {
+                                                            haptics.play(Haptic.Tap)
+                                                            YouTubeLibrarySyncManager.launchFullSync(context)
+                                                            Toast.makeText(context, context.getString(R.string.toast_syncing_youtube_music_library), Toast.LENGTH_SHORT).show()
+                                                        }
+                                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Box(Modifier.size(29.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF0A84FF)), contentAlignment = Alignment.Center) {
+                                                        if (ytAccount.isSyncing) {
+                                                            CircularProgressIndicator(color = Color.White, strokeWidth = 1.8.dp, modifier = Modifier.size(16.dp))
+                                                        } else {
+                                                            Icon(Icons.Rounded.Sync, null, tint = Color.White, modifier = Modifier.size(17.dp))
+                                                        }
+                                                    }
+                                                    Spacer(Modifier.width(12.dp))
+                                                    Text(if (ytAccount.isSyncing) "Syncing Library..." else "Sync YouTube Music Now", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                                    Icon(SfIcons.ChevronRight, null, tint = Color.White.copy(alpha = 0.36f), modifier = Modifier.size(13.dp))
+                                                }
+                                                if (!ytAccount.lastSyncError.isNullOrBlank()) {
+                                                    Text(
+                                                        text = stringResource(R.string.ui_sync_issue, ytAccount.lastSyncError.orEmpty()),
+                                                        color = Color(0xFFFF6961),
+                                                        fontSize = 12.sp,
+                                                        lineHeight = 16.sp,
+                                                        maxLines = 4,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                                                    )
+                                                }
+                                                HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp, modifier = Modifier.padding(horizontal = 10.dp))
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(16.dp))
+                                                        .clickable {
+                                                            haptics.play(Haptic.Tap)
+                                                            loginMode = WebSessionMode.SWITCH_CHANNEL
+                                                        }
+                                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Box(Modifier.size(29.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF5E5CE6)), contentAlignment = Alignment.Center) {
+                                                        Icon(Icons.Rounded.SwapHoriz, null, tint = Color.White, modifier = Modifier.size(17.dp))
+                                                    }
+                                                    Spacer(Modifier.width(12.dp))
+                                                    Column(Modifier.weight(1f)) {
+                                                        Text(stringResource(R.string.ui_choose_youtube_channel), color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                                                        Text(ytAccount.channelName?.takeIf { it.isNotBlank() } ?: "Pick personal or brand channel", color = AppleTextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    }
+                                                    Icon(SfIcons.ChevronRight, null, tint = Color.White.copy(alpha = 0.36f), modifier = Modifier.size(13.dp))
+                                                }
+                                                HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp, modifier = Modifier.padding(horizontal = 10.dp))
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(16.dp))
+                                                        .clickable {
+                                                            haptics.play(Haptic.Select)
+                                                            val activeId = ytAccount.activeAccountId
+                                                            if (!activeId.isNullOrBlank() && ytAccount.accounts.size > 1) {
+                                                                val stillSignedIn = YouTubeLibrarySyncManager.removeAccountAndSwitch(context, activeId)
+                                                                Toast.makeText(context, if (stillSignedIn) "Signed out active account · Switched feed" else "Signed out (local likes preserved)", Toast.LENGTH_SHORT).show()
+                                                            } else {
+                                                                YouTubeLibrarySyncManager.signOutAndPreserveLocal(context)
+                                                                Toast.makeText(context, context.getString(R.string.toast_signed_out_local_likes_preserved), Toast.LENGTH_SHORT).show()
+                                                            }
+                                                        }
+                                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Box(Modifier.size(29.dp).clip(RoundedCornerShape(8.dp)).background(AppleMusicRed), contentAlignment = Alignment.Center) {
+                                                        Icon(Icons.AutoMirrored.Rounded.Logout, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                                    }
+                                                    Spacer(Modifier.width(12.dp))
+                                                    Text(if (ytAccount.accounts.size > 1) "Sign Out of Active Account" else "Sign Out of Google", color = AppleMusicRed, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                                }
+                                                if (ytAccount.accounts.size > 1) {
+                                                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp, modifier = Modifier.padding(horizontal = 10.dp))
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clip(RoundedCornerShape(16.dp))
+                                                            .clickable {
+                                                                haptics.play(Haptic.Select)
+                                                                YouTubeLibrarySyncManager.signOutAndPreserveLocal(context)
+                                                                Toast.makeText(context, context.getString(R.string.toast_signed_out_of_all_google_accounts), Toast.LENGTH_SHORT).show()
+                                                            }
+                                                            .padding(start = 51.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        Text(stringResource(R.string.ui_sign_out_all_accounts), color = AppleMusicRed.copy(alpha = 0.88f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                                    }
+                                                }
                                             }
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Spacer(Modifier.width(41.dp))
-                                        Text(
-                                            text = stringResource(R.string.ui_sign_out_all_accounts),
-                                            color = AppleMusicRed.copy(alpha = 0.88f),
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Medium,
-                                        )
-                                    }
-                                }
-                            }
 
-                            if (ytAccount.accounts.isNotEmpty()) {
-                                Spacer(Modifier.height(18.dp))
-                                Text(
-                                    text = if (ytAccount.accounts.size > 1) {
-                                        "SWITCH ACCOUNT & CHANNELS (${ytAccount.accounts.size})"
-                                    } else {
-                                        "ACCOUNT & CHANNELS"
-                                    },
-                                    color = Color.White.copy(alpha = 0.56f),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 0.4.sp,
-                                    modifier = Modifier.padding(start = 12.dp, bottom = 7.dp),
-                                )
-                                SavedAccountsAndChannelsCard(
-                                    accounts = ytAccount.accounts,
-                                    activeAccountId = ytAccount.activeAccountId,
-                                    activeProfileId = ytAccount.activeProfileId,
-                                    onSelectProfile = { session, profile ->
-                                        haptics.play(Haptic.Select)
-                                        val changed = YouTubeLibrarySyncManager.switchAccountOrProfile(
-                                            context = context,
-                                            accountId = session.accountId,
-                                            profileId = profile.profileId,
-                                        )
-                                        if (changed) {
-                                            val label = profile.name.ifBlank { session.name.ifBlank { "Google Account" } }
-                                            Toast.makeText(context, context.getString(R.string.toast_switched_feed_to, label), Toast.LENGTH_SHORT).show()
+                                            if (ytAccount.accounts.isNotEmpty()) {
+                                                Spacer(Modifier.height(14.dp))
+                                                LabSheetTitle(if (ytAccount.accounts.size > 1) "Switch Account & Channels (${ytAccount.accounts.size})" else "Account & Channels")
+                                                SavedAccountsAndChannelsCard(
+                                                    accounts = ytAccount.accounts,
+                                                    activeAccountId = ytAccount.activeAccountId,
+                                                    activeProfileId = ytAccount.activeProfileId,
+                                                    onSelectProfile = { session, profile ->
+                                                        haptics.play(Haptic.Select)
+                                                        val changed = YouTubeLibrarySyncManager.switchAccountOrProfile(context, session.accountId, profile.profileId)
+                                                        if (changed) {
+                                                            val label = profile.name.ifBlank { session.name.ifBlank { "Google Account" } }
+                                                            Toast.makeText(context, context.getString(R.string.toast_switched_feed_to, label), Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    },
+                                                    onRemoveAccount = { session ->
+                                                        haptics.play(Haptic.Select)
+                                                        val stillSignedIn = YouTubeLibrarySyncManager.removeAccountAndSwitch(context, session.accountId)
+                                                        val label = session.email.ifBlank { session.name.ifBlank { "account" } }
+                                                        Toast.makeText(context, if (stillSignedIn) "Removed $label" else "Signed out (local likes preserved)", Toast.LENGTH_SHORT).show()
+                                                    },
+                                                )
+                                            }
+
+                                            Spacer(Modifier.height(12.dp))
+                                            ContinueWithGoogleRedCard(
+                                                title = "Switch Google Account or Channel",
+                                                subtitle = "Add another Google account while keeping existing ones",
+                                                subtitlePhrases = SWITCH_GOOGLE_CARD_PHRASES,
+                                                onClick = {
+                                                    haptics.play(Haptic.Tap)
+                                                    loginMode = WebSessionMode.SIGN_IN
+                                                },
+                                            )
                                         }
-                                    },
-                                    onRemoveAccount = { session ->
-                                        haptics.play(Haptic.Select)
-                                        val stillSignedIn = YouTubeLibrarySyncManager.removeAccountAndSwitch(context, session.accountId)
-                                        val label = session.email.ifBlank { session.name.ifBlank { "account" } }
-                                        Toast.makeText(
-                                            context,
-                                            if (stillSignedIn) "Removed $label" else "Signed out (local likes preserved)",
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                    },
-                                )
-                            }
-
-                            Spacer(Modifier.height(14.dp))
-
-                            ContinueWithGoogleRedCard(
-                                title = "Switch Google Account or Channel",
-                                subtitle = "Add another Google account while keeping existing ones",
-                                subtitlePhrases = SWITCH_GOOGLE_CARD_PHRASES,
-                                onClick = {
-                                    haptics.play(Haptic.Tap)
-                                    loginMode = WebSessionMode.SIGN_IN
-                                },
-                            )
-                        }
-
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.ui_likes_added_while_signed_in_are_saved_both_locally_and),
-                            color = AppleTextSecondary.copy(alpha = 0.72f),
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                        )
-                    }
-                }
-
-                item(key = "music_services_section") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.ui_music_services),
-                            color = Color.White.copy(alpha = 0.56f),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.4.sp,
-                            modifier = Modifier.padding(start = 12.dp, bottom = 7.dp),
-                        )
-                        Column(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(LabColors.Card),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    haptics.play(Haptic.Tap)
-                                    onOpenSpotify()
-                                }.padding(horizontal = 16.dp, vertical = 15.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(30.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Image(
-                                        painter = painterResource(R.drawable.ic_spotify),
-                                        contentDescription = stringResource(R.string.ui_spotify),
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.ui_spotify_canvas), color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
-                                    val spotifySub = if (settingsState.spotifySpdcToken.isNotBlank()) {
-                                        "Connected · Canvas, Playlists & Import"
-                                    } else {
-                                        "Optional · Spotify Canvas, playlists & import"
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(
+                                            text = stringResource(R.string.ui_likes_added_while_signed_in_are_saved_both_locally_and),
+                                            color = AppleTextSecondary.copy(alpha = 0.72f),
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp,
+                                            modifier = Modifier.padding(horizontal = 6.dp),
+                                        )
                                     }
-                                    Text(spotifySub, color = AppleTextSecondary, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Text(
-                                    if (settingsState.spotifySpdcToken.isNotBlank()) "Manage" else "Connect",
-                                    color = if (settingsState.spotifySpdcToken.isNotBlank()) Color(0xFF1DB954) else AppleMusicRed,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            HorizontalDivider(modifier = Modifier.padding(start = 58.dp), thickness = 0.5.dp, color = ProfileDivider)
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    if (LastFmIntegration.username.isNotBlank()) {
-                                        LastFmIntegration.signOut(context)
-                                    } else {
-                                        showLastFmSignIn = true
+
+                                    // 4. Connected Music Services (Spotify, Last.fm, Discord)
+                                    Column(Modifier.fillMaxWidth()) {
+                                        LabSheetTitle(stringResource(R.string.ui_music_services))
+                                        LabGroup {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .clickable {
+                                                        haptics.play(Haptic.Tap)
+                                                        onOpenSpotify()
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                                                    Image(painter = painterResource(R.drawable.ic_spotify), contentDescription = stringResource(R.string.ui_spotify), modifier = Modifier.size(22.dp))
+                                                }
+                                                Spacer(Modifier.width(12.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(stringResource(R.string.ui_spotify_canvas), color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                                                    val spotifySub = if (settingsState.spotifySpdcToken.isNotBlank()) "Connected · Canvas, Playlists & Import" else "Optional · Spotify Canvas, playlists & import"
+                                                    Text(spotifySub, color = AppleTextSecondary, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                                Text(
+                                                    if (settingsState.spotifySpdcToken.isNotBlank()) "Manage" else "Connect",
+                                                    color = if (settingsState.spotifySpdcToken.isNotBlank()) Color(0xFF1DB954) else AppleMusicRed,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                            }
+                                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp, modifier = Modifier.padding(start = 52.dp, end = 10.dp))
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .clickable {
+                                                        if (LastFmIntegration.username.isNotBlank()) LastFmIntegration.signOut(context)
+                                                        else showLastFmSignIn = true
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFD51007)), contentAlignment = Alignment.Center) {
+                                                    Text(stringResource(R.string.ui_l), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                                Spacer(Modifier.width(12.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(stringResource(R.string.ui_last_fm_scrobbling), color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                                                    Text(LastFmIntegration.status, color = AppleTextSecondary, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                                Text(if (LastFmIntegration.username.isNotBlank()) "Disconnect" else "Connect", color = AppleMusicRed, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp, modifier = Modifier.padding(start = 52.dp, end = 10.dp))
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .clickable {
+                                                        if (DiscordPresenceManager.username.isBlank()) showDiscordLogin = true
+                                                        else DiscordPresenceManager.setPresenceEnabled(!DiscordPresenceManager.enabled)
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF5865F2)), contentAlignment = Alignment.Center) {
+                                                    Text(stringResource(R.string.ui_d), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                                Spacer(Modifier.width(12.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(stringResource(R.string.ui_discord_rich_presence), color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                                                    val subtitle = when {
+                                                        DiscordPresenceManager.username.isBlank() -> "Optional · Show what you’re listening to"
+                                                        DiscordPresenceManager.enabled -> "On · ${DiscordPresenceManager.displayName}"
+                                                        else -> "Off · ${DiscordPresenceManager.displayName}"
+                                                    }
+                                                    Text(subtitle, color = AppleTextSecondary, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                                Text(
+                                                    when {
+                                                        DiscordPresenceManager.username.isBlank() -> "Connect"
+                                                        DiscordPresenceManager.enabled -> "On"
+                                                        else -> "Off"
+                                                    },
+                                                    color = if (DiscordPresenceManager.enabled || DiscordPresenceManager.username.isBlank()) AppleMusicRed else AppleTextSecondary,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                            }
+                                            if (DiscordPresenceManager.username.isNotBlank()) {
+                                                HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp, modifier = Modifier.padding(start = 52.dp, end = 10.dp))
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(16.dp))
+                                                        .clickable {
+                                                            DiscordPresenceManager.disconnect()
+                                                            Toast.makeText(context, context.getString(R.string.toast_discord_disconnected), Toast.LENGTH_SHORT).show()
+                                                        }
+                                                        .padding(start = 52.dp, end = 10.dp, top = 8.dp, bottom = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Text(stringResource(R.string.ui_disconnect_discord), color = AppleMusicRed, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                                                }
+                                            }
+                                        }
                                     }
-                                }.padding(horizontal = 16.dp, vertical = 15.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFD51007)), contentAlignment = Alignment.Center) {
-                                    Text(stringResource(R.string.ui_l), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.ui_last_fm_scrobbling), color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
-                                    Text(LastFmIntegration.status, color = AppleTextSecondary, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Text(
-                                    if (LastFmIntegration.username.isNotBlank()) "Disconnect" else "Connect",
-                                    color = AppleMusicRed,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            HorizontalDivider(modifier = Modifier.padding(start = 58.dp), thickness = 0.5.dp, color = ProfileDivider)
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    if (DiscordPresenceManager.username.isBlank()) showDiscordLogin = true
-                                    else DiscordPresenceManager.setPresenceEnabled(!DiscordPresenceManager.enabled)
-                                }.padding(horizontal = 16.dp, vertical = 15.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF5865F2)), contentAlignment = Alignment.Center) {
-                                    Text(stringResource(R.string.ui_d), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.ui_discord_rich_presence), color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
-                                    val subtitle = when {
-                                        DiscordPresenceManager.username.isBlank() -> "Optional · Show what you’re listening to"
-                                        DiscordPresenceManager.enabled -> "On · ${DiscordPresenceManager.displayName}"
-                                        else -> "Off · ${DiscordPresenceManager.displayName}"
+
+                                    // 5. Advanced Session Login
+                                    Column(Modifier.fillMaxWidth()) {
+                                        LabSheetTitle(stringResource(R.string.ui_advanced_login))
+                                        LabGroup {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .clickable { haptics.play(Haptic.Tap); showAdvancedCookieLogin = true }
+                                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF3A3A3C)), contentAlignment = Alignment.Center) {
+                                                    Icon(Icons.Rounded.SwapHoriz, null, tint = Color.White, modifier = Modifier.size(17.dp))
+                                                }
+                                                Spacer(Modifier.width(12.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(stringResource(R.string.ui_advanced_cookie_login), color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                                                    Text(stringResource(R.string.ui_connect_youtube_music_with_session_cookies), color = AppleTextSecondary, fontSize = 12.5.sp)
+                                                }
+                                                Icon(SfIcons.ChevronRight, null, tint = Color.White.copy(alpha = 0.36f), modifier = Modifier.size(13.dp))
+                                            }
+                                        }
                                     }
-                                    Text(subtitle, color = AppleTextSecondary, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Text(
-                                    when {
-                                        DiscordPresenceManager.username.isBlank() -> "Connect"
-                                        DiscordPresenceManager.enabled -> "On"
-                                        else -> "Off"
-                                    },
-                                    color = if (DiscordPresenceManager.enabled || DiscordPresenceManager.username.isBlank()) AppleMusicRed else AppleTextSecondary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            if (DiscordPresenceManager.username.isNotBlank()) {
-                                HorizontalDivider(modifier = Modifier.padding(start = 58.dp), thickness = 0.5.dp, color = ProfileDivider)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().clickable {
-                                        DiscordPresenceManager.disconnect()
-                                        Toast.makeText(context, context.getString(R.string.toast_discord_disconnected), Toast.LENGTH_SHORT).show()
-                                    }.padding(start = 58.dp, end = 16.dp, top = 11.dp, bottom = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(stringResource(R.string.ui_disconnect_discord), color = AppleMusicRed, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                                 }
                             }
                         }
-                    }
-                }
 
-                item(key = "advanced_google_login") {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                        Text(
-                            text = stringResource(R.string.ui_advanced_login),
-                            color = Color.White.copy(alpha = 0.56f),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.4.sp,
-                            modifier = Modifier.padding(start = 12.dp, bottom = 7.dp),
+                        // Floating AudioLab top scrim + Back button + scrolled collapsed title
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(statusBarTop + 68.dp)
+                                .graphicsLayer {
+                                    val reach = headerHeight - (statusBarTop + 68.dp).toPx()
+                                    alpha = ((scrollState.value - reach) / 48.dp.toPx()).coerceIn(0f, 1f)
+                                }
+                                .background(Brush.verticalGradient(listOf(Color.Black, Color.Black.copy(alpha = 0.88f), Color.Transparent))),
                         )
                         Row(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(LabColors.Card)
-                                .clickable { haptics.play(Haptic.Tap); showAdvancedCookieLogin = true }
-                                .padding(horizontal = 16.dp, vertical = 15.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = inset, end = inset, top = statusBarTop + 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF3A3A3C)), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                            LabBackButton(onBack = {
+                                haptics.play(Haptic.Tap)
+                                onBack()
+                            })
+                            Text(
+                                text = "Settings",
+                                fontFamily = fontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = Color.White.copy(alpha = 0.85f),
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .padding(start = 10.dp)
+                                    .graphicsLayer {
+                                        val p = (scrollState.value / headerHeight.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                        alpha = (1f - p * 2.5f).coerceIn(0f, 1f)
+                                    }
+                                    .clickable {
+                                        haptics.play(Haptic.Tap)
+                                        onBack()
+                                    },
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 12.dp)
+                                    .graphicsLayer {
+                                        val reach = (headerHeight - (statusBarTop + 60.dp).toPx()).coerceAtLeast(1f)
+                                        alpha = ((scrollState.value - reach * 0.72f) / 40.dp.toPx()).coerceIn(0f, 1f)
+                                    },
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.ui_account),
+                                    fontFamily = fontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 17.sp,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(stringResource(R.string.ui_advanced_cookie_login), color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
-                                Text(stringResource(R.string.ui_connect_youtube_music_with_session_cookies), color = AppleTextSecondary, fontSize = 12.5.sp)
-                            }
-                            Icon(SfIcons.ChevronRight, contentDescription = null, tint = Color.White.copy(alpha = 0.36f), modifier = Modifier.size(13.dp))
                         }
+
+                        BottomFadeScrim(
+                            withMiniPlayer = hasMiniPlayer,
+                            pageColor = AppleOledBlack,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
                     }
+                }.map { it.measure(constraints) }
+
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    backdropPlaceables.forEach { it.place(0, 0) }
+                    bodyPlaceables.forEach { it.place(0, 0) }
                 }
             }
-
-            LabCollapsingTopBar(
-                title = stringResource(R.string.ui_account),
-                collapse = collapse,
-                hazeState = hazeState,
-                backLabel = "Settings",
-                onBack = {
-                    haptics.play(Haptic.Tap)
-                    onBack()
-                },
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
-
-            BottomFadeScrim(
-                withMiniPlayer = hasMiniPlayer,
-                pageColor = AppleOledBlack,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
         }
 
         loginMode?.let { mode ->
@@ -1827,6 +1651,498 @@ private fun CardTypewriterLine(
                 }
             },
     )
+}
+
+@Composable
+private fun AccountLabHeroHeader(
+    displayName: String,
+    avatarId: Int,
+    ytAccount: YouTubeAccountUiState,
+    likedCount: Int,
+    playlistsCount: Int,
+    cachedCount: Int,
+    eqActive: Boolean,
+    statusTop: Dp,
+    inset: Dp,
+    onOpenAvatar: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = inset, end = inset, top = statusTop + 62.dp, bottom = 24.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.ui_welcome_back),
+            color = LabColors.TextMuted,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = displayName,
+            color = Color.White,
+            fontSize = 31.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.025).em,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = if (ytAccount.isSignedIn) {
+                ytAccount.accountEmail.ifBlank { ytAccount.channelName ?: "YouTube Music Connected" }
+            } else {
+                "Personalize your iTune ID & cloud services"
+            },
+            color = LabColors.TextDim,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(18.dp))
+        ITuneAccountPassCard(
+            displayName = displayName,
+            avatarId = avatarId,
+            ytAccount = ytAccount,
+            likedCount = likedCount,
+            playlistsCount = playlistsCount,
+            cachedCount = cachedCount,
+            eqActive = eqActive,
+            onOpenAvatar = onOpenAvatar,
+        )
+    }
+}
+
+@Composable
+private fun ITuneAccountPassCard(
+    displayName: String,
+    avatarId: Int,
+    ytAccount: YouTubeAccountUiState,
+    likedCount: Int,
+    playlistsCount: Int,
+    cachedCount: Int,
+    eqActive: Boolean,
+    onOpenAvatar: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val haptics = rememberHaptics()
+    val flipAnim = remember { Animatable(0f) }
+    val tiltX = remember { Animatable(0f) }
+    val tiltY = remember { Animatable(0f) }
+    var flipTarget by remember { mutableIntStateOf(0) }
+    var isPressed by remember { mutableStateOf(false) }
+
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.972f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 420f),
+        label = "accountCardPressScale",
+    )
+
+    val infiniteTransition = rememberInfiniteTransition(label = "accountCardMotion")
+    val swayPhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "accountCardSway",
+    )
+    val sheenOffset by infiniteTransition.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "accountCardSheen",
+    )
+
+    val cardShape = RoundedCornerShape(24.dp)
+    val rimBrush = remember {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.24f),
+                Color.White.copy(alpha = 0.05f),
+                Color(0xFFFA2D48).copy(alpha = 0.18f),
+            ),
+        )
+    }
+    val cardBgBrush = remember {
+        Brush.linearGradient(
+            colors = listOf(
+                Color(0xFF202026),
+                Color(0xFF141418),
+                Color(0xFF101014),
+            ),
+        )
+    }
+
+    val liveTiltX = tiltX.value + sin(swayPhase) * 1.4f
+    val liveTiltY = tiltY.value + cos(swayPhase) * 2.1f
+    val totalY = flipAnim.value + liveTiltY
+    val normalizedY = ((totalY % 360f) + 360f) % 360f
+    val showingBack = abs(normalizedY - 180f) < 90f
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1.586f)
+            .graphicsLayer {
+                cameraDistance = 14f * density.density
+                rotationX = if (showingBack) -liveTiltX * 0.5f else liveTiltX
+                rotationY = totalY
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(cardShape)
+            .background(cardBgBrush)
+            .border(1.dp, rimBrush, cardShape)
+            .drawWithContent {
+                drawContent()
+                val bandW = size.width * 0.45f
+                val startX = sheenOffset * (size.width + bandW) - bandW
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.065f),
+                            Color.Transparent,
+                        ),
+                        start = Offset(startX, 0f),
+                        end = Offset(startX + bandW, size.height),
+                    ),
+                )
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = true)
+                    isPressed = true
+                    var movedPx = 0f
+                    var lastX = down.position.x
+                    var lastY = down.position.y
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            break
+                        }
+                        val delta = change.positionChange()
+                        movedPx += abs(delta.x) + abs(delta.y)
+                        val nx = ((change.position.x - size.width * 0.5f) / (size.width * 0.5f)).coerceIn(-1f, 1f)
+                        val ny = ((change.position.y - size.height * 0.5f) / (size.height * 0.5f)).coerceIn(-1f, 1f)
+                        scope.launch {
+                            tiltX.snapTo(-ny * 10f)
+                            tiltY.snapTo(nx * 14f)
+                        }
+                        lastX = change.position.x
+                        lastY = change.position.y
+                        change.consume()
+                    }
+                    isPressed = false
+                    if (movedPx < 14.dp.toPx() || abs(lastX - down.position.x) > 48.dp.toPx()) {
+                        haptics.play(Haptic.Tap)
+                        flipTarget += if (lastX < down.position.x) -180 else 180
+                        scope.launch {
+                            flipAnim.animateTo(
+                                targetValue = flipTarget.toFloat(),
+                                animationSpec = spring(
+                                    dampingRatio = 0.72f,
+                                    stiffness = 260f,
+                                ),
+                            )
+                        }
+                    }
+                    scope.launch {
+                        tiltX.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 280f))
+                    }
+                    scope.launch {
+                        tiltY.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 280f))
+                    }
+                }
+            },
+    ) {
+        if (!showingBack) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.White.copy(alpha = 0.1f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_itune_waves),
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(Color.White),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        Text(
+                            text = "iTUNE ID",
+                            color = Color.White.copy(alpha = 0.88f),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.12.em,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(
+                                if (ytAccount.isSignedIn) {
+                                    Color(0xFF30D158).copy(alpha = 0.16f)
+                                } else {
+                                    Color.White.copy(alpha = 0.08f)
+                                },
+                            )
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (ytAccount.isSignedIn) Color(0xFF30D158) else Color.White.copy(alpha = 0.55f),
+                                ),
+                        )
+                        Text(
+                            text = if (ytAccount.isSignedIn) "YouTube Synced" else "Local Pass",
+                            color = if (ytAccount.isSignedIn) Color(0xFF30D158) else Color.White.copy(alpha = 0.72f),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onOpenAvatar,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(68.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF232329))
+                                .border(1.5.dp, Color.White.copy(alpha = 0.2f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AppleMemojiAvatar(
+                                size = 64.dp,
+                                avatarId = avatarId,
+                                onClick = onOpenAvatar,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF2C2C32))
+                                .border(1.dp, Color.Black, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PhotoCamera,
+                                contentDescription = stringResource(R.string.change_avatar),
+                                tint = Color.White,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = displayName,
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val handleText = when {
+                            ytAccount.isSignedIn && ytAccount.accountHandle.isNotBlank() -> ytAccount.accountHandle
+                            ytAccount.isSignedIn && ytAccount.accountEmail.isNotBlank() -> ytAccount.accountEmail
+                            else -> "Tap avatar to customize"
+                        }
+                        Text(
+                            text = handleText,
+                            color = Color.White.copy(alpha = 0.62f),
+                            fontSize = 12.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "$likedCount liked · $playlistsCount playlists",
+                        color = Color.White.copy(alpha = 0.56f),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = "Tap card to flip",
+                        color = Color.White.copy(alpha = 0.4f),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { rotationY = 180f }
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "iTUNE MUSIC PASS",
+                        color = Color.White.copy(alpha = 0.68f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.14.em,
+                    )
+                    Text(
+                        text = if (eqActive) "AUDIO LAB ON" else "AUDIO LAB READY",
+                        color = if (eqActive) Color(0xFF30D158) else Color.White.copy(alpha = 0.52f),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AccountPassStatTile(label = "Liked", value = likedCount.toString(), modifier = Modifier.weight(1f))
+                    AccountPassStatTile(label = "Lists", value = playlistsCount.toString(), modifier = Modifier.weight(1f))
+                    AccountPassStatTile(label = "Cached", value = cachedCount.toString(), modifier = Modifier.weight(1f))
+                    AccountPassStatTile(label = "EQ", value = if (eqActive) "On" else "Off", modifier = Modifier.weight(1f))
+                }
+
+                val barcodeSeed = remember(displayName, likedCount, playlistsCount) {
+                    abs((displayName.hashCode() * 31) + likedCount * 17 + playlistsCount)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(26.dp),
+                    ) {
+                        val barCount = 38
+                        val step = size.width / barCount
+                        for (i in 0 until barCount) {
+                            val weight = (((barcodeSeed shr (i % 16)) xor (i * 13)) and 3)
+                            val w = step * (0.28f + weight * 0.16f)
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = if (i % 4 == 0) 0.72f else 0.42f),
+                                topLeft = Offset(i * step, 0f),
+                                size = Size(w.coerceAtMost(step * 0.78f), size.height),
+                                cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx()),
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = displayName.uppercase(),
+                            color = Color.White.copy(alpha = 0.48f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.08.em,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "Tap card to flip back",
+                            color = Color.White.copy(alpha = 0.4f),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountPassStatTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .border(0.7.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+            .padding(vertical = 8.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = value,
+            color = Color.White,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+        Text(
+            text = label,
+            color = Color.White.copy(alpha = 0.5f),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+        )
+    }
 }
 
 @Composable

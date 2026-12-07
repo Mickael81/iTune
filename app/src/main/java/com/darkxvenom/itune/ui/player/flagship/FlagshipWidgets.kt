@@ -33,6 +33,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
@@ -61,6 +62,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -1258,6 +1260,7 @@ internal fun FlagshipSongInfoRow(
                     .graphicsLayer {
                         scaleX = menuScale
                         scaleY = menuScale
+                        alpha = if (menuExpanded) 0f else 1f
                     }
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.14f))
@@ -1319,9 +1322,13 @@ private data class FlagshipMenuAction(
     val onClick: () -> Unit,
 )
 
+private const val ChevronMenuDim = 0.48f
+private val ExpandMenuEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
 @Composable
 internal fun FlagshipExpandMenuOverlay(
     visible: Boolean,
+    chevronRect: Rect? = null,
     isFavorite: Boolean,
     shuffleEnabled: Boolean,
     repeatMode: Int,
@@ -1338,136 +1345,234 @@ internal fun FlagshipExpandMenuOverlay(
     onOpenMoreOptions: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.90f, transformOrigin = TransformOrigin(0.9f, 0.7f), animationSpec = spring(0.76f, 440f)),
-        exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.92f, transformOrigin = TransformOrigin(0.9f, 0.7f)),
-        modifier = modifier,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.34f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
+    val slotIds = remember(menuSlotsCsv) {
+        menuSlotsCsv.split(',')
+            .map { it.trim().uppercase() }
+            .filter { it.isNotEmpty() && it != "MORE" }
+            .distinct()
+            .take(3)
+    }
+    val slotActionMap = mapOf(
+        "FAVORITE" to FlagshipMenuAction(
+            label = if (isFavorite) "Remove favorite" else "Favorite",
+            iconRes = if (isFavorite) R.drawable.flagship_heart else R.drawable.flagship_heart_outline,
+            tint = if (isFavorite) Color(0xFFFF375F) else Color.White.copy(alpha = 0.88f),
+            onClick = { onToggleFavorite(); onDismiss() },
+        ),
+        "SHUFFLE" to FlagshipMenuAction(
+            label = if (shuffleEnabled) "Shuffle on" else "Shuffle",
+            iconRes = R.drawable.flagship_shuffle,
+            tint = if (shuffleEnabled) Color.White else Color.White.copy(alpha = 0.85f),
+            onClick = { onToggleShuffle(); onDismiss() },
+        ),
+        "REPEAT" to FlagshipMenuAction(
+            label = when (repeatMode) {
+                Player.REPEAT_MODE_ONE -> "Repeat one"
+                Player.REPEAT_MODE_ALL -> "Repeat all"
+                else -> "Repeat"
+            },
+            iconRes = if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.flagship_repeat_one else R.drawable.flagship_repeat,
+            tint = if (repeatMode != Player.REPEAT_MODE_OFF) Color.White else Color.White.copy(alpha = 0.85f),
+            onClick = { onToggleRepeat(); onDismiss() },
+        ),
+        "LYRICS" to FlagshipMenuAction(
+            label = "Lyrics",
+            iconRes = R.drawable.flagship_lyrics,
+            tint = Color.White.copy(alpha = 0.85f),
+            onClick = { onDismiss(); onOpenLyrics() },
+        ),
+        "QUEUE" to FlagshipMenuAction(
+            label = "Queue",
+            iconRes = R.drawable.flagship_queue,
+            tint = Color.White.copy(alpha = 0.85f),
+            onClick = { onDismiss(); onOpenQueue() },
+        ),
+        "OUTPUT" to FlagshipMenuAction(
+            label = "Audio output",
+            iconRes = R.drawable.ic_airbuds,
+            tint = Color.White.copy(alpha = 0.85f),
+            onClick = { onDismiss(); onOpenOutput() },
+        ),
+        "CUSTOMIZE" to FlagshipMenuAction(
+            label = "Customize",
+            iconRes = R.drawable.ic_itune_waves,
+            tint = Color.White.copy(alpha = 0.85f),
+            onClick = { onDismiss(); onOpenCustomize() },
+        ),
+    )
+    // 4 staggered floating circular actions: More options at top + 3 quick actions above chevron
+    val actions = remember(slotIds, isFavorite, shuffleEnabled, repeatMode) {
+        buildList {
+            add(
+                FlagshipMenuAction(
+                    label = "More options",
+                    iconRes = R.drawable.flagship_card_chevron,
+                    tint = Color.White.copy(alpha = 0.88f),
+                    onClick = { onDismiss(); onOpenMoreOptions() },
                 ),
-        ) {
-            val slotIds = remember(menuSlotsCsv) {
-                menuSlotsCsv.split(',').map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
+            )
+            slotIds.forEach { id ->
+                slotActionMap[id]?.let { add(it) }
             }
-            val slotActionMap = mapOf(
-                "FAVORITE" to FlagshipMenuAction(
-                    label = if (isFavorite) "Remove Favorite" else "Add to Favorites",
-                    iconRes = if (isFavorite) R.drawable.flagship_heart else R.drawable.flagship_heart_outline,
-                    tint = if (isFavorite) Color(0xFFFF375F) else Color.White,
-                    onClick = { onToggleFavorite(); onDismiss() },
-                ),
-                "SHUFFLE" to FlagshipMenuAction(
-                    label = if (shuffleEnabled) "Shuffle: On" else "Shuffle: Off",
-                    iconRes = R.drawable.flagship_shuffle,
-                    tint = if (shuffleEnabled) Color.White else Color.White.copy(alpha = 0.72f),
-                    onClick = { onToggleShuffle(); onDismiss() },
-                ),
-                "REPEAT" to FlagshipMenuAction(
-                    label = when (repeatMode) {
-                        Player.REPEAT_MODE_ONE -> "Repeat: One"
-                        Player.REPEAT_MODE_ALL -> "Repeat: All"
-                        else -> "Repeat: Off"
-                    },
-                    iconRes = if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.flagship_repeat_one else R.drawable.flagship_repeat,
-                    tint = if (repeatMode != Player.REPEAT_MODE_OFF) Color.White else Color.White.copy(alpha = 0.72f),
-                    onClick = { onToggleRepeat(); onDismiss() },
-                ),
-                "LYRICS" to FlagshipMenuAction(
-                    label = "Lyrics",
-                    iconRes = R.drawable.flagship_lyrics,
-                    onClick = { onDismiss(); onOpenLyrics() },
-                ),
-                "QUEUE" to FlagshipMenuAction(
-                    label = "Queue",
-                    iconRes = R.drawable.flagship_queue,
-                    onClick = { onDismiss(); onOpenQueue() },
-                ),
-                "OUTPUT" to FlagshipMenuAction(
-                    label = "Audio Output",
-                    iconRes = R.drawable.ic_airbuds,
-                    onClick = { onDismiss(); onOpenOutput() },
-                ),
-                "CUSTOMIZE" to FlagshipMenuAction(
-                    label = "Customize Player",
-                    iconRes = R.drawable.ic_itune_waves,
-                    onClick = { onDismiss(); onOpenCustomize() },
-                ),
-            )
-            val actions = slotIds.mapNotNull { slotActionMap[it] } + FlagshipMenuAction(
-                label = "More Options...",
-                iconRes = R.drawable.flagship_card_chevron,
-                onClick = { onDismiss(); onOpenMoreOptions() },
-            )
+        }
+    }
 
-            Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = FlagshipHorizontalPadding, bottom = if (isPageOpen) 168.dp else 248.dp)
-                    .width(218.dp)
-                    .flagshipFrostedChromeGlass(
-                        shape = RoundedCornerShape(22.dp),
-                        tintColor = Color(0xFF151519),
-                        tintAlpha = 0.90f,
-                        outlineAlpha = 0.14f,
-                        outlineWidthPx = 1.5f,
-                    )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    )
-                    .padding(vertical = 8.dp),
-            ) {
-                actions.forEachIndexed { index, item ->
-                    val stagger = remember { Animatable(0f) }
-                    LaunchedEffect(visible) {
-                        if (visible) {
-                            stagger.snapTo(0f)
-                            delay(index * 22L)
-                            stagger.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 500f))
-                        }
+    val itemProgress = remember(actions.size) { List(actions.size) { Animatable(0f) } }
+    val bgAlpha = remember { Animatable(0f) }
+    var rendered by remember { mutableStateOf(false) }
+
+    LaunchedEffect(visible) {
+        if (visible) {
+            rendered = true
+            launch { bgAlpha.animateTo(ChevronMenuDim, tween(350, easing = ExpandMenuEasing)) }
+            itemProgress.forEachIndexed { index, anim ->
+                launch {
+                    delay((actions.size - 1 - index) * 40L)
+                    anim.animateTo(1f, spring(dampingRatio = 0.54f, stiffness = 320f))
+                }
+            }
+        } else if (rendered) {
+            val bgJob = launch { bgAlpha.animateTo(0f, tween(260, easing = ExpandMenuEasing)) }
+            val itemsJob = launch {
+                val exitJobs = itemProgress.mapIndexed { index, anim ->
+                    launch {
+                        delay(index * 25L)
+                        anim.animateTo(0f, tween(180, easing = FastOutSlowInEasing))
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                }
+                exitJobs.forEach { it.join() }
+            }
+            bgJob.join()
+            itemsJob.join()
+            rendered = false
+        }
+    }
+
+    if (!rendered) return
+
+    val density = LocalDensity.current
+    val view = LocalView.current
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .drawBehind { drawRect(Color.Black, alpha = bgAlpha.value) }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
+    ) {
+        val screenWidthPx = with(density) { maxWidth.toPx() }
+        val screenHeightPx = with(density) { maxHeight.toPx() }
+        val hasRect = chevronRect != null && chevronRect.width > 1f && chevronRect.height > 1f
+        val chevronBottomDp = if (hasRect) {
+            with(density) { (screenHeightPx - chevronRect!!.bottom).coerceAtLeast(0f).toDp() }
+        } else {
+            if (isPageOpen) 168.dp else 248.dp
+        }
+        val menuBottomDp = if (hasRect) {
+            with(density) { ((screenHeightPx - chevronRect!!.top).coerceAtLeast(0f) + 14.dp.toPx()).toDp() }
+        } else {
+            chevronBottomDp + 48.dp
+        }
+        val chevronEndDp = if (hasRect) {
+            with(density) { (screenWidthPx - chevronRect!!.right).coerceAtLeast(0f).toDp() }
+        } else {
+            FlagshipHorizontalPadding
+        }
+        val chevronSizeDp = if (hasRect) {
+            with(density) { chevronRect!!.width.toDp().coerceIn(32.dp, 46.dp) }
+        } else {
+            34.dp
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = chevronEndDp, bottom = menuBottomDp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
+            actions.forEachIndexed { index, item ->
+                val anim = itemProgress.getOrNull(index) ?: return@forEachIndexed
+                val rowSource = remember(index) { MutableInteractionSource() }
+                val rowScale by rememberPressScale(rowSource, pressedScale = 0.92f)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier
+                        .graphicsLayer {
+                            val p = anim.value.coerceIn(0f, 1.25f)
+                            alpha = p.coerceIn(0f, 1f)
+                            translationY = (1f - p) * 55f
+                            val s = ((0.7f + 0.3f * p) * rowScale).coerceAtLeast(0.01f)
+                            scaleX = s
+                            scaleY = s
+                        }
+                        .clickable(
+                            interactionSource = rowSource,
+                            indication = null,
+                            onClick = {
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                item.onClick()
+                            },
+                        ),
+                ) {
+                    Text(
+                        text = item.label,
+                        color = Color.White,
+                        fontFamily = SFProDisplay,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.sp,
+                        letterSpacing = (-0.1).sp,
+                        modifier = Modifier.padding(end = 2.dp),
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer {
-                                val p = stagger.value
-                                alpha = p
-                                translationY = (1f - p) * 14f
-                            }
-                            .clickable(onClick = item.onClick)
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.16f)),
                     ) {
                         Icon(
                             painter = painterResource(item.iconRes),
                             contentDescription = item.label,
                             tint = item.tint,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = item.label,
-                            color = Color.White,
-                            fontFamily = SFProDisplay,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
             }
+        }
+
+        // Pinned rotating chevron anchored directly over the player's chevron position
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = chevronEndDp, bottom = chevronBottomDp)
+                .size(chevronSizeDp)
+                .graphicsLayer {
+                    val p = (bgAlpha.value / ChevronMenuDim).coerceIn(0f, 1f)
+                    rotationZ = 180f * p
+                    val s = 1f - 0.14f * p
+                    scaleX = s
+                    scaleY = s
+                }
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.32f))
+                .clickable {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    onDismiss()
+                },
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.flagship_expand_less),
+                contentDescription = "Close menu",
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

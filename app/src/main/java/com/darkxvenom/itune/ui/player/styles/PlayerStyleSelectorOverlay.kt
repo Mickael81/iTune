@@ -920,7 +920,14 @@ fun PlayerStyleSelectorOverlay(
                         label = "Customize",
                         enabled = active && canCustomize,
                         dimmed = !canCustomize,
-                        onClick = { controller.customizeStyleId = focusedItem.id },
+                        onClick = {
+                            if (focusedItem.id == SettingsStore.PLAYER_STYLE_FLAGSHIP) {
+                                controller.selectAndClose(SettingsStore.PLAYER_STYLE_FLAGSHIP, 0f)
+                                MusicPlayerState.flagshipEditorOpen = true
+                            } else {
+                                controller.customizeStyleId = focusedItem.id
+                            }
+                        },
                         modifier = Modifier.weight(1f),
                     )
                     SelectorActionButton(

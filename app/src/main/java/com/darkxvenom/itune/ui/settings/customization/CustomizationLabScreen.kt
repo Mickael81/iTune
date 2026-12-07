@@ -315,113 +315,16 @@ private fun CustomSectionBody(
             Spacer(Modifier.height(12.dp))
             ActionPillTile(
                 icon = Icons.Rounded.Tune,
-                title = "Open Live Player Studio",
-                subtitle = "Customize layouts & hold anywhere in the player for interactive cards",
+                title = "Customize Live in Player",
+                subtitle = if (settings.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP) {
+                    "Opens the interactive live Flagship studio directly inside the player"
+                } else {
+                    "Customize active player layout directly inside the player"
+                },
                 trailing = settings.playerStyle,
                 onClick = onOpenLivePlayerStudio,
                 modifier = Modifier.padding(horizontal = CustomisePageMargin),
             )
-            if (settings.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP) {
-                Spacer(Modifier.height(12.dp))
-                LabCard(
-                    modifier = Modifier.padding(horizontal = CustomisePageMargin),
-                    padding = 14.dp,
-                ) {
-                    Text(
-                        text = "FLAGSHIP STUDIO CONTROLS",
-                        fontFamily = fontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 10.sp,
-                        letterSpacing = 1.sp,
-                        color = LabColors.Secondary,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    LabSegmented(
-                        options = listOf(
-                            SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
-                            SettingsStore.FLAGSHIP_BACKDROP_GRADIENT,
-                            SettingsStore.FLAGSHIP_BACKDROP_BLACK,
-                        ),
-                        selectedIndex = when (settings.flagshipBackdrop) {
-                            SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> 1
-                            SettingsStore.FLAGSHIP_BACKDROP_BLACK -> 2
-                            else -> 0
-                        },
-                        onSelect = { idx ->
-                            val mode = listOf(
-                                SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
-                                SettingsStore.FLAGSHIP_BACKDROP_GRADIENT,
-                                SettingsStore.FLAGSHIP_BACKDROP_BLACK,
-                            )[idx]
-                            SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_BACKDROP, mode)
-                        },
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    LabSegmented(
-                        options = listOf(
-                            SettingsStore.FLAGSHIP_COVER_EDGE,
-                            SettingsStore.FLAGSHIP_COVER_SQUARED,
-                        ),
-                        selectedIndex = if (settings.flagshipCoverStyle == SettingsStore.FLAGSHIP_COVER_SQUARED) 1 else 0,
-                        onSelect = { idx ->
-                            SettingsStore.setString(
-                                context,
-                                SettingsStore.KEY_FLAGSHIP_COVER_STYLE,
-                                if (idx == 1) SettingsStore.FLAGSHIP_COVER_SQUARED else SettingsStore.FLAGSHIP_COVER_EDGE,
-                            )
-                        },
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    LabSegmented(
-                        options = listOf(
-                            SettingsStore.FLAGSHIP_TRANSPORT_THREE,
-                            SettingsStore.FLAGSHIP_TRANSPORT_TEN_SEC,
-                            SettingsStore.FLAGSHIP_TRANSPORT_QUEUE_REPEAT,
-                        ),
-                        selectedIndex = when (settings.flagshipTransportLayout) {
-                            SettingsStore.FLAGSHIP_TRANSPORT_TEN_SEC -> 1
-                            SettingsStore.FLAGSHIP_TRANSPORT_QUEUE_REPEAT -> 2
-                            else -> 0
-                        },
-                        onSelect = { idx ->
-                            val layout = listOf(
-                                SettingsStore.FLAGSHIP_TRANSPORT_THREE,
-                                SettingsStore.FLAGSHIP_TRANSPORT_TEN_SEC,
-                                SettingsStore.FLAGSHIP_TRANSPORT_QUEUE_REPEAT,
-                            )[idx]
-                            SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_TRANSPORT, layout)
-                        },
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    LabSegmented(
-                        options = listOf(
-                            SettingsStore.FLAGSHIP_BAR_STACK,
-                            SettingsStore.FLAGSHIP_BAR_VOLUME,
-                        ),
-                        selectedIndex = if (settings.flagshipBarStyle == SettingsStore.FLAGSHIP_BAR_VOLUME) 1 else 0,
-                        onSelect = { idx ->
-                            SettingsStore.setString(
-                                context,
-                                SettingsStore.KEY_FLAGSHIP_BAR_STYLE,
-                                if (idx == 1) SettingsStore.FLAGSHIP_BAR_VOLUME else SettingsStore.FLAGSHIP_BAR_STACK,
-                            )
-                        },
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    LabToggleRow(
-                        title = "Expanded Lyrics Card",
-                        subtitle = "Make bottom Lyrics & Queue deck taller with dual-line translations",
-                        checked = settings.flagshipBarExpanded,
-                        onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_BAR_EXPANDED, it) },
-                    )
-                    LabToggleRow(
-                        title = "Audio Output Pill",
-                        subtitle = "Show live device output switcher alongside Pages pill in Volume bar",
-                        checked = settings.flagshipShowOutputPill,
-                        onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_SHOW_OUTPUT_PILL, it) },
-                    )
-                }
-            }
         }
 
         CustomSectionId.NOW_PLAYING_CHROME -> Column(
