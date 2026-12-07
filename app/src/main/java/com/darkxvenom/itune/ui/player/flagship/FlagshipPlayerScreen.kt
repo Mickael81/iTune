@@ -109,6 +109,24 @@ import com.darkxvenom.itune.ui.artist.canvas.CanvasContentMode
 import com.darkxvenom.itune.ui.player.CanvasKineticLyricsOverlay
 import com.darkxvenom.itune.ui.player.SFProDisplay
 import com.darkxvenom.itune.ui.player.rememberTrackCanvasArtwork
+import com.darkxvenom.itune.ui.player.studio.EditTiles
+import com.darkxvenom.itune.ui.player.studio.FlagshipLayoutTweaks
+import com.darkxvenom.itune.ui.player.studio.FlagshipStudioMenuAction
+import com.darkxvenom.itune.ui.player.studio.PlayerStudioState
+import com.darkxvenom.itune.ui.player.studio.SeekBarStyle
+import com.darkxvenom.itune.ui.player.studio.StudioAnchors
+import com.darkxvenom.itune.ui.player.studio.StudioCapture
+import com.darkxvenom.itune.ui.player.studio.StudioEditOverlay
+import com.darkxvenom.itune.ui.player.studio.StudioParts
+import com.darkxvenom.itune.ui.player.studio.StudioPieces
+import com.darkxvenom.itune.ui.player.studio.StudioSheet
+import com.darkxvenom.itune.ui.player.studio.StudioStage
+import com.darkxvenom.itune.ui.player.studio.rememberFlagshipLayoutTweaks
+import com.darkxvenom.itune.ui.player.studio.rememberFlagshipMenuLayout
+import com.darkxvenom.itune.ui.player.studio.rememberPlayerStudioState
+import com.darkxvenom.itune.ui.player.studio.studioAnchor
+import com.darkxvenom.itune.ui.player.studio.studioCaptureSource
+import com.darkxvenom.itune.ui.player.studio.studioPiece
 import com.darkxvenom.itune.ui.player.styles.makeStyleTimeString
 import com.darkxvenom.itune.ui.player.toggleCanvasControlsOnTap
 import kotlinx.coroutines.delay
@@ -180,6 +198,7 @@ fun FlagshipPlayerScreen(
     onOpenOutputPopup: (anchorX: Float, anchorY: Float) -> Unit,
     onOpenEnginePopup: (anchorX: Float, anchorY: Float) -> Unit = { _, _ -> },
     onOpenCustomize: () -> Unit = {},
+    onOpenStyleSelector: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -246,10 +265,14 @@ fun FlagshipPlayerScreen(
     )
 
     var expandMenuOpen by remember { mutableStateOf(false) }
-    var editorTarget by remember { mutableStateOf("cover") }
     val flagshipEditorOpen = MusicPlayerState.flagshipEditorOpen
-    BackHandler(enabled = flagshipEditorOpen && spSettled) {
-        MusicPlayerState.flagshipEditorOpen = false
+    val studioCapture = remember { StudioCapture() }
+    val studioAnchors = remember { StudioAnchors() }
+    val studioPieces = remember { StudioPieces() }
+    val menuLayout = rememberFlagshipMenuLayout()
+    val studio = rememberPlayerStudioState(onDone = { MusicPlayerState.flagshipEditorOpen = false })
+    LaunchedEffect(flagshipEditorOpen) {
+        if (flagshipEditorOpen) studio.openEditor()
     }
     var lyricsImmersive by remember { mutableStateOf(false) }
     var queueImmersive by remember { mutableStateOf(false) }
@@ -365,6 +388,7 @@ fun FlagshipPlayerScreen(
     var lowerDeckHeightPx by remember { mutableFloatStateOf(0f) }
     val deck = rememberFlagshipDeckState()
     val useCardDeck = barMode != SettingsStore.FLAGSHIP_BAR_VOLUME
+    studioAnchors.useVolumeBar = !useCardDeck
 
     val sheetClipShape = remember { MutableWindowClipShape() }
     val coverWindowShape = remember { MutableWindowClipShape() }
@@ -378,6 +402,39 @@ fun FlagshipPlayerScreen(
         val statusTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val statusTopPx = with(density) { statusTopDp.toPx() }
+
+        val layoutTweaks = rememberFlagshipLayoutTweaks(
+            screenHeight = fullHeightDp,
+            roomAboveBar = 46.dp,
+            controlsMovable = true,
+            cardGrowable = useCardDeck,
+        )
+        val controlsShiftPx = layoutTweaks.controlsOffset()
+        val cardGrowthPx = layoutTweaks.cardGrowth()
+        val studioParts = remember(studio, studioAnchors, layoutTweaks, settingsState) {
+            StudioParts(
+                studio = studio,
+                anchors = studioAnchors,
+                tweaks = layoutTweaks,
+                onPickPart = { idx ->
+                    when (idx) {
+                        0 -> studio.openCover(
+                            initialIndex = if (settingsState.flagshipCoverStyle == SettingsStore.FLAGSHIP_COVER_SQUARED) 1 else 0,
+                            backdropIdx = when (settingsState.flagshipBackdrop) {
+                                SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> 1
+                                SettingsStore.FLAGSHIP_BACKDROP_BLACK -> 2
+                                else -> 0
+                            },
+                        )
+                        1 -> studio.openMiddle()
+                        2 -> studio.openSheet(StudioSheet.CONTROLS)
+                        3 -> studio.openBar(
+                            initialIndex = if (settingsState.flagshipBarStyle == SettingsStore.FLAGSHIP_BAR_VOLUME) 1 else 0,
+                        )
+                    }
+                },
+            )
+        }
 
         // Mini player start geometry (matching FlagshipMiniPlayerBar)
         val miniMarginPx = with(density) { FlagshipMiniHorizontalMargin.toPx() }
@@ -396,10 +453,17 @@ fun FlagshipPlayerScreen(
         val miniArtX = miniLeftPx + with(density) { FlagshipMiniArtInset.toPx() }
         val miniArtY = miniTopPx + (miniHeightActualPx - miniArtSizePx) * 0.5f
 
-        val playerArtLeft = if (edgeToEdge) 0f else with(density) { 32.dp.toPx() }
-        val playerArtTop = if (edgeToEdge) 0f else statusTopPx + with(density) { 68.dp.toPx() }
-        val playerArtW = if (edgeToEdge) fullWidthPx else (fullWidthPx - with(density) { 64.dp.toPx() }).coerceAtLeast(120f)
-        val playerArtH = if (edgeToEdge) fullHeightPx * EdgeCoverFraction else playerArtW
+        val playerArtLeftBase = if (edgeToEdge) 0f else with(density) { 32.dp.toPx() }
+        val playerArtTopBase = if (edgeToEdge) 0f else statusTopPx + with(density) { 68.dp.toPx() }
+        val playerArtWBase = if (edgeToEdge) fullWidthPx else (fullWidthPx - with(density) { 64.dp.toPx() }).coerceAtLeast(120f)
+        val playerArtH = if (edgeToEdge) {
+            (fullHeightPx * EdgeCoverFraction + controlsShiftPx).coerceIn(fullHeightPx * 0.42f, fullHeightPx * 0.74f)
+        } else {
+            (playerArtWBase + controlsShiftPx * 0.65f).coerceIn(140f, fullHeightPx * 0.56f)
+        }
+        val playerArtW = if (edgeToEdge) fullWidthPx else playerArtH
+        val playerArtLeft = if (edgeToEdge) 0f else (fullWidthPx - playerArtW) * 0.5f
+        val playerArtTop = if (edgeToEdge) 0f else (playerArtTopBase + (playerArtWBase - playerArtW) * 0.35f).coerceAtLeast(statusTopPx + 16f)
 
         val headerArtSizePx = with(density) { FlagshipHeaderArtSize.toPx() }
         val headerArtX = with(density) { FlagshipHeaderArtX.toPx() }
@@ -429,6 +493,7 @@ fun FlagshipPlayerScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .onGloballyPositioned { studioAnchors.root = it }
                 .graphicsLayer {
                     val sp = sheetProgressProvider().coerceIn(0f, 1f)
                     val w = lerpF(miniWidthPx, fullWidthPx, sp).coerceAtLeast(1f)
@@ -444,8 +509,9 @@ fun FlagshipPlayerScreen(
                     shape = sheetClipShape
                     clip = sp < 0.999f || cornerPx > 0.5f
                 }
+                .studioCaptureSource(studioCapture)
                 .toggleCanvasControlsOnTap(
-                    enabled = canMinimizePlayer,
+                    enabled = canMinimizePlayer && !flagshipEditorOpen,
                     onToggle = { controlsMinimized = !controlsMinimized },
                 ),
         ) {
@@ -571,6 +637,7 @@ fun FlagshipPlayerScreen(
                             clip = true
                         }
                         .background(Color.White.copy(alpha = 0.06f))
+                        .studioAnchor(studioAnchors) { a, r -> if (!flagshipEditorOpen) a.cover = r }
                         .flagshipCoverSwipe(
                             carousel = carousel,
                             enabled = { !isPageOpen && spOver85 && !anyPopupOpen },
@@ -604,9 +671,9 @@ fun FlagshipPlayerScreen(
                                         }
                                     },
                                     onLongPress = {
-                                        if (sheetProgressProvider() > 0.85f && !isPageOpen && !anyPopupOpen && !expandMenuOpen) {
+                                        if (sheetProgressProvider() > 0.85f && !isPageOpen && !anyPopupOpen && !expandMenuOpen && !flagshipEditorOpen) {
                                             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                            onOpenCustomize()
+                                            onOpenStyleSelector()
                                         }
                                     },
                                 )
@@ -1053,20 +1120,52 @@ fun FlagshipPlayerScreen(
                             .fillMaxWidth(),
                     ) {
                         Box(
-                            modifier = Modifier.graphicsLayer {
-                                alpha = playerOnlyAlpha
-                                letTouchesThroughWhenHidden()
-                            },
+                            modifier = Modifier
+                                .offset { IntOffset(0, controlsShiftPx.roundToInt()) }
+                                .studioAnchor(studioAnchors) { a, r -> if (!flagshipEditorOpen) a.songInfo = r }
+                                .graphicsLayer {
+                                    alpha = playerOnlyAlpha
+                                    letTouchesThroughWhenHidden()
+                                },
                         ) {
                             FlagshipSongInfoRow(
                                 track = track,
                                 isFavorite = isFavorite,
                                 menuExpanded = expandMenuOpen,
+                                sideAction = menuLayout.side,
                                 onToggleFavorite = { MusicPlayerState.toggleFavorite(track) },
+                                onSideAction = {
+                                    when (menuLayout.side) {
+                                        FlagshipStudioMenuAction.FAVORITE -> MusicPlayerState.toggleFavorite(track)
+                                        FlagshipStudioMenuAction.SHUFFLE -> MusicPlayerState.toggleShuffle()
+                                        FlagshipStudioMenuAction.REPEAT -> MusicPlayerState.toggleRepeat()
+                                        FlagshipStudioMenuAction.LYRICS -> {
+                                            MusicPlayerState.queueOpen = false
+                                            MusicPlayerState.lyricsOpen = !isLyricsOpen
+                                        }
+                                        FlagshipStudioMenuAction.QUEUE -> {
+                                            MusicPlayerState.lyricsOpen = false
+                                            MusicPlayerState.queueOpen = !isQueueOpen
+                                        }
+                                        FlagshipStudioMenuAction.OUTPUT -> onOpenOutputPopup(chevronBounds.center.x, chevronBounds.top)
+                                        FlagshipStudioMenuAction.EQUALIZER -> onOpenEnginePopup(chevronBounds.center.x, chevronBounds.top)
+                                        FlagshipStudioMenuAction.DOWNLOAD -> MusicPlayerState.downloadTrack(context, track)
+                                        FlagshipStudioMenuAction.TRANSLATE_LYRICS -> {
+                                            SettingsStore.setBoolean(context, SettingsStore.KEY_LYRICS_TRANSLATION_ENABLED, !settingsState.lyricsTranslationEnabled)
+                                        }
+                                        FlagshipStudioMenuAction.OTHER_MENU, FlagshipStudioMenuAction.SLEEP_TIMER -> {
+                                            onOpenMoreMenu(chevronBounds.center.x, chevronBounds.top)
+                                        }
+                                    }
+                                },
                                 onToggleMenu = { ax, ay ->
                                     chevronBounds = Rect(ax - 18f, ay, ax + 18f, ay + 36f)
                                     expandMenuOpen = !expandMenuOpen
                                 },
+                                sideModifier = Modifier.studioPiece(studioPieces, StudioPieces.SIDE, studioAnchors),
+                                chevronModifier = Modifier.studioPiece(studioPieces, StudioPieces.CHEVRON, studioAnchors),
+                                onSidePlaced = { if (!studio.editing) studioAnchors.capture({ studioAnchors.sideButton = it }, it) },
+                                onChevronPlaced = { if (!studio.editing) studioAnchors.capture({ studioAnchors.chevron = it }, it) },
                                 onTitlePositioned = { titleSourceRect = it },
                             )
                         }
@@ -1082,6 +1181,17 @@ fun FlagshipPlayerScreen(
                                 positionMs = positionMs,
                                 durationMs = durationMs,
                                 onSeek = { MusicPlayerState.seekTo(it) },
+                                seekBarStyle = SeekBarStyle.fromPref(settingsState.flagshipSeekBarStyle),
+                                showEndTimestamp = settingsState.flagshipEndTimestamp,
+                                isPlaying = isPlaying,
+                                isLoading = isLoading,
+                                seekBarModifier = Modifier.studioPiece(studioPieces, StudioPieces.SEEK_BAR, studioAnchors),
+                                endTimeModifier = Modifier.studioPiece(studioPieces, StudioPieces.END_TIME, studioAnchors),
+                                onSeekBarPlaced = { if (!studio.editing) studioAnchors.capture({ studioAnchors.seekBar = it }, it) },
+                                onEndTimePlaced = { if (!studio.editing) studioAnchors.capture({ studioAnchors.endTime = it }, it) },
+                                modifier = Modifier
+                                    .offset { IntOffset(0, controlsShiftPx.roundToInt()) }
+                                    .studioAnchor(studioAnchors) { a, r -> if (!flagshipEditorOpen) a.slider = r },
                             )
 
                             val showVolume = !settingsState.hideVolumeBar
@@ -1117,6 +1227,10 @@ fun FlagshipPlayerScreen(
                                     }
                                 },
                                 onToggleRepeat = { MusicPlayerState.toggleRepeat() },
+                                modifier = Modifier
+                                    .offset { IntOffset(0, ((controlsShiftPx + cardGrowthPx) * 0.5f).roundToInt()) }
+                                    .studioAnchor(studioAnchors) { a, r -> if (!flagshipEditorOpen) a.transport = r }
+                                    .studioPiece(studioPieces, StudioPieces.TRANSPORT, studioAnchors),
                             )
 
                             // Lower deck (Volume slider + Bottom Card Deck / Pill Bar): slides down & fades cleanly in minimized Canvas mode
@@ -1161,7 +1275,10 @@ fun FlagshipPlayerScreen(
                                             },
                                             onLyricsPillBounds = { lyricsPillBounds = it },
                                             onQueuePillBounds = { queuePillBounds = it },
-                                            modifier = Modifier.padding(bottom = navBottomDp + 16.dp),
+                                            modifier = Modifier
+                                                .padding(bottom = navBottomDp + 16.dp)
+                                                .studioAnchor(studioAnchors) { a, r -> if (!flagshipEditorOpen) a.volumeBar = r }
+                                                .studioPiece(studioPieces, StudioPieces.VOLUME_BAR, studioAnchors),
                                         )
                                     } else {
                                         FlagshipPlayerCardDeck(
@@ -1170,6 +1287,7 @@ fun FlagshipPlayerScreen(
                                             translatedLines = songTranslations,
                                             replaceOriginal = settingsState.lyricsReplaceOriginal,
                                             expandedCard = settingsState.flagshipBarExpanded,
+                                            extraHeightDp = with(density) { cardGrowthPx.toDp() },
                                             positionProvider = { MusicPlayerState.positionMs },
                                             nextTrack = nextQueueTrack,
                                             lyricsProgress = if (activePageKind == 1) pageEased else 0f,
@@ -1191,12 +1309,15 @@ fun FlagshipPlayerScreen(
                                                 }
                                             },
                                             onCardRect = { cardDeckBounds = it },
-                                            onLongPress = onOpenCustomize,
-                                            modifier = Modifier.padding(
-                                                start = 26.dp,
-                                                end = 26.dp,
-                                                bottom = (navBottomDp + 18.dp).coerceAtLeast(18.dp),
-                                            ),
+                                            onLongPress = onOpenStyleSelector,
+                                            modifier = Modifier
+                                                .padding(
+                                                    start = 26.dp,
+                                                    end = 26.dp,
+                                                    bottom = (navBottomDp + 18.dp).coerceAtLeast(18.dp),
+                                                )
+                                                .studioAnchor(studioAnchors) { a, r -> if (!flagshipEditorOpen) a.card = r }
+                                                .studioPiece(studioPieces, StudioPieces.CARD_STACK, studioAnchors),
                                         )
                                     }
                                 }
@@ -1272,7 +1393,7 @@ fun FlagshipPlayerScreen(
             }
 
             // ── Layer 7: Top Bending Pull-Down Handle ──
-            if (spOver72) {
+            if (spOver72 && !flagshipEditorOpen) {
                 FlagshipPlayerHandle(
                     isSettledExpanded = spSettled,
                     statusTop = statusTopDp,
@@ -1288,6 +1409,10 @@ fun FlagshipPlayerScreen(
                     },
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
+            }
+
+            if (flagshipEditorOpen && spSettled) {
+                EditTiles(parts = studioParts, modifier = Modifier.fillMaxSize())
             }
 
             // Floating circular chevron action menu
@@ -1320,6 +1445,10 @@ fun FlagshipPlayerScreen(
                     }
                 },
                 onOpenOutput = { onOpenOutputPopup(chevronBounds.center.x, chevronBounds.top) },
+                onOpenEngine = { onOpenEnginePopup(chevronBounds.center.x, chevronBounds.top) },
+                onToggleTranslation = {
+                    SettingsStore.setBoolean(context, SettingsStore.KEY_LYRICS_TRANSLATION_ENABLED, !settingsState.lyricsTranslationEnabled)
+                },
                 onOpenCustomize = {
                     expandMenuOpen = false
                     MusicPlayerState.flagshipEditorOpen = true
@@ -1329,406 +1458,23 @@ fun FlagshipPlayerScreen(
             )
 
             if (flagshipEditorOpen && spSettled) {
-                FlagshipLiveEditorOverlay(
-                    statusTop = statusTopDp,
-                    navBottom = navBottomDp,
-                    selectedTarget = editorTarget,
-                    onSelectTarget = { editorTarget = it },
+                val previewLyric = MusicPlayerState.lyrics.firstOrNull { it.timeMs <= positionMs }?.text
+                    ?: MusicPlayerState.lyrics.firstOrNull()?.text
+                    ?: "Lyrics & Queue Card"
+                StudioEditOverlay(
+                    studio = studio,
+                    capture = studioCapture,
+                    anchors = studioAnchors,
+                    pieces = studioPieces,
+                    tweaks = layoutTweaks,
+                    menuLayout = menuLayout,
                     settingsState = settingsState,
-                    onDone = { MusicPlayerState.flagshipEditorOpen = false },
+                    artUrl = artUrl,
+                    previewLine = previewLyric,
+                    deviceName = audioOutputState.activeDevice?.name ?: audioOutputState.activeSummary,
+                    deviceIcon = audioOutputState.capsuleIconRes,
                     modifier = Modifier.fillMaxSize(),
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FlagshipLiveEditorOverlay(
-    statusTop: androidx.compose.ui.unit.Dp,
-    navBottom: androidx.compose.ui.unit.Dp,
-    selectedTarget: String,
-    onSelectTarget: (String) -> Unit,
-    settingsState: com.darkxvenom.itune.data.library.SettingsUiState,
-    onDone: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val view = LocalView.current
-    val borderStroke = Color.White.copy(alpha = 0.85f)
-    val dimBorder = Color.White.copy(alpha = 0.28f)
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.30f)),
-    ) {
-        // Top live editor bar: Done & Reset
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .padding(top = statusTop + 14.dp, start = FlagshipHorizontalPadding, end = FlagshipHorizontalPadding),
-        ) {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color(0xCC18181D))
-                    .border(0.8.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                    .clickable {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_BACKDROP, SettingsStore.FLAGSHIP_BACKDROP_AMBIENT)
-                        SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_COVER_STYLE, SettingsStore.FLAGSHIP_COVER_EDGE)
-                        SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_TRANSPORT, SettingsStore.FLAGSHIP_TRANSPORT_THREE)
-                        SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_BAR_STYLE, SettingsStore.FLAGSHIP_BAR_VOLUME)
-                        SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_BAR_EXPANDED, false)
-                        SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_SHOW_OUTPUT_PILL, true)
-                        SettingsStore.setBoolean(context, SettingsStore.KEY_HIDE_VOLUME_BAR, false)
-                        SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_MENU_SLOTS, SettingsStore.DEFAULT_FLAGSHIP_MENU_SLOTS)
-                    }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            ) {
-                Text("Reset", color = Color.White, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            }
-
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color(0xCC18181D))
-                    .border(0.8.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            ) {
-                Text("Tap region to customize", color = Color.White.copy(alpha = 0.88f), fontFamily = SFProDisplay, fontWeight = FontWeight.Medium, fontSize = 12.5.sp)
-            }
-
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .clickable {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        onDone()
-                    }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Text("Done", color = Color.Black, fontFamily = SFProDisplay, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            }
-        }
-
-        // Interactive zone selector directly matching the real live Flagship player layout
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = statusTop + 62.dp, bottom = navBottom + 16.dp, start = 18.dp, end = 18.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            // 1. Real Cover & Backdrop target zone
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clip(RoundedCornerShape(24.dp))
-                    .border(
-                        width = if (selectedTarget == "cover") 2.dp else 1.dp,
-                        color = if (selectedTarget == "cover") borderStroke else dimBorder,
-                        shape = RoundedCornerShape(24.dp),
-                    )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        onSelectTarget("cover")
-                    }
-                    .padding(14.dp),
-            ) {
-                FlagshipEditorZoneChip("Cover & Backdrop", active = selectedTarget == "cover", modifier = Modifier.align(Alignment.TopStart))
-                if (selectedTarget == "cover") {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Color(0xD916161B))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
-                            .padding(12.dp),
-                    ) {
-                        FlagshipEditorPillsRow(
-                            title = "Backdrop",
-                            options = listOf(
-                                SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
-                                SettingsStore.FLAGSHIP_BACKDROP_GRADIENT,
-                                SettingsStore.FLAGSHIP_BACKDROP_BLACK,
-                            ),
-                            selected = settingsState.flagshipBackdrop,
-                            onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_BACKDROP, it) },
-                        )
-                        FlagshipEditorPillsRow(
-                            title = "Cover",
-                            options = listOf(
-                                SettingsStore.FLAGSHIP_COVER_EDGE,
-                                SettingsStore.FLAGSHIP_COVER_SQUARED,
-                            ),
-                            selected = settingsState.flagshipCoverStyle,
-                            onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_COVER_STYLE, it) },
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            // 2. Real Song Row / Chevron Menu target zone
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .border(
-                        width = if (selectedTarget == "menu") 2.dp else 1.dp,
-                        color = if (selectedTarget == "menu") borderStroke else dimBorder,
-                        shape = RoundedCornerShape(18.dp),
-                    )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        onSelectTarget("menu")
-                    }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                FlagshipEditorZoneChip("Chevron Actions (Top 3 + More)", active = selectedTarget == "menu", modifier = Modifier.align(Alignment.CenterEnd))
-            }
-
-            if (selectedTarget == "menu") {
-                Spacer(Modifier.height(8.dp))
-                val activeSlots = settingsState.flagshipMenuSlots
-                    .split(',').map { it.trim().uppercase() }.filter { it.isNotEmpty() && it != "MORE" }.take(3).toSet()
-                val menuChoices = listOf(
-                    "FAVORITE" to "Favorite",
-                    "SHUFFLE" to "Shuffle",
-                    "REPEAT" to "Repeat",
-                    "LYRICS" to "Lyrics",
-                    "QUEUE" to "Queue",
-                    "OUTPUT" to "Output",
-                )
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xD916161B))
-                        .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
-                        .padding(12.dp),
-                ) {
-                    menuChoices.chunked(3).forEach { rowItems ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            rowItems.forEach { (id, label) ->
-                                val active = id in activeSlots
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(34.dp)
-                                        .clip(CircleShape)
-                                        .background(if (active) Color.White else Color.White.copy(alpha = 0.12f))
-                                        .clickable {
-                                            val next = if (active && activeSlots.size > 1) {
-                                                activeSlots - id
-                                            } else if (!active && activeSlots.size >= 3) {
-                                                (activeSlots.drop(1) + id).toSet()
-                                            } else {
-                                                activeSlots + id
-                                            }
-                                            SettingsStore.setString(
-                                                context,
-                                                SettingsStore.KEY_FLAGSHIP_MENU_SLOTS,
-                                                menuChoices.map { it.first }.filter { it in next }.joinToString(","),
-                                            )
-                                        },
-                                ) {
-                                    Text(label, color = if (active) Color.Black else Color.White, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            // 3. Real Transport Controls target zone
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(82.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .border(
-                        width = if (selectedTarget == "controls") 2.dp else 1.dp,
-                        color = if (selectedTarget == "controls") borderStroke else dimBorder,
-                        shape = RoundedCornerShape(20.dp),
-                    )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        onSelectTarget("controls")
-                    }
-                    .padding(10.dp),
-            ) {
-                FlagshipEditorZoneChip("Control Icons", active = selectedTarget == "controls", modifier = Modifier.align(Alignment.TopStart))
-            }
-
-            if (selectedTarget == "controls") {
-                Spacer(Modifier.height(8.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xD916161B))
-                        .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
-                        .padding(12.dp),
-                ) {
-                    FlagshipEditorPillsRow(
-                        title = "Layout",
-                        options = listOf(
-                            SettingsStore.FLAGSHIP_TRANSPORT_THREE,
-                            SettingsStore.FLAGSHIP_TRANSPORT_TEN_SEC,
-                            SettingsStore.FLAGSHIP_TRANSPORT_QUEUE_REPEAT,
-                        ),
-                        selected = settingsState.flagshipTransportLayout,
-                        onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_TRANSPORT, it) },
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            if (selectedTarget == "bar") {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xD916161B))
-                        .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
-                        .padding(12.dp),
-                ) {
-                    FlagshipEditorPillsRow(
-                        title = "Bottom Bar",
-                        options = listOf(
-                            SettingsStore.FLAGSHIP_BAR_VOLUME,
-                            SettingsStore.FLAGSHIP_BAR_STACK,
-                        ),
-                        selected = settingsState.flagshipBarStyle,
-                        onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_BAR_STYLE, it) },
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        val chips = listOf(
-                            Triple("Tall Card", settingsState.flagshipBarExpanded) {
-                                SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_BAR_EXPANDED, !settingsState.flagshipBarExpanded)
-                            },
-                            Triple("Output Pill", settingsState.flagshipShowOutputPill) {
-                                SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_SHOW_OUTPUT_PILL, !settingsState.flagshipShowOutputPill)
-                            },
-                            Triple("Hide Volume", settingsState.hideVolumeBar) {
-                                SettingsStore.setBoolean(context, SettingsStore.KEY_HIDE_VOLUME_BAR, !settingsState.hideVolumeBar)
-                            },
-                        )
-                        chips.forEach { (label, active, toggle) ->
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(34.dp)
-                                    .clip(CircleShape)
-                                    .background(if (active) Color.White else Color.White.copy(alpha = 0.12f))
-                                    .clickable(onClick = toggle),
-                            ) {
-                                Text(label, color = if (active) Color.Black else Color.White, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp)
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-            }
-
-            // 4. Real Bottom Bar / Deck target zone
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(104.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .border(
-                        width = if (selectedTarget == "bar") 2.dp else 1.dp,
-                        color = if (selectedTarget == "bar") borderStroke else dimBorder,
-                        shape = RoundedCornerShape(20.dp),
-                    )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        onSelectTarget("bar")
-                    }
-                    .padding(10.dp),
-            ) {
-                FlagshipEditorZoneChip("Bottom Bar & Deck", active = selectedTarget == "bar", modifier = Modifier.align(Alignment.TopStart))
-            }
-        }
-    }
-}
-
-@Composable
-private fun FlagshipEditorZoneChip(
-    label: String,
-    active: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(if (active) Color.White else Color(0xCC18181D))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-    ) {
-        Text(
-            text = label,
-            color = if (active) Color.Black else Color.White,
-            fontFamily = SFProDisplay,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 11.sp,
-        )
-    }
-}
-
-@Composable
-private fun FlagshipEditorPillsRow(
-    title: String,
-    options: List<String>,
-    selected: String,
-    onSelect: (String) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, color = Color.White.copy(alpha = 0.7f), fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            options.forEach { option ->
-                val isSelected = option == selected
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(34.dp)
-                        .clip(CircleShape)
-                        .background(if (isSelected) Color.White else Color.White.copy(alpha = 0.12f))
-                        .clickable { onSelect(option) },
-                ) {
-                    Text(option, color = if (isSelected) Color.Black else Color.White, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
             }
         }
     }

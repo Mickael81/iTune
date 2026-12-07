@@ -151,6 +151,7 @@ import coil.compose.AsyncImage
 import com.darkxvenom.itune.R
 import com.darkxvenom.itune.audio.AudioEngineManager
 import com.darkxvenom.itune.backend.MusicCacheManager
+import com.darkxvenom.itune.backend.lyrics.LyricsTranslationHelper
 import com.darkxvenom.itune.audio.AudioEngineUiState
 import com.darkxvenom.itune.audio.AudioOutputManager
 import com.darkxvenom.itune.data.auth.GoogleAccountSession
@@ -709,11 +710,12 @@ fun AppleSettingsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background)
-                        .layerBackdrop(appBackdrop)
                         .hazeSource(state = hazeState),
                 ) {
                     SettingsBlackGlassBackdrop(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .layerBackdrop(appBackdrop),
                     )
 
                     val recommendedItems = remember(
@@ -864,15 +866,17 @@ fun AppleSettingsScreen(
                             }
                         }
                     } else {
-                        val searchSpacerHeight by animateDpAsState(
-                            targetValue = if (isSearchMode) {
-                                statusBarTop + SettingsSearchTopClearance + SettingsSearchFieldHeight + 16.dp
-                            } else {
-                                rootExpandedTopBarHeight
-                            },
-                            animationSpec = tween(durationMillis = 360, easing = SettingsCollapseEasing),
-                            label = "settingsTopSpacer",
-                        )
+                        val isSearching = trimmedQuery.isNotEmpty()
+                        LaunchedEffect(isSearching) {
+                            if (isSearching) {
+                                rootScrollState.scrollTo(0)
+                            }
+                        }
+                        val searchSpacerHeight = if (isSearchMode) {
+                            statusBarTop + SettingsSearchTopClearance + SettingsSearchFieldHeight + 16.dp
+                        } else {
+                            rootExpandedTopBarHeight
+                        }
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -881,63 +885,105 @@ fun AppleSettingsScreen(
                         ) {
                             Spacer(Modifier.height(searchSpacerHeight))
 
-                            AnimatedContent(
-                                targetState = trimmedQuery.isNotEmpty(),
-                                transitionSpec = {
-                                    fadeIn(tween(180)) togetherWith fadeOut(tween(140))
-                                },
-                                label = "settingsRootSearchSwitch",
-                            ) { showingSearchResults ->
-                                if (showingSearchResults) {
-                                    Column(
-                                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        if (totalMatchedCount == 0) {
-                                            Spacer(Modifier.height(6.dp))
-                                            LibraryGlassEmptyCard(
-                                                icon = ITubeIcons.Search,
-                                                title = "No Settings Found",
-                                                subtitle = "No options matched \"$trimmedQuery\". Try searching Audio, Lossless, Wi-Fi, or Avatar.",
-                                                accent = LibraryCrimsonAccent,
-                                                actionLabel = "Clear Search",
-                                                onAction = { searchQuery = "" },
-                                            )
-                                        } else {
-                                            Text(
-                                                text = stringResource(R.string.ui_found, totalMatchedCount).uppercase(),
-                                                color = Color(0xFF8E8E93),
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                letterSpacing = 0.8.sp,
-                                                modifier = Modifier.padding(start = 28.dp, bottom = 2.dp),
-                                            )
-                                            if (showAccountMatch) {
-                                                SettingsCategoryBubble(
-                                                    title = "Account & Cloud Sync (${state.displayName})",
-                                                    iconRes = R.drawable.ic_settings_profile_name,
-                                                    onClick = {
-                                                        haptics.play(Haptic.Tap)
-                                                        showProfileAccount = true
-                                                    },
+                            if (isSearching) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    if (totalMatchedCount == 0) {
+                                        Spacer(Modifier.height(6.dp))
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = SettingsHorizontalPadding)
+                                                .clip(RoundedCornerShape(22.dp))
+                                                .background(Color(0xFF1C1C1E))
+                                                .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                                                .padding(horizontal = 24.dp, vertical = 28.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xFF2C2C2E)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = ITubeIcons.Search,
+                                                    contentDescription = null,
+                                                    tint = AppleMusicRed,
+                                                    modifier = Modifier.size(22.dp),
                                                 )
                                             }
-                                            filteredEntries.forEach { (entry, sectionTitle) ->
-                                                SettingsSearchResultCard(
-                                                    entry = entry,
-                                                    sectionTitle = sectionTitle,
-                                                    haptics = haptics,
-                                                    onOpenPicker = { picker -> activePicker = picker },
+                                            Spacer(Modifier.height(14.dp))
+                                            Text(
+                                                text = "No Settings Found",
+                                                fontFamily = LocalAppFontFamily.current,
+                                                color = Color.White,
+                                                fontSize = 17.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(
+                                                text = "No options matched \"$trimmedQuery\". Try searching Audio, Lyrics, Blur, or Avatar.",
+                                                fontFamily = LocalAppFontFamily.current,
+                                                color = Color(0xFF8E8E93),
+                                                fontSize = 14.sp,
+                                                textAlign = TextAlign.Center,
+                                            )
+                                            Spacer(Modifier.height(16.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xFF2C2C2E))
+                                                    .clickable { searchQuery = "" }
+                                                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                                            ) {
+                                                Text(
+                                                    text = "Clear Search",
+                                                    fontFamily = LocalAppFontFamily.current,
+                                                    color = AppleMusicRed,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.SemiBold,
                                                 )
                                             }
                                         }
-                                        Spacer(Modifier.height(bottomPadding))
+                                    } else {
+                                        Text(
+                                            text = stringResource(R.string.ui_found, totalMatchedCount).uppercase(),
+                                            color = Color(0xFF8E8E93),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.8.sp,
+                                            modifier = Modifier.padding(start = 28.dp, bottom = 2.dp),
+                                        )
+                                        if (showAccountMatch) {
+                                            SettingsCategoryBubble(
+                                                title = "Account & Cloud Sync (${state.displayName})",
+                                                iconRes = R.drawable.ic_settings_profile_name,
+                                                onClick = {
+                                                    haptics.play(Haptic.Tap)
+                                                    showProfileAccount = true
+                                                },
+                                            )
+                                        }
+                                        filteredEntries.forEach { (entry, sectionTitle) ->
+                                            SettingsSearchResultCard(
+                                                entry = entry,
+                                                sectionTitle = sectionTitle,
+                                                haptics = haptics,
+                                                onOpenPicker = { picker -> activePicker = picker },
+                                            )
+                                        }
                                     }
-                                } else {
-                                    Column(
-                                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
+                                    Spacer(Modifier.height(bottomPadding))
+                                }
+                            } else {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
                                         // Top Account Hero Card with Name, Profile Avatar & Sync Status
                                         val totalProfiles = ytAccountState.accounts.sumOf { acc -> acc.profiles.size.coerceAtLeast(1) }
                                         val resolvedSubtitle = if (ytAccountState.isSignedIn) {
@@ -1061,7 +1107,6 @@ fun AppleSettingsScreen(
                             }
                         }
                     }
-                }
 
                 if (openSection != null) {
                     LabCollapsingTopBar(
@@ -1541,10 +1586,11 @@ private fun SettingsSearchGlassTopBar(
     val liftPx = with(density) { (SettingsTitleBlockHeight / 2 - markSizeDp / 2).toPx() }
     val avatarDropPx = with(density) { (SettingsSearchFieldHeight / 2 - SettingsTitleBlockHeight / 2).toPx() }
 
+    val reduceBlur = LocalReduceDynamicBlur.current
     Box(modifier = modifier.fillMaxWidth()) {
         // Persistent status bar scrim + progressive blur covering the whole header during scroll
         val showGlass by remember { derivedStateOf { collapse.value > 0.01f } }
-        if (showGlass) {
+        if (showGlass && !reduceBlur) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1606,7 +1652,7 @@ private fun SettingsSearchGlassTopBar(
                         scaleX = s
                         scaleY = s
                         transformOrigin = TransformOrigin(0f, 0.5f)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && a > 0.001f && cp > 0.02f) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !reduceBlur && a > 0.001f && cp > 0.02f) {
                             val blurPx = ((lerp(0f, 14f, cp)) / 3f).roundToInt() * 3f
                             renderEffect = FlagshipBlurCache.get(blurPx, TileMode.Decal)
                         } else {
@@ -4308,8 +4354,115 @@ private fun buildSettingsSections(
         ),
     SettingsSection(
         id = "content_settings",
-        title = context.getString(R.string.settings_content),
+        title = "Lyrics & Languages",
         entries = listOf(
+            SettingsEntry.Action(
+                id = "lyrics_providers",
+                title = context.getString(R.string.settings_lyrics_providers),
+                subtitle = context.getString(R.string.settings_text_2707ccbc8e),
+                iconRes = R.drawable.lyrics,
+                keywords = listOf(
+                    "lyrics", "providers", "lrclib", "kugou", "simpmusic",
+                    "subtitles", "betterlyrics", "youly", "megalobiz",
+                    "paxsenix", "portato", "unison", "sources", "priority", "translation", "ai"
+                ),
+                trailingValue = context.getString(R.string.settings_active_lyrics_providers, state.lyricsProviderOrder.count { it !in state.disabledLyricsProviders }),
+                onAction = onOpenLyricsSettings,
+            ),
+            SettingsEntry.Toggle(
+                id = "lyrics_translation_enabled",
+                title = "AI Lyrics Translation",
+                subtitle = "Translate song lyrics line-by-line (${state.lyricsTranslationProvider})",
+                iconRes = R.drawable.ic_settings_lyrics,
+                keywords = listOf("lyrics", "translation", "translate", "ai", "openrouter", "gemini", "openai", "claude"),
+                checked = state.lyricsTranslationEnabled,
+                onToggle = { onToggleBool(SettingsStore.KEY_LYRICS_TRANSLATION_ENABLED, it) },
+            ),
+            SettingsEntry.Picker(
+                id = "lyrics_translate_language",
+                title = "Lyrics Translation Language",
+                subtitle = LyricsTranslationHelper.AiTranslationLanguages[state.lyricsTranslateLanguage] ?: state.lyricsTranslateLanguage,
+                iconRes = R.drawable.ic_settings_content_language,
+                keywords = listOf("lyrics", "translation", "translate", "language", "hinglish", "hindi", "english"),
+                currentValue = LyricsTranslationHelper.AiTranslationLanguages[state.lyricsTranslateLanguage] ?: state.lyricsTranslateLanguage,
+                description = "Select target language for AI-translated lyrics in Now Playing",
+                options = LyricsTranslationHelper.AiTranslationLanguages.entries.map { (code, label) ->
+                    SettingsOptionChoice(label, code)
+                },
+                onSelect = { chosenLabel ->
+                    val code = LyricsTranslationHelper.AiTranslationLanguages.entries
+                        .firstOrNull { it.value == chosenLabel || it.key == chosenLabel }
+                        ?.key ?: chosenLabel
+                    onSelectString(SettingsStore.KEY_LYRICS_TRANSLATE_LANGUAGE, code)
+                },
+            ),
+            SettingsEntry.Picker(
+                id = "lyrics_translate_mode",
+                title = "Translation Mode",
+                subtitle = LyricsTranslationHelper.TRANSLATION_MODES.firstOrNull { it.first == state.lyricsTranslateMode }?.second
+                    ?: state.lyricsTranslateMode,
+                iconRes = R.drawable.ic_settings_lyrics,
+                keywords = listOf("lyrics", "translation", "mode", "literal", "hinglish", "romanized", "transcribed"),
+                currentValue = state.lyricsTranslateMode,
+                description = "Choose how AI translates or transliterates lyrics",
+                options = LyricsTranslationHelper.TRANSLATION_MODES.map { (mode, desc) ->
+                    SettingsOptionChoice(mode, desc)
+                },
+                onSelect = { chosen ->
+                    onSelectString(SettingsStore.KEY_LYRICS_TRANSLATE_MODE, chosen)
+                },
+            ),
+            SettingsEntry.Toggle(
+                id = "lyrics_replace_original",
+                title = "Replace Original Lyrics",
+                subtitle = "Show only translated text instead of bilingual lines",
+                iconRes = R.drawable.ic_settings_lyrics,
+                keywords = listOf("lyrics", "replace", "original", "translation", "bilingual"),
+                checked = state.lyricsReplaceOriginal,
+                onToggle = { onToggleBool(SettingsStore.KEY_LYRICS_REPLACE_ORIGINAL, it) },
+            ),
+            SettingsEntry.Action(
+                id = "lyrics_ai_setup",
+                title = "Translation API & Model Setup",
+                subtitle = "${state.lyricsTranslationProvider} • ${state.lyricsTranslationModel.ifBlank { LyricsTranslationHelper.defaultModel(state.lyricsTranslationProvider) }}",
+                iconRes = R.drawable.ic_settings_lyrics,
+                keywords = listOf("api", "key", "gemini", "openai", "claude", "openrouter", "model", "prompt", "translation"),
+                trailingValue = if (state.lyricsTranslationApiKey.isNotBlank()) "Configured" else "Setup",
+                onAction = onOpenLyricsSettings,
+            ),
+            SettingsEntry.Toggle(
+                id = "time_synced_lyrics",
+                title = context.getString(R.string.settings_time_synced_lyrics),
+                subtitle = context.getString(R.string.settings_follow_word_and_line_lyrics_in_real_time),
+                iconRes = R.drawable.ic_settings_lyrics,
+                keywords = listOf("lyrics", "sing", "karaoke", "text"),
+                checked = state.timeSyncedLyrics,
+                onToggle = { onToggleBool(SettingsStore.KEY_TIME_SYNCED_LYRICS, it) },
+            ),
+            SettingsEntry.Picker(
+                id = "lyrics_animation_style",
+                title = "Lyrics animation style",
+                subtitle = if (state.lyricsAnimationStyle == SettingsStore.LYRICS_ANIM_APPLE) {
+                    "Apple • Spring-driven word rise, held-note glow & karaoke sweep"
+                } else {
+                    "Classic • Smooth karaoke highlight & word scaling"
+                },
+                iconRes = R.drawable.ic_settings_lyrics,
+                keywords = listOf("lyrics", "animation", "style", "classic", "apple", "karaoke", "spring", "glow", "sing"),
+                currentValue = state.lyricsAnimationStyle,
+                description = "Choose how time-synced lyrics animate word by word during playback",
+                options = listOf(
+                    SettingsOptionChoice(
+                        SettingsStore.LYRICS_ANIM_CLASSIC,
+                        "Smooth karaoke highlight and subtle word elevation (default)"
+                    ),
+                    SettingsOptionChoice(
+                        SettingsStore.LYRICS_ANIM_APPLE,
+                        "Spring-driven word rise, held-note bloom glow, and live sweep"
+                    ),
+                ),
+                onSelect = { onSelectString(SettingsStore.KEY_LYRICS_ANIMATION_STYLE, it) },
+            ),
             SettingsEntry.Picker(
                 id = "content_language",
                 title = context.getString(R.string.settings_default_content_language),
@@ -4606,39 +4759,6 @@ private fun buildSettingsSections(
                 checked = state.hideStatusBar,
                 onToggle = { onToggleBool(SettingsStore.KEY_HIDE_STATUS_BAR, it) },
             ),
-            SettingsEntry.Toggle(
-                id = "time_synced_lyrics",
-                title = context.getString(R.string.settings_time_synced_lyrics),
-                subtitle = context.getString(R.string.settings_follow_word_and_line_lyrics_in_real_time),
-                iconRes = R.drawable.ic_settings_lyrics,
-                keywords = listOf("lyrics", "sing", "karaoke", "text"),
-                checked = state.timeSyncedLyrics,
-                onToggle = { onToggleBool(SettingsStore.KEY_TIME_SYNCED_LYRICS, it) },
-            ),
-            SettingsEntry.Picker(
-                id = "lyrics_animation_style",
-                title = "Lyrics animation style",
-                subtitle = if (state.lyricsAnimationStyle == SettingsStore.LYRICS_ANIM_APPLE) {
-                    "Apple • Spring-driven word rise, held-note glow & karaoke sweep"
-                } else {
-                    "Classic • Smooth karaoke highlight & word scaling"
-                },
-                iconRes = R.drawable.ic_settings_lyrics,
-                keywords = listOf("lyrics", "animation", "style", "classic", "apple", "karaoke", "spring", "glow", "sing"),
-                currentValue = state.lyricsAnimationStyle,
-                description = "Choose how time-synced lyrics animate word by word during playback",
-                options = listOf(
-                    SettingsOptionChoice(
-                        SettingsStore.LYRICS_ANIM_CLASSIC,
-                        "Smooth karaoke highlight and subtle word elevation (default)"
-                    ),
-                    SettingsOptionChoice(
-                        SettingsStore.LYRICS_ANIM_APPLE,
-                        "Spring-driven word rise, held-note bloom glow, and live sweep"
-                    ),
-                ),
-                onSelect = { onSelectString(SettingsStore.KEY_LYRICS_ANIMATION_STYLE, it) },
-            ),
             SettingsEntry.Picker(
                 id = "app_font",
                 title = context.getString(R.string.settings_app_font),
@@ -4651,19 +4771,6 @@ private fun buildSettingsSections(
                     SettingsOptionChoice(font.label, "Use ${font.label} throughout the app")
                 },
                 onSelect = { onSelectString(SettingsStore.KEY_APP_FONT, it) },
-            ),
-            SettingsEntry.Action(
-                id = "lyrics_providers",
-                title = context.getString(R.string.settings_lyrics_providers),
-                subtitle = context.getString(R.string.settings_text_2707ccbc8e),
-                iconRes = R.drawable.lyrics,
-                keywords = listOf(
-                    "lyrics", "providers", "lrclib", "kugou", "simpmusic",
-                    "subtitles", "betterlyrics", "youly", "megalobiz",
-                    "paxsenix", "portato", "unison", "sources", "priority"
-                ),
-                trailingValue = context.getString(R.string.settings_active_lyrics_providers, state.lyricsProviderOrder.count { it !in state.disabledLyricsProviders }),
-                onAction = onOpenLyricsSettings,
             ),
             SettingsEntry.Toggle(
                 id = "liquid_glass",

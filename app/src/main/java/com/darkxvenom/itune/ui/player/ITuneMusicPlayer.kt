@@ -2330,6 +2330,10 @@ fun ITuneMusicPlayer(
                 onOpenCustomize = {
                     MusicPlayerState.flagshipEditorOpen = true
                 },
+                onOpenStyleSelector = {
+                    context.playHoldRampHaptic()
+                    studioController.open()
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(68f),

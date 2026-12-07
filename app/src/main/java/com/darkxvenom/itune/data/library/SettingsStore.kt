@@ -102,6 +102,11 @@ data class SettingsUiState(
     val flagshipBarExpanded: Boolean = false,
     val flagshipShowOutputPill: Boolean = true,
     val flagshipMenuSlots: String = SettingsStore.DEFAULT_FLAGSHIP_MENU_SLOTS,
+    val flagshipSideButton: String = "FAVORITE",
+    val flagshipSeekBarStyle: String = SettingsStore.SEEK_BAR_DEFAULT,
+    val flagshipEndTimestamp: Boolean = false,
+    val flagshipControlsShiftPx: Float = 0f,
+    val flagshipCardGrowthPx: Float = 0f,
     val playerDynamicColoring: Boolean = true,
     val fullScreenCoverArt: Boolean = true,
     val coverCornerRadius: Int = 8,
@@ -312,7 +317,16 @@ object SettingsStore {
     const val KEY_FLAGSHIP_BAR_EXPANDED = "flagship_bar_expanded"
     const val KEY_FLAGSHIP_SHOW_OUTPUT_PILL = "flagship_show_output_pill"
     const val KEY_FLAGSHIP_MENU_SLOTS = "flagship_menu_slots"
-    const val DEFAULT_FLAGSHIP_MENU_SLOTS = "FAVORITE,SHUFFLE,REPEAT,LYRICS,QUEUE"
+    const val DEFAULT_FLAGSHIP_MENU_SLOTS = "OTHER_MENU,SLEEP_TIMER,LYRICS,REPEAT"
+    const val KEY_FLAGSHIP_SIDE_BUTTON = "flagship_side_button"
+    const val KEY_FLAGSHIP_SEEK_BAR_STYLE = "flagship_seek_bar_style"
+    const val SEEK_BAR_DEFAULT = "Default"
+    const val SEEK_BAR_M3_EXPRESSIVE_1 = "Material 3 Expressive 1"
+    const val SEEK_BAR_M3_EXPRESSIVE_2 = "Material 3 Expressive slider 2"
+    const val SEEK_BAR_PLAIN = "Plain"
+    const val KEY_FLAGSHIP_END_TIMESTAMP = "flagship_end_timestamp"
+    const val KEY_FLAGSHIP_CONTROLS_SHIFT = "flagship_controls_shift"
+    const val KEY_FLAGSHIP_CARD_GROWTH = "flagship_card_growth"
     const val KEY_DISABLE_BLUR_EFFECTS = "disable_blur_effects"
     const val KEY_LIQUID_GLASS = "liquid_glass_chrome"
 
@@ -507,11 +521,14 @@ object SettingsStore {
             KEY_FULL_SCREEN_COVER_ART -> cur.copy(fullScreenCoverArt = value)
             KEY_FLAGSHIP_BAR_EXPANDED -> cur.copy(flagshipBarExpanded = value)
             KEY_FLAGSHIP_SHOW_OUTPUT_PILL -> cur.copy(flagshipShowOutputPill = value)
+            KEY_FLAGSHIP_END_TIMESTAMP -> cur.copy(flagshipEndTimestamp = value)
             KEY_HIDE_QUALITY_TAG -> cur.copy(hideQualityTag = value)
             KEY_HIDE_VOLUME_BAR -> cur.copy(hideVolumeBar = value)
             KEY_LIQUID_GLASS_NAV -> cur.copy(liquidGlassNav = value)
             KEY_HIDE_STATUS_BAR -> cur.copy(hideStatusBar = value)
             KEY_TIME_SYNCED_LYRICS -> cur.copy(timeSyncedLyrics = value)
+            KEY_LYRICS_TRANSLATION_ENABLED -> cur.copy(lyricsTranslationEnabled = value)
+            KEY_LYRICS_REPLACE_ORIGINAL -> cur.copy(lyricsReplaceOriginal = value)
             KEY_STANDBY_SCREEN_SAVER -> cur.copy(standbyScreenSaver = value)
             KEY_STANDBY_KEEP_AWAKE -> cur.copy(standbyKeepAwake = value)
             KEY_IPOD_TALL_SCREEN -> cur.copy(ipodTallScreen = value)
@@ -573,6 +590,8 @@ object SettingsStore {
         val cur = _state.value
         _state.value = when (key) {
             KEY_BLUR_STRENGTH_PX -> cur.copy(blurStrengthPx = value.coerceIn(10f, 50f))
+            KEY_FLAGSHIP_CONTROLS_SHIFT -> cur.copy(flagshipControlsShiftPx = value)
+            KEY_FLAGSHIP_CARD_GROWTH -> cur.copy(flagshipCardGrowthPx = value)
             KEY_ANIMATION_SPEED -> cur.copy(animationSpeed = value.coerceIn(0.5f, 2.0f))
             else -> cur
         }
@@ -609,6 +628,9 @@ object SettingsStore {
             KEY_PLAYER_TYPE -> cur.copy(playerType = if (normalized.equals("Static", ignoreCase = true)) "Static" else "Dynamic")
             KEY_PLAYER_STYLE -> cur.copy(playerStyle = normalized)
             KEY_LYRICS_ANIMATION_STYLE -> cur.copy(lyricsAnimationStyle = normalized)
+            KEY_LYRICS_TRANSLATE_LANGUAGE -> cur.copy(lyricsTranslateLanguage = normalized)
+            KEY_LYRICS_TRANSLATE_MODE -> cur.copy(lyricsTranslateMode = normalized)
+            KEY_LYRICS_TRANSLATION_PROVIDER -> cur.copy(lyricsTranslationProvider = normalized)
             KEY_STANDBY_CLOCK_FACE -> cur.copy(standbyClockFace = normalized)
             KEY_STANDBY_NIGHT_TINT -> cur.copy(standbyNightTint = normalized)
             KEY_IPOD_THEME -> cur.copy(ipodTheme = normalized)
@@ -618,6 +640,8 @@ object SettingsStore {
             KEY_FLAGSHIP_TRANSPORT -> cur.copy(flagshipTransportLayout = normalized)
             KEY_FLAGSHIP_BAR_STYLE -> cur.copy(flagshipBarStyle = normalized)
             KEY_FLAGSHIP_MENU_SLOTS -> cur.copy(flagshipMenuSlots = normalized)
+            KEY_FLAGSHIP_SIDE_BUTTON -> cur.copy(flagshipSideButton = normalized)
+            KEY_FLAGSHIP_SEEK_BAR_STYLE -> cur.copy(flagshipSeekBarStyle = normalized)
             KEY_TOP_CARD_TYPE -> cur.copy(
                 topCardType = when {
                     normalized.equals(TOP_CARD_TYPE_LANDSCAPE, ignoreCase = true) -> TOP_CARD_TYPE_LANDSCAPE
@@ -1056,6 +1080,13 @@ object SettingsStore {
             flagshipShowOutputPill = p.getBoolean(KEY_FLAGSHIP_SHOW_OUTPUT_PILL, true),
             flagshipMenuSlots = p.getString(KEY_FLAGSHIP_MENU_SLOTS, DEFAULT_FLAGSHIP_MENU_SLOTS)
                 ?.takeIf { it.isNotBlank() } ?: DEFAULT_FLAGSHIP_MENU_SLOTS,
+            flagshipSideButton = p.getString(KEY_FLAGSHIP_SIDE_BUTTON, "FAVORITE")
+                ?.takeIf { it.isNotBlank() } ?: "FAVORITE",
+            flagshipSeekBarStyle = p.getString(KEY_FLAGSHIP_SEEK_BAR_STYLE, SEEK_BAR_DEFAULT)
+                ?.takeIf { it.isNotBlank() } ?: SEEK_BAR_DEFAULT,
+            flagshipEndTimestamp = p.getBoolean(KEY_FLAGSHIP_END_TIMESTAMP, false),
+            flagshipControlsShiftPx = p.getFloat(KEY_FLAGSHIP_CONTROLS_SHIFT, 0f),
+            flagshipCardGrowthPx = p.getFloat(KEY_FLAGSHIP_CARD_GROWTH, 0f),
             playerDynamicColoring = p.getBoolean(KEY_PLAYER_DYNAMIC_COLORING, true),
             fullScreenCoverArt = p.getBoolean(KEY_FULL_SCREEN_COVER_ART, true),
             coverCornerRadius = p.getInt(KEY_COVER_CORNER_RADIUS, 8),

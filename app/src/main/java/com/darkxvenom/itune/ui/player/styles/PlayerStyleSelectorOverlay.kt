@@ -917,7 +917,7 @@ fun PlayerStyleSelectorOverlay(
                 ) {
                     val canCustomize = focusedItem.customizable
                     SelectorActionButton(
-                        label = "Customize",
+                        label = "Edit",
                         enabled = active && canCustomize,
                         dimmed = !canCustomize,
                         onClick = {

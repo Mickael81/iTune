@@ -129,10 +129,14 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import com.darkxvenom.itune.ui.player.studio.FlagshipStudioMenuAction
+import com.darkxvenom.itune.ui.player.studio.SeekBarStyle
+import com.darkxvenom.itune.ui.player.studio.SeekBarTrack
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -942,6 +946,14 @@ internal fun FlagshipProgressSlider(
     positionMs: Long,
     durationMs: Long,
     onSeek: (Long) -> Unit,
+    seekBarStyle: SeekBarStyle = SeekBarStyle.DEFAULT,
+    showEndTimestamp: Boolean = false,
+    isPlaying: Boolean = true,
+    isLoading: Boolean = false,
+    seekBarModifier: Modifier = Modifier,
+    endTimeModifier: Modifier = Modifier,
+    onSeekBarPlaced: (LayoutCoordinates) -> Unit = {},
+    onEndTimePlaced: (LayoutCoordinates) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
@@ -979,7 +991,11 @@ internal fun FlagshipProgressSlider(
     )
 
     val elapsedText = makeStyleTimeString(effectivePosMs)
-    val remainingText = "-${makeStyleTimeString((safeDuration - effectivePosMs).coerceAtLeast(0L))}"
+    val remainingText = if (showEndTimestamp) {
+        makeStyleTimeString(safeDuration)
+    } else {
+        "-${makeStyleTimeString((safeDuration - effectivePosMs).coerceAtLeast(0L))}"
+    }
 
     Column(
         modifier = modifier
@@ -989,9 +1005,10 @@ internal fun FlagshipProgressSlider(
         // Seek track with generous vertical touch area
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier
+            modifier = seekBarModifier
                 .fillMaxWidth()
                 .height(26.dp)
+                .onGloballyPositioned(onSeekBarPlaced)
                 .seekRubberStretch(stretch, draggedState, stretchSettle, scope)
                 .pointerInput(safeDuration) {
                     awaitEachGesture {
@@ -1031,27 +1048,39 @@ internal fun FlagshipProgressSlider(
                     }
                 },
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val trackH = SeekRestHeight.toPx() + (SeekHeldHeight.toPx() - SeekRestHeight.toPx()) * expand
-                val top = (size.height - trackH) * 0.5f
-                val corner = CornerRadius(trackH * 0.5f, trackH * 0.5f)
-                // Inactive track
-                drawRoundRect(
-                    color = Color.White.copy(alpha = 0.24f),
-                    topLeft = Offset(0f, top),
-                    size = Size(size.width, trackH),
-                    cornerRadius = corner,
-                )
-                // Active filled pill
-                val fillW = (size.width * displayedFraction).coerceIn(0f, size.width)
-                if (fillW > 0.5f) {
+            if (seekBarStyle == SeekBarStyle.DEFAULT) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val trackH = SeekRestHeight.toPx() + (SeekHeldHeight.toPx() - SeekRestHeight.toPx()) * expand
+                    val top = (size.height - trackH) * 0.5f
+                    val corner = CornerRadius(trackH * 0.5f, trackH * 0.5f)
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.72f + 0.28f * expand),
+                        color = Color.White.copy(alpha = 0.24f),
                         topLeft = Offset(0f, top),
-                        size = Size(fillW, trackH),
+                        size = Size(size.width, trackH),
                         cornerRadius = corner,
                     )
+                    val fillW = (size.width * displayedFraction).coerceIn(0f, size.width)
+                    if (fillW > 0.5f) {
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.72f + 0.28f * expand),
+                            topLeft = Offset(0f, top),
+                            size = Size(fillW, trackH),
+                            cornerRadius = corner,
+                        )
+                    }
                 }
+            } else {
+                SeekBarTrack(
+                    style = seekBarStyle,
+                    fractionProvider = { displayedFraction },
+                    activeColor = Color.White.copy(alpha = 0.85f + 0.15f * expand),
+                    inactiveColor = Color.White.copy(alpha = 0.24f),
+                    animateWave = isPlaying,
+                    active = dragging,
+                    loading = isLoading,
+                    expandProvider = { expand },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
 
@@ -1088,15 +1117,17 @@ internal fun FlagshipProgressSlider(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 12.sp,
                 style = TextStyle(fontFeatureSettings = "tnum"),
-                modifier = Modifier.graphicsLayer {
-                    val s = stretch.floatValue
-                    if (s > 0f) translationX = s
-                    translationY = TimeDrop.toPx() * expand
-                    val scale = 1f + TimeGrow * expand
-                    scaleX = scale
-                    scaleY = scale
-                    transformOrigin = TransformOrigin(1f, 0.5f)
-                },
+                modifier = endTimeModifier
+                    .onGloballyPositioned(onEndTimePlaced)
+                    .graphicsLayer {
+                        val s = stretch.floatValue
+                        if (s > 0f) translationX = s
+                        translationY = TimeDrop.toPx() * expand
+                        val scale = 1f + TimeGrow * expand
+                        scaleX = scale
+                        scaleY = scale
+                        transformOrigin = TransformOrigin(1f, 0.5f)
+                    },
             )
         }
     }
@@ -1155,6 +1186,12 @@ internal fun FlagshipSongInfoRow(
     menuExpanded: Boolean,
     onToggleFavorite: () -> Unit,
     onToggleMenu: (anchorX: Float, anchorY: Float) -> Unit,
+    sideAction: FlagshipStudioMenuAction = FlagshipStudioMenuAction.FAVORITE,
+    onSideAction: () -> Unit = onToggleFavorite,
+    sideModifier: Modifier = Modifier,
+    chevronModifier: Modifier = Modifier,
+    onSidePlaced: (LayoutCoordinates) -> Unit = {},
+    onChevronPlaced: (LayoutCoordinates) -> Unit = {},
     onTitlePositioned: (Rect) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -1224,11 +1261,13 @@ internal fun FlagshipSongInfoRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Favorite Heart button (exact flagship_heart / flagship_heart_outline)
+            // Configurable side action button beside the chevron (defaults to Favorite)
+            val isSideFav = sideAction == FlagshipStudioMenuAction.FAVORITE
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier
+                modifier = sideModifier
                     .size(34.dp)
+                    .onGloballyPositioned(onSidePlaced)
                     .graphicsLayer {
                         scaleX = favScale
                         scaleY = favScale
@@ -1237,16 +1276,20 @@ internal fun FlagshipSongInfoRow(
                     .background(Color.White.copy(alpha = 0.14f))
                     .clickable(interactionSource = favSource, indication = null) {
                         view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        onToggleFavorite()
+                        onSideAction()
                     },
             ) {
-                FlagshipHeartBurstEffect(active = isFavorite)
+                if (isSideFav) FlagshipHeartBurstEffect(active = isFavorite)
                 Icon(
                     painter = painterResource(
-                        if (isFavorite) R.drawable.flagship_heart else R.drawable.flagship_heart_outline,
+                        when {
+                            isSideFav && isFavorite -> R.drawable.flagship_heart
+                            isSideFav -> R.drawable.flagship_heart_outline
+                            else -> sideAction.icon
+                        },
                     ),
-                    contentDescription = if (isFavorite) "Remove favorite" else "Favorite",
-                    tint = if (isFavorite) Color(0xFFFF375F) else Color.White.copy(alpha = 0.92f),
+                    contentDescription = sideAction.label,
+                    tint = if (isSideFav && isFavorite) Color(0xFFFF375F) else Color.White.copy(alpha = 0.92f),
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -1254,9 +1297,12 @@ internal fun FlagshipSongInfoRow(
             // Expand Menu Chevron button (exact flagship_expand_less)
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier
+                modifier = chevronModifier
                     .size(34.dp)
-                    .onGloballyPositioned { chevronBounds = it.boundsInWindow() }
+                    .onGloballyPositioned { coords ->
+                        chevronBounds = coords.boundsInWindow()
+                        onChevronPlaced(coords)
+                    }
                     .graphicsLayer {
                         scaleX = menuScale
                         scaleY = menuScale
@@ -1341,18 +1387,27 @@ internal fun FlagshipExpandMenuOverlay(
     onOpenLyrics: () -> Unit,
     onOpenQueue: () -> Unit,
     onOpenOutput: () -> Unit = {},
+    onOpenEngine: () -> Unit = {},
+    onToggleTranslation: () -> Unit = {},
     onOpenCustomize: () -> Unit = {},
     onOpenMoreOptions: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val slotIds = remember(menuSlotsCsv) {
         menuSlotsCsv.split(',')
             .map { it.trim().uppercase() }
             .filter { it.isNotEmpty() && it != "MORE" }
             .distinct()
-            .take(3)
+            .take(4)
     }
     val slotActionMap = mapOf(
+        "OTHER_MENU" to FlagshipMenuAction(
+            label = "More options",
+            iconRes = R.drawable.more_horiz,
+            tint = Color.White.copy(alpha = 0.88f),
+            onClick = { onDismiss(); onOpenMoreOptions() },
+        ),
         "FAVORITE" to FlagshipMenuAction(
             label = if (isFavorite) "Remove favorite" else "Favorite",
             iconRes = if (isFavorite) R.drawable.flagship_heart else R.drawable.flagship_heart_outline,
@@ -1393,6 +1448,33 @@ internal fun FlagshipExpandMenuOverlay(
             tint = Color.White.copy(alpha = 0.85f),
             onClick = { onDismiss(); onOpenOutput() },
         ),
+        "EQUALIZER" to FlagshipMenuAction(
+            label = "Audio Engine",
+            iconRes = R.drawable.ic_settings_equalizer,
+            tint = Color.White.copy(alpha = 0.85f),
+            onClick = { onDismiss(); onOpenEngine() },
+        ),
+        "SLEEP_TIMER" to FlagshipMenuAction(
+            label = "Sleep timer",
+            iconRes = R.drawable.ic_menu_sleep_timer,
+            tint = Color.White.copy(alpha = 0.85f),
+            onClick = { onDismiss(); onOpenMoreOptions() },
+        ),
+        "DOWNLOAD" to FlagshipMenuAction(
+            label = "Download",
+            iconRes = R.drawable.ic_menu_download,
+            tint = Color.White.copy(alpha = 0.85f),
+            onClick = {
+                onDismiss()
+                MusicPlayerState.currentTrack?.let { MusicPlayerState.downloadTrack(context, it) }
+            },
+        ),
+        "TRANSLATE_LYRICS" to FlagshipMenuAction(
+            label = "Translate lyrics",
+            iconRes = R.drawable.ic_sparkles,
+            tint = Color.White.copy(alpha = 0.85f),
+            onClick = { onDismiss(); onToggleTranslation() },
+        ),
         "CUSTOMIZE" to FlagshipMenuAction(
             label = "Customize",
             iconRes = R.drawable.ic_itune_waves,
@@ -1400,17 +1482,12 @@ internal fun FlagshipExpandMenuOverlay(
             onClick = { onDismiss(); onOpenCustomize() },
         ),
     )
-    // 4 staggered floating circular actions: More options at top + 3 quick actions above chevron
+    // 4 staggered floating circular actions configured in Edit menus (plus More options fallback if absent)
     val actions = remember(slotIds, isFavorite, shuffleEnabled, repeatMode) {
         buildList {
-            add(
-                FlagshipMenuAction(
-                    label = "More options",
-                    iconRes = R.drawable.flagship_card_chevron,
-                    tint = Color.White.copy(alpha = 0.88f),
-                    onClick = { onDismiss(); onOpenMoreOptions() },
-                ),
-            )
+            if ("OTHER_MENU" !in slotIds) {
+                slotActionMap["OTHER_MENU"]?.let { add(it) }
+            }
             slotIds.forEach { id ->
                 slotActionMap[id]?.let { add(it) }
             }
@@ -2117,6 +2194,7 @@ internal fun FlagshipPlayerCardDeck(
     translatedLines: List<String>? = null,
     replaceOriginal: Boolean = false,
     expandedCard: Boolean = false,
+    extraHeightDp: Dp = 0.dp,
     onLongPress: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -2125,7 +2203,7 @@ internal fun FlagshipPlayerCardDeck(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val flipDistancePx = with(density) { FlagshipFlipDistance.toPx() }
-    val targetCardHeight = if (expandedCard) FlagshipPlayerCardHeight + 18.dp else FlagshipPlayerCardHeight
+    val targetCardHeight = (if (expandedCard) FlagshipPlayerCardHeight + 18.dp else FlagshipPlayerCardHeight) + extraHeightDp
     val cardHeight by animateDpAsState(targetCardHeight, spring(0.84f, 360f), label = "deckCardH")
     val deckHeight = cardHeight + 10.dp
 
