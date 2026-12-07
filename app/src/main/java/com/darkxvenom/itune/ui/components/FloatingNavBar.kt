@@ -24,7 +24,6 @@ import com.darkxvenom.itune.ui.artist.components.backdrop.effects.colorControls
 import com.darkxvenom.itune.ui.artist.components.backdrop.effects.lens
 import com.darkxvenom.itune.ui.artist.components.backdrop.highlight.Highlight
 import com.darkxvenom.itune.ui.artist.components.backdrop.shadow.Shadow
-import com.darkxvenom.itune.ui.artist.components.frostedBarGlass
 import com.darkxvenom.itune.ui.artist.components.liquidGlass
 
 import androidx.compose.animation.animateColorAsState
@@ -117,8 +116,9 @@ fun FloatingNavBar(
 
     val density = LocalDensity.current
 
-    val hasBackdrop = liquidGlassBackdrop != null
-    val glass = hasBackdrop && useLiquidLens
+    // Liquid glass mode: dock & search button use old liquid glass refraction with water-bubble lens;
+    // when turned off, old opaque dark AppleGlassDock pill & search button are restored.
+    val glass = liquidGlassBackdrop != null
     val tabsBackdrop = rememberLayerBackdrop()
     val bubbleBackdrop = rememberCombinedBackdrop(liquidGlassBackdrop ?: tabsBackdrop, tabsBackdrop)
     val lensHeightPx = with(density) { 16.dp.toPx() }
@@ -288,21 +288,10 @@ fun FloatingNavBar(
                     .height(dockHeight)
                     .align(Alignment.Center)
                     .then(
-                        when {
-                            glass -> Modifier.liquidGlass(
-                                RoundedCornerShape(percent = 50),
-                                backdropOverride = liquidGlassBackdrop,
-                                blurStrengthPx = blurStrengthPx,
-                            )
-                            hasBackdrop -> Modifier.frostedBarGlass(
-                                RoundedCornerShape(percent = 50),
-                                backdropOverride = liquidGlassBackdrop,
-                                tintColor = Color(0xFF161618),
-                                tintAlpha = 0.78f,
-                                blurStrengthPx = blurStrengthPx,
-                                borderColor = AppleGlassBorder,
-                            )
-                            else -> Modifier
+                        if (glass) {
+                            Modifier.liquidGlass(RoundedCornerShape(percent = 50), backdropOverride = liquidGlassBackdrop)
+                        } else {
+                            Modifier
                                 .shadow(
                                     elevation = 16.dp,
                                     shape = RoundedCornerShape(percent = 50),
@@ -488,22 +477,14 @@ fun FloatingNavBar(
             modifier = Modifier
                 .size(dockHeight)
                 .then(
-                    when {
-                        glass -> Modifier
-                            .liquidGlass(CircleShape, backdropOverride = liquidGlassBackdrop, blurStrengthPx = blurStrengthPx)
+                    if (glass) {
+                        Modifier
+                            .liquidGlass(CircleShape, backdropOverride = liquidGlassBackdrop)
                             .then(
                                 if (isSearchActive) Modifier.border(0.75.dp, AppleMusicRed.copy(alpha = 0.60f), CircleShape) else Modifier
                             )
-                        hasBackdrop -> Modifier
-                            .frostedBarGlass(
-                                CircleShape,
-                                backdropOverride = liquidGlassBackdrop,
-                                tintColor = Color(0xFF161618),
-                                tintAlpha = 0.78f,
-                                blurStrengthPx = blurStrengthPx,
-                                borderColor = if (isSearchActive) AppleMusicRed.copy(alpha = 0.60f) else AppleGlassBorder,
-                            )
-                        else -> Modifier
+                    } else {
+                        Modifier
                             .shadow(
                                 elevation = 16.dp,
                                 shape = CircleShape,
@@ -512,7 +493,7 @@ fun FloatingNavBar(
                             )
                             .clip(CircleShape)
                             .background(
-                                if (isSearchActive) Color(0x38FFFFFF) else AppleGlassDock
+                                if (isSearchActive) Color(0xFF28282B) else AppleGlassDock
                             )
                             .border(
                                 width = 0.75.dp,

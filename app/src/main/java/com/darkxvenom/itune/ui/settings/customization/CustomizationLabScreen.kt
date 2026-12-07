@@ -187,7 +187,7 @@ internal fun CustomizationLabScreen(
     ITubeArtistTheme {
         CompositionLocalProvider(
             LocalAppBackdrop provides appBackdrop,
-            LocalLiquidGlassEnabled provides (settings.liquidGlassChrome && isGlassSupported()),
+            LocalLiquidGlassEnabled provides (settings.liquidGlassChrome && !settings.disableBlurEffects && isGlassSupported()),
         ) {
             Box(
                 modifier = modifier
@@ -415,16 +415,28 @@ private fun CustomSectionBody(
             Modifier.fillMaxWidth().padding(horizontal = CustomisePageMargin),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val blurOn = settings.liquidGlassChrome
-            val changed = !blurOn || !settings.progressiveBlurEnabled || !settings.blurHighQuality ||
+            val blurDisabled = settings.disableBlurEffects
+            val blurOn = settings.liquidGlassChrome && !blurDisabled
+            val navGlassOn = settings.liquidGlassNav && !blurDisabled
+            val elementBlurOn = settings.elementBlurEnabled && !blurDisabled
+            val changed = blurDisabled != SettingsStore.defaultDisableBlurEffects() ||
+                !settings.liquidGlassChrome || !settings.progressiveBlurEnabled || !settings.blurHighQuality ||
                 abs(settings.blurStrengthPx - 25f) >= 0.5f || settings.liquidGlassNav
             EffectVisualCard(
                 title = "Liquid Glass & Blur",
                 checked = blurOn,
-                onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_LIQUID_GLASS, it) },
+                switchEnabled = !blurDisabled,
+                onCheckedChange = {
+                    if (!blurDisabled) SettingsStore.setBoolean(context, SettingsStore.KEY_LIQUID_GLASS, it)
+                },
                 previewWidth = VisualBlurPreviewWidth,
                 canReset = changed,
                 onReset = {
+                    SettingsStore.setBoolean(
+                        context,
+                        SettingsStore.KEY_DISABLE_BLUR_EFFECTS,
+                        SettingsStore.defaultDisableBlurEffects(),
+                    )
                     SettingsStore.setBoolean(context, SettingsStore.KEY_LIQUID_GLASS, true)
                     SettingsStore.setBoolean(context, SettingsStore.KEY_PROGRESSIVE_BLUR, true)
                     SettingsStore.setBoolean(context, SettingsStore.KEY_BLUR_HIGH_QUALITY, true)
@@ -433,40 +445,54 @@ private fun CustomSectionBody(
                 },
                 preview = { LiquidGlassLivePreview(settings) },
             ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
-                    modifier = Modifier.graphicsLayer { alpha = if (blurOn) 1f else 0.45f },
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     MiniPillSwitchRow(
-                        title = "Progressive",
-                        checked = settings.progressiveBlurEnabled,
-                        onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_PROGRESSIVE_BLUR, it) },
-                        enabled = blurOn,
+                        title = "Disable Blur Effects",
+                        checked = blurDisabled,
+                        onCheckedChange = {
+                            SettingsStore.setBoolean(context, SettingsStore.KEY_DISABLE_BLUR_EFFECTS, it)
+                        },
+                        enabled = true,
                     )
-                    MiniPillSwitchRow(
-                        title = "Glass Nav Pill",
-                        checked = settings.liquidGlassNav,
-                        onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_LIQUID_GLASS_NAV, it) },
-                        enabled = blurOn,
-                    )
-                    Column {
-                        Text(
-                            text = "BLUR QUALITY",
-                            fontFamily = fontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 9.5.sp,
-                            letterSpacing = 1.sp,
-                            color = LabColors.Secondary,
-                            modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-                        )
-                        MiniSegmented(
-                            options = listOf("Balanced", "High"),
-                            selectedIndex = if (settings.blurHighQuality) 1 else 0,
-                            onSelect = { idx ->
-                                SettingsStore.setBoolean(context, SettingsStore.KEY_BLUR_HIGH_QUALITY, idx == 1)
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                        modifier = Modifier.graphicsLayer { alpha = if (blurOn) 1f else 0.45f },
+                    ) {
+                        MiniPillSwitchRow(
+                            title = "Progressive",
+                            checked = settings.progressiveBlurEnabled && !blurDisabled,
+                            onCheckedChange = {
+                                SettingsStore.setBoolean(context, SettingsStore.KEY_PROGRESSIVE_BLUR, it)
                             },
                             enabled = blurOn,
                         )
+                        MiniPillSwitchRow(
+                            title = "Glass Nav Pill",
+                            checked = navGlassOn,
+                            onCheckedChange = {
+                                SettingsStore.setBoolean(context, SettingsStore.KEY_LIQUID_GLASS_NAV, it)
+                            },
+                            enabled = !blurDisabled,
+                        )
+                        Column {
+                            Text(
+                                text = "BLUR QUALITY",
+                                fontFamily = fontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 9.5.sp,
+                                letterSpacing = 1.sp,
+                                color = LabColors.Secondary,
+                                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                            )
+                            MiniSegmented(
+                                options = listOf("Balanced", "High"),
+                                selectedIndex = if (settings.blurHighQuality) 1 else 0,
+                                onSelect = { idx ->
+                                    SettingsStore.setBoolean(context, SettingsStore.KEY_BLUR_HIGH_QUALITY, idx == 1)
+                                },
+                                enabled = blurOn,
+                            )
+                        }
                     }
                 }
             }
@@ -486,12 +512,20 @@ private fun CustomSectionBody(
 
             EffectVisualCard(
                 title = "Element Blur",
-                checked = settings.elementBlurEnabled,
-                onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_ELEMENT_BLUR, it) },
-                preview = { ElementBlurLivePreview(settings.elementBlurEnabled) },
+                checked = elementBlurOn,
+                switchEnabled = !blurDisabled,
+                onCheckedChange = {
+                    if (!blurDisabled) SettingsStore.setBoolean(context, SettingsStore.KEY_ELEMENT_BLUR, it)
+                },
+                modifier = Modifier.graphicsLayer { alpha = if (blurDisabled) 0.45f else 1f },
+                preview = { ElementBlurLivePreview(elementBlurOn) },
             ) {
                 Text(
-                    text = "Soft optical blur on scrolling headers, morphing covers & focused lyric transitions.",
+                    text = if (blurDisabled) {
+                        "Locked while Disable Blur Effects is turned on."
+                    } else {
+                        "Soft optical blur on scrolling headers, morphing covers & focused lyric transitions."
+                    },
                     fontFamily = fontFamily,
                     fontSize = 11.sp,
                     lineHeight = 15.sp,

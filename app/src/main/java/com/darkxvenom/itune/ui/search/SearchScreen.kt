@@ -368,7 +368,6 @@ fun SearchScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Stationary Search Header ensures BasicTextField never drops focus across Explore/History/Suggestions/Results

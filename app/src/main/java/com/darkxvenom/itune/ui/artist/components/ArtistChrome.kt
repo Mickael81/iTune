@@ -117,7 +117,7 @@ fun TopFadeBlur(
     modifier: Modifier = Modifier,
 ) {
     val settings by SettingsStore.state.collectAsStateWithLifecycle()
-    val blurOn = settings.liquidGlassChrome
+    val blurOn = settings.liquidGlassChrome && !settings.disableBlurEffects
     val strength = settings.blurStrengthPx.coerceIn(8f, 50f).dp
     val scale = if (settings.blurHighQuality) 0.42f else 0.25f
     Box(

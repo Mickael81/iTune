@@ -79,6 +79,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.ui.artist.components.backdrop.Backdrop
 import com.darkxvenom.itune.ui.artist.components.backdrop.backdrops.SnapshotBackdrop
 import com.darkxvenom.itune.ui.artist.components.backdrop.drawBackdrop
@@ -129,8 +131,10 @@ private val LightMenu = IosMenuColors(
 @Composable
 fun iosMenuColors(): IosMenuColors {
     val plain = LocalDisableBlendEffects.current
+    val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
     return when {
         MaterialTheme.colorScheme.background.luminance() >= 0.5f -> LightMenu
+        settingsState.disableBlurEffects -> PlainDarkMenu.copy(fill = Color.Black)
         plain -> PlainDarkMenu
         else -> DarkMenu
     }
@@ -151,8 +155,10 @@ fun Modifier.iosMenuPanel(
     castsShadow: Boolean = true,
 ): Modifier {
     val reduceDynamicBlur = LocalReduceDynamicBlur.current
+    val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
+    val disablePopupBlur = settingsState.disableBlurEffects
     val plain = LocalDisableBlendEffects.current
-    val blurs = translucent && !reduceDynamicBlur
+    val blurs = translucent && !reduceDynamicBlur && !disablePopupBlur
     val backdropFrost = blurs && backdrop != null && isGlassSupported()
     val hazeFrost = blurs && !backdropFrost && hazeState != null
     val fill = fillOverride ?: if (backdropFrost || hazeFrost) {

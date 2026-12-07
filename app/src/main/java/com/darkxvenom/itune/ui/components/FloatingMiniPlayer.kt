@@ -15,7 +15,6 @@ package com.darkxvenom.itune.ui.components
 import androidx.compose.ui.res.stringResource
 import com.darkxvenom.itune.R
 import com.darkxvenom.itune.ui.artist.components.backdrop.Backdrop
-import com.darkxvenom.itune.ui.artist.components.frostedBarGlass
 import com.darkxvenom.itune.ui.artist.components.liquidGlass
 
 import androidx.compose.animation.AnimatedContent
@@ -95,44 +94,27 @@ fun FloatingMiniPlayer(
             .padding(horizontal = 14.dp)
             .height(54.dp)
             .then(
-                when {
-                    liquidGlassBackdrop != null && useLiquidLens -> {
-                        Modifier.liquidGlass(
-                            CircleShape,
-                            backdropOverride = liquidGlassBackdrop,
-                            blurStrengthPx = blurStrengthPx,
+                if (liquidGlassBackdrop != null) {
+                    Modifier.liquidGlass(CircleShape, backdropOverride = liquidGlassBackdrop)
+                } else {
+                    Modifier
+                        .shadow(
+                            elevation = 14.dp,
+                            shape = CircleShape,
+                            ambientColor = Color.Black,
+                            spotColor = Color.Black
                         )
-                    }
-                    liquidGlassBackdrop != null -> {
-                        Modifier.frostedBarGlass(
-                            CircleShape,
-                            backdropOverride = liquidGlassBackdrop,
-                            tintColor = Color(0xFF161618),
-                            tintAlpha = 0.78f,
-                            blurStrengthPx = blurStrengthPx,
-                            borderColor = AppleGlassBorder,
-                        )
-                    }
-                    else -> {
-                        Modifier
-                            .shadow(
-                                elevation = 14.dp,
-                                shape = CircleShape,
-                                ambientColor = Color.Black,
-                                spotColor = Color.Black
-                            )
-                            .clip(CircleShape)
-                            .background(AppleGlassMiniPlayer)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.06f),
-                                        Color.Transparent
-                                    )
+                        .clip(CircleShape)
+                        .background(AppleGlassMiniPlayer)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.06f),
+                                    Color.Transparent
                                 )
                             )
-                            .border(0.75.dp, AppleGlassBorder, CircleShape)
-                    }
+                        )
+                        .border(0.75.dp, AppleGlassBorder, CircleShape)
                 }
             )
             .clip(CircleShape)

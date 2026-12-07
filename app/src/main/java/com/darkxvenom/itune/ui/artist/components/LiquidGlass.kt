@@ -47,13 +47,13 @@ internal val LocalGlassExport = compositionLocalOf<LayerBackdrop?> { null }
 fun isGlassSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= Build.VERSION_CODES.S
 
 private const val VIBRANCY = 1f
-private const val BLUR_RADIUS_DP = 22f
+private const val BLUR_RADIUS_DP = 8f
 private const val LENS_HEIGHT = 0.5f
 private const val LENS_AMOUNT = 0.5f
 private const val LENS_MAX_DP = 48f
-private const val SURFACE_OPACITY = 0.64f
+private const val SURFACE_OPACITY = 0.4f
 private const val GLASS_RESOLUTION_SCALE = 0.33f
-private const val FROST_BLUR_RADIUS_DP = 32f
+private const val FROST_BLUR_RADIUS_DP = 16f
 private const val FROST_RESOLUTION_SCALE = 0.25f
 
 internal val GLASS_EDGE_WIDTH = 0.5.dp

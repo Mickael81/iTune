@@ -699,14 +699,15 @@ fun HomeScreen(
                 radioSheetMorph.progress.snapTo(0f)
             }
         }
-        // Real-time backdrop capture for NavBar & MiniPlayer across Home, Browse, Radio, Library, AND Settings
-        val chromeBlurActive = settingsState.liquidGlassChrome && isGlassSupported()
+        // Liquid glass nav + mini player: active tab screens are recorded into navBackdrop for old glass refraction;
+        // when turned off (or blur effects disabled), the old solid dark nav bar, mini player & bottom scrim render.
+        val liquidNav = !settingsState.disableBlurEffects && settingsState.liquidGlassNav && isGlassSupported()
         val navBackdrop = rememberLayerBackdrop()
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(with(AppBackdropRecede) { Modifier.backdropRecedeLayer() })
-                .then(if (chromeBlurActive) Modifier.layerBackdrop(navBackdrop) else Modifier),
+                .then(if (liquidNav) Modifier.layerBackdrop(navBackdrop) else Modifier),
         ) {
         val isDynamicTop = settingsState.topCardType == SettingsStore.TOP_CARD_TYPE_DYNAMIC
         val dynamicHeroHeightPx = with(density) { rememberDynamicHeroHeight().toPx() }.coerceAtLeast(1f)
@@ -1334,8 +1335,8 @@ fun HomeScreen(
             label = "floatingNavReveal",
         )
 
-        // Apple Dark Mode Gradient Scrim for Floating Bottom Controls (skipped when frosted/liquid glass blurs underlying content)
-        if (!chromeBlurActive && showFloatingNavBar) {
+        // Apple Dark Mode Gradient Scrim for Floating Bottom Controls (skipped when liquid glass nav is active)
+        if (!liquidNav && showFloatingNavBar) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1523,16 +1524,12 @@ fun HomeScreen(
                         onClick = {
                             MusicPlayerState.expanded = true
                         },
-                        liquidGlassBackdrop = if (chromeBlurActive) navBackdrop else null,
-                        useLiquidLens = settingsState.liquidGlassNav,
-                        blurStrengthPx = settingsState.blurStrengthPx,
+                        liquidGlassBackdrop = if (liquidNav) navBackdrop else null,
                         modifier = miniMod,
                     )
                 } else {
                     FloatingMiniPlayer(
-                        liquidGlassBackdrop = if (chromeBlurActive) navBackdrop else null,
-                        useLiquidLens = settingsState.liquidGlassNav,
-                        blurStrengthPx = settingsState.blurStrengthPx,
+                        liquidGlassBackdrop = if (liquidNav) navBackdrop else null,
                         modifier = miniMod,
                         currentTrack = currentTrack,
                         realTrack = realTrack,
@@ -1572,9 +1569,7 @@ fun HomeScreen(
                         }
                 ) {
                     FloatingNavBar(
-                        liquidGlassBackdrop = if (chromeBlurActive) navBackdrop else null,
-                        useLiquidLens = settingsState.liquidGlassNav,
-                        blurStrengthPx = settingsState.blurStrengthPx,
+                        liquidGlassBackdrop = if (liquidNav) navBackdrop else null,
                         includeNavigationBarPadding = false,
                         selectedTab = when (currentScreen) {
                             AppScreen.HOME -> selectedTab

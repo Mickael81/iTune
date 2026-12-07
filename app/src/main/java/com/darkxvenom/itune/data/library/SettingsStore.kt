@@ -12,6 +12,7 @@
 package com.darkxvenom.itune.data.library
 
 import android.content.Context
+import android.os.Build
 import com.darkxvenom.itune.diagnostics.LiveLogs
 import com.darkxvenom.itune.diagnostics.CrashReports
 import android.content.SharedPreferences
@@ -112,6 +113,7 @@ data class SettingsUiState(
     val appFont: String = "system",
     /** Settings screen layout: false = Maximised (one long list), true = Minimised (grouped into separate screens). */
     val settingsMinimised: Boolean = false,
+    val disableBlurEffects: Boolean = defaultDisableBlurEffects(),
     val liquidGlassChrome: Boolean = true,
     val blurStrengthPx: Float = 25f,
     val progressiveBlurEnabled: Boolean = true,
@@ -311,7 +313,11 @@ object SettingsStore {
     const val KEY_FLAGSHIP_SHOW_OUTPUT_PILL = "flagship_show_output_pill"
     const val KEY_FLAGSHIP_MENU_SLOTS = "flagship_menu_slots"
     const val DEFAULT_FLAGSHIP_MENU_SLOTS = "FAVORITE,SHUFFLE,REPEAT,LYRICS,QUEUE"
+    const val KEY_DISABLE_BLUR_EFFECTS = "disable_blur_effects"
     const val KEY_LIQUID_GLASS = "liquid_glass_chrome"
+
+    fun defaultDisableBlurEffects(sdkInt: Int = Build.VERSION.SDK_INT): Boolean =
+        sdkInt <= Build.VERSION_CODES.R
     const val KEY_BLUR_STRENGTH_PX = "blur_strength_px"
     const val KEY_PROGRESSIVE_BLUR = "progressive_blur_enabled"
     const val KEY_ELEMENT_BLUR = "element_blur_enabled"
@@ -510,6 +516,7 @@ object SettingsStore {
             KEY_STANDBY_KEEP_AWAKE -> cur.copy(standbyKeepAwake = value)
             KEY_IPOD_TALL_SCREEN -> cur.copy(ipodTallScreen = value)
             KEY_POSTER_VISUALIZER -> cur.copy(posterVisualizer = value)
+            KEY_DISABLE_BLUR_EFFECTS -> cur.copy(disableBlurEffects = value)
             KEY_LIQUID_GLASS -> cur.copy(liquidGlassChrome = value)
             KEY_PROGRESSIVE_BLUR -> cur.copy(progressiveBlurEnabled = value)
             KEY_ELEMENT_BLUR -> cur.copy(elementBlurEnabled = value)
@@ -1059,6 +1066,7 @@ object SettingsStore {
             hideStatusBar = p.getBoolean(KEY_HIDE_STATUS_BAR, false),
             appFont = p.getString(KEY_APP_FONT, "system") ?: "system",
             settingsMinimised = p.getBoolean(KEY_SETTINGS_MINIMISED, false),
+            disableBlurEffects = p.getBoolean(KEY_DISABLE_BLUR_EFFECTS, defaultDisableBlurEffects()),
             liquidGlassChrome = p.getBoolean(KEY_LIQUID_GLASS, true),
             blurStrengthPx = p.getFloat(KEY_BLUR_STRENGTH_PX, 25f).coerceIn(10f, 50f),
             progressiveBlurEnabled = p.getBoolean(KEY_PROGRESSIVE_BLUR, true),

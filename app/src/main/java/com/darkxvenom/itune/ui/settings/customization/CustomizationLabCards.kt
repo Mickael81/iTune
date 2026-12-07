@@ -568,6 +568,7 @@ internal fun EffectVisualCard(
     floatingPreview: Boolean = false,
     canReset: Boolean = false,
     onReset: (() -> Unit)? = null,
+    switchEnabled: Boolean = true,
     preview: @Composable BoxScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -598,6 +599,7 @@ internal fun EffectVisualCard(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = switchEnabled,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.Black,
                 checkedTrackColor = Color.White,

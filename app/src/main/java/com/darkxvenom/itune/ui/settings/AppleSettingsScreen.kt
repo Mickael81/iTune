@@ -686,7 +686,7 @@ fun AppleSettingsScreen(
     )
     val subCollapse = rememberLazyListCollapseProgress(listState, forceCollapsed = false)
 
-    val glassActive = isGlassSupported() && state.liquidGlassChrome
+    val glassActive = isGlassSupported() && state.liquidGlassChrome && !state.disableBlurEffects
     val bottomPadding = if (hasMiniPlayer) 210.dp else 140.dp
     val rootExpandedTopBarHeight = statusBarTop + SettingsSearchTopClearance + SettingsTitleBlockHeight + SettingsSearchFieldHeight + 18.dp
     val subContentPadding = PaddingValues(
@@ -698,7 +698,7 @@ fun AppleSettingsScreen(
         CompositionLocalProvider(
             LocalAppBackdrop provides appBackdrop,
             LocalLiquidGlassEnabled provides glassActive,
-            LocalReduceDynamicBlur provides !state.liquidGlassChrome,
+            LocalReduceDynamicBlur provides (!state.liquidGlassChrome || state.disableBlurEffects),
         ) {
             Box(
                 modifier = modifier
@@ -4575,12 +4575,26 @@ private fun buildSettingsSections(
                 onSelect = { onSelectString(SettingsStore.KEY_TOP_CARD_TYPE, it) },
             ),
             SettingsEntry.Toggle(
+                id = "disable_blur_effects",
+                title = "Disable blur effects",
+                subtitle = "Full black 3-dot popups, plain nav bar & mini player while keeping player & artist artwork",
+                iconRes = R.drawable.ic_settings_liquid_glass,
+                keywords = listOf("disable", "blur", "off", "black", "popup", "nav", "mini", "player", "glass"),
+                checked = state.disableBlurEffects,
+                onToggle = { onToggleBool(SettingsStore.KEY_DISABLE_BLUR_EFFECTS, it) },
+            ),
+            SettingsEntry.Toggle(
                 id = "liquid_glass_nav",
                 title = context.getString(R.string.settings_liquid_glass_nav_mini_player),
-                subtitle = context.getString(R.string.settings_glass_bar_and_mini_player_with_a_water_bubble_le),
+                subtitle = if (state.disableBlurEffects) {
+                    "Locked while Disable blur effects is enabled"
+                } else {
+                    context.getString(R.string.settings_glass_bar_and_mini_player_with_a_water_bubble_le)
+                },
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf("liquid", "glass", "nav", "navigation", "mini", "player", "bubble", "lens", "blur", "bar"),
-                checked = state.liquidGlassNav,
+                checked = state.liquidGlassNav && !state.disableBlurEffects,
+                enabled = !state.disableBlurEffects,
                 onToggle = { onToggleBool(SettingsStore.KEY_LIQUID_GLASS_NAV, it) },
             ),
             SettingsEntry.Toggle(
@@ -4654,10 +4668,15 @@ private fun buildSettingsSections(
             SettingsEntry.Toggle(
                 id = "liquid_glass",
                 title = context.getString(R.string.settings_liquid_glass_chrome),
-                subtitle = context.getString(R.string.settings_refractive_translucent_headers_dock_cards),
+                subtitle = if (state.disableBlurEffects) {
+                    "Locked while Disable blur effects is enabled"
+                } else {
+                    context.getString(R.string.settings_refractive_translucent_headers_dock_cards)
+                },
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf("blur", "frosted", "theme", "dark", "oled", "glass", "transparent"),
-                checked = state.liquidGlassChrome,
+                checked = state.liquidGlassChrome && !state.disableBlurEffects,
+                enabled = !state.disableBlurEffects,
                 onToggle = { onToggleBool(SettingsStore.KEY_LIQUID_GLASS, it) },
             ),
             SettingsEntry.Toggle(

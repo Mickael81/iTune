@@ -129,6 +129,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Size
@@ -141,6 +142,7 @@ import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.backend.MusicTrack
 import com.darkxvenom.itune.backend.highQualityThumbnail
 import com.darkxvenom.itune.data.library.SavedSongMetadata
+import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.model.BrowseType
 import com.darkxvenom.itune.data.model.PendingArtistNav
 import com.darkxvenom.itune.backend.formatMusicDuration
@@ -206,6 +208,8 @@ internal fun AppleFrostedPopupOverlay(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
+    val disablePopupBlur = settingsState.disableBlurEffects
 
     var shouldRender by remember { mutableStateOf(false) }
     var dragDismissOffsetPx by remember { mutableFloatStateOf(0f) }
@@ -300,7 +304,7 @@ internal fun AppleFrostedPopupOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.46f * pClamped))
+                .background(Color.Black.copy(alpha = (if (disablePopupBlur) 0.64f else 0.46f) * pClamped))
                 .clickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() }
@@ -430,8 +434,8 @@ internal fun AppleFrostedPopupOverlay(
                         interactionSource = remember { MutableInteractionSource() }
                     ) { /* consume taps inside card */ }
             ) {
-                // Background Layer: Heavily blurred current track artwork matching card color
-                if (!artUrl.isNullOrBlank()) {
+                // Background Layer: Heavily blurred current track artwork (skipped when Blur Effects are disabled)
+                if (!disablePopupBlur && !artUrl.isNullOrBlank()) {
                     AsyncImage(
                         model = ImageRequest.Builder(context)
                             .data(artUrl)
@@ -450,60 +454,74 @@ internal fun AppleFrostedPopupOverlay(
                     )
                 }
 
-                // Translucent Apple Frosted Glass Tint Overlay preserving dynamic album hues
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0xFF28262A).copy(alpha = 0.46f),
-                                    Color(0xFF1C1B1E).copy(alpha = 0.56f),
-                                    Color(0xFF141316).copy(alpha = 0.62f)
+                if (disablePopupBlur) {
+                    // Full solid OLED black surface when Blur Effects are disabled
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(Color.Black)
+                            .border(
+                                width = 1.dp,
+                                color = Color.White.copy(alpha = 0.14f),
+                                shape = cardShape,
+                            )
+                    )
+                } else {
+                    // Translucent Apple Frosted Glass Tint Overlay preserving dynamic album hues
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color(0xFF28262A).copy(alpha = 0.46f),
+                                        Color(0xFF1C1B1E).copy(alpha = 0.56f),
+                                        Color(0xFF141316).copy(alpha = 0.62f)
+                                    )
                                 )
                             )
-                        )
-                        .background(
-                            Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0f to Color.White.copy(alpha = 0.11f),
-                                    0.35f to Color.White.copy(alpha = 0.03f),
-                                    1f to Color.Transparent
+                            .background(
+                                Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0f to Color.White.copy(alpha = 0.11f),
+                                        0.35f to Color.White.copy(alpha = 0.03f),
+                                        1f to Color.Transparent
+                                    )
                                 )
                             )
-                        )
-                        // Caustic water-flow light wave traveling across glass during droplet bloom
-                        .drawWithContent {
-                            drawContent()
-                            if (flowP > 0.01f && flowP < 0.99f) {
-                                val waveFade = sin(flowP * PI).toFloat() * 0.18f
-                                val cx = size.width * (1f - flowP * 0.85f)
-                                val cy = size.height * (if (isTopAnchored) flowP else 1f - flowP)
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = waveFade),
-                                            Color.Transparent
+                            // Caustic water-flow light wave traveling across glass during droplet bloom
+                            .drawWithContent {
+                                drawContent()
+                                if (flowP > 0.01f && flowP < 0.99f) {
+                                    val waveFade = sin(flowP * PI).toFloat() * 0.18f
+                                    val cx = size.width * (1f - flowP * 0.85f)
+                                    val cy = size.height * (if (isTopAnchored) flowP else 1f - flowP)
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = waveFade),
+                                                Color.Transparent
+                                            ),
+                                            center = Offset(cx, cy),
+                                            radius = size.maxDimension * 0.65f
                                         ),
-                                        center = Offset(cx, cy),
-                                        radius = size.maxDimension * 0.65f
-                                    ),
-                                    radius = size.maxDimension * 0.65f,
-                                    center = Offset(cx, cy)
-                                )
+                                        radius = size.maxDimension * 0.65f,
+                                        center = Offset(cx, cy)
+                                    )
+                                }
                             }
-                        }
-                        .border(
-                            width = 1.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.24f),
-                                    Color.White.copy(alpha = 0.09f)
-                                )
-                            ),
-                            shape = cardShape
-                        )
-                )
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.24f),
+                                        Color.White.copy(alpha = 0.09f)
+                                    )
+                                ),
+                                shape = cardShape
+                            )
+                    )
+                }
 
                 // Card Foreground Content
                 Column(

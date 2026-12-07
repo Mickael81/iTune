@@ -221,7 +221,6 @@ fun LibraryScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(AppleOledBlack)
     ) {
         LazyColumn(
             state = listState,

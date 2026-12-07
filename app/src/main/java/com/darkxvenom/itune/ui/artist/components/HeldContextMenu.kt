@@ -58,6 +58,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.ui.artist.theme.LocalReduceAnimation
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -91,7 +93,9 @@ fun <T : Any> HeldContextMenu(
         }.getOrDefault(false)
     }
     val reduceMotion = appReduceAnimation || systemAnimationsOff
-    val reduceDynamicBlur = LocalReduceDynamicBlur.current
+    val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
+    val disablePopupBlur = settingsState.disableBlurEffects
+    val reduceDynamicBlur = LocalReduceDynamicBlur.current || disablePopupBlur
 
     val progress = remember { Animatable(0f) }
     LaunchedEffect(open) {
@@ -117,7 +121,11 @@ fun <T : Any> HeldContextMenu(
 
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val plain = LocalDisableBlendEffects.current
-    val plate = (if (dark) Color.Black else Color.White).copy(alpha = if (reduceDynamicBlur) 0.85f else 0.5f)
+    val plate = if (disablePopupBlur && dark) {
+        Color.Black
+    } else {
+        (if (dark) Color.Black else Color.White).copy(alpha = if (reduceDynamicBlur) 0.85f else 0.5f)
+    }
     val hairline = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f)
     val scrimColor = when {
         reduceDynamicBlur && dark -> Color.Black.copy(alpha = 0.62f)

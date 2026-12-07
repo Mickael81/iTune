@@ -175,7 +175,6 @@ fun BrowseScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(AppleOledBlack)
     ) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),

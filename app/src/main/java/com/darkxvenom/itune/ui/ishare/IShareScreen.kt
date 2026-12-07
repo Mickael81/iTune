@@ -229,7 +229,7 @@ fun IShareScreen(
     val collapse = rememberLazyListCollapseProgress(listState)
     val statusBarTop = stableStatusBarInsets().asPaddingValues().calculateTopPadding()
 
-    val glassActive = isGlassSupported() && settingsState.liquidGlassChrome
+    val glassActive = isGlassSupported() && settingsState.liquidGlassChrome && !settingsState.disableBlurEffects
     val currentTrack = MusicPlayerState.currentTrack
     val contentPadding = PaddingValues(
         top = statusBarTop + LabExpandedHeaderHeight + 4.dp,
@@ -265,7 +265,7 @@ fun IShareScreen(
         CompositionLocalProvider(
             LocalAppBackdrop provides appBackdrop,
             LocalLiquidGlassEnabled provides glassActive,
-            LocalReduceDynamicBlur provides !settingsState.liquidGlassChrome,
+            LocalReduceDynamicBlur provides (!settingsState.liquidGlassChrome || settingsState.disableBlurEffects),
         ) {
             Box(
                 modifier = modifier

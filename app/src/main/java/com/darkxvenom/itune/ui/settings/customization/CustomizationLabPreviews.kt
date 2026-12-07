@@ -474,9 +474,11 @@ internal fun LiquidGlassLivePreview(settings: SettingsUiState) {
     val onScreen = rememberOnScreen()
     val held = remember(onScreen) { derivedStateOf { !onScreen.value } }
     val t = rememberLabTime(held) { settings.animationsEnabled }
-    val blurPx = if (settings.liquidGlassChrome) settings.blurStrengthPx.coerceIn(10f, 50f) else 0f
-    val blurAlpha by animateFloatAsState(if (settings.liquidGlassChrome) 1f else 0f, tween(220), label = "glassAlpha")
-    val navAlpha by animateFloatAsState(if (settings.liquidGlassNav) 1f else 0f, tween(220), label = "navGlassAlpha")
+    val blurOn = settings.liquidGlassChrome && !settings.disableBlurEffects
+    val navOn = settings.liquidGlassNav && !settings.disableBlurEffects
+    val blurPx = if (blurOn) settings.blurStrengthPx.coerceIn(10f, 50f) else 0f
+    val blurAlpha by animateFloatAsState(if (blurOn) 1f else 0f, tween(220), label = "glassAlpha")
+    val navAlpha by animateFloatAsState(if (navOn) 1f else 0f, tween(220), label = "navGlassAlpha")
 
     Box(Modifier.fillMaxSize().trackOnScreen(onScreen)) {
         // Underlying artwork cards drifting smoothly behind the glass
@@ -486,9 +488,11 @@ internal fun LiquidGlassLivePreview(settings: SettingsUiState) {
                 .graphicsLayer {
                     val shift = sin(t.value * 0.9f) * 8.dp.toPx()
                     translationY = shift
-                    if (blurPx > 0.5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    renderEffect = if (blurPx > 0.5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         val r = (blurPx * if (settings.blurHighQuality) 0.55f else 0.35f)
-                        renderEffect = FlagshipBlurCache.get(r * 0.2f, TileMode.Clamp)
+                        FlagshipBlurCache.get(r * 0.2f, TileMode.Clamp)
+                    } else {
+                        null
                     }
                 },
         ) {

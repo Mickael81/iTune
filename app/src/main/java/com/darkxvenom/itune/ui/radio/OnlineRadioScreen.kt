@@ -162,8 +162,7 @@ fun OnlineRadioScreen(
 
     Box(
         modifier = modifier
-            .fillMaxSize()
-            .background(AppleOledBlack),
+            .fillMaxSize(),
     ) {
         LazyColumn(
             state = listState,
