@@ -13,6 +13,7 @@ package com.darkxvenom.itune.backend.lyrics
 
 import android.content.Context
 import android.util.Log
+import com.darkxvenom.itune.backend.LyricsLine
 import com.darkxvenom.itune.backend.Net
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -365,6 +366,26 @@ object LyricsTranslationHelper {
         val current = _currentSongTranslations.value.toMutableMap()
         current.remove(songId)
         _currentSongTranslations.value = current
+    }
+
+    /** Aligns non-blank translated strings to raw [LyricsLine] indices so blank lines never cause drift. */
+    fun alignTranslationsToLines(
+        lines: List<LyricsLine>,
+        translatedLines: List<String>?,
+    ): Map<Int, String> {
+        if (lines.isEmpty() || translatedLines.isNullOrEmpty()) return emptyMap()
+        val aligned = HashMap<Int, String>(lines.size)
+        var nonBlankIdx = 0
+        for (i in lines.indices) {
+            if (lines[i].text.isNotBlank()) {
+                val t = translatedLines.getOrNull(nonBlankIdx)?.trim()
+                if (!t.isNullOrEmpty()) {
+                    aligned[i] = t
+                }
+                nonBlankIdx++
+            }
+        }
+        return aligned
     }
 
     fun clearCache() {

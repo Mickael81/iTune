@@ -24,6 +24,7 @@ import com.darkxvenom.itune.ui.artist.components.backdrop.effects.colorControls
 import com.darkxvenom.itune.ui.artist.components.backdrop.effects.lens
 import com.darkxvenom.itune.ui.artist.components.backdrop.highlight.Highlight
 import com.darkxvenom.itune.ui.artist.components.backdrop.shadow.Shadow
+import com.darkxvenom.itune.ui.artist.components.frostedBarGlass
 import com.darkxvenom.itune.ui.artist.components.liquidGlass
 
 import androidx.compose.animation.animateColorAsState
@@ -106,6 +107,8 @@ fun FloatingNavBar(
     onTabSelected: (NavTab) -> Unit,
     onSearchClick: () -> Unit,
     liquidGlassBackdrop: Backdrop? = null,
+    useLiquidLens: Boolean = false,
+    blurStrengthPx: Float = 25f,
     includeNavigationBarPadding: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -114,9 +117,8 @@ fun FloatingNavBar(
 
     val density = LocalDensity.current
 
-    // Liquid glass mode: the dock and search button are real glass, and the hold-bubble is a lens that
-    // refracts and magnifies what is under it (the app content AND the tab icons).
-    val glass = liquidGlassBackdrop != null
+    val hasBackdrop = liquidGlassBackdrop != null
+    val glass = hasBackdrop && useLiquidLens
     val tabsBackdrop = rememberLayerBackdrop()
     val bubbleBackdrop = rememberCombinedBackdrop(liquidGlassBackdrop ?: tabsBackdrop, tabsBackdrop)
     val lensHeightPx = with(density) { 16.dp.toPx() }
@@ -286,10 +288,21 @@ fun FloatingNavBar(
                     .height(dockHeight)
                     .align(Alignment.Center)
                     .then(
-                        if (glass) {
-                            Modifier.liquidGlass(RoundedCornerShape(percent = 50), backdropOverride = liquidGlassBackdrop)
-                        } else {
-                            Modifier
+                        when {
+                            glass -> Modifier.liquidGlass(
+                                RoundedCornerShape(percent = 50),
+                                backdropOverride = liquidGlassBackdrop,
+                                blurStrengthPx = blurStrengthPx,
+                            )
+                            hasBackdrop -> Modifier.frostedBarGlass(
+                                RoundedCornerShape(percent = 50),
+                                backdropOverride = liquidGlassBackdrop,
+                                tintColor = Color(0xFF161618),
+                                tintAlpha = 0.78f,
+                                blurStrengthPx = blurStrengthPx,
+                                borderColor = AppleGlassBorder,
+                            )
+                            else -> Modifier
                                 .shadow(
                                     elevation = 16.dp,
                                     shape = RoundedCornerShape(percent = 50),
@@ -475,14 +488,22 @@ fun FloatingNavBar(
             modifier = Modifier
                 .size(dockHeight)
                 .then(
-                    if (glass) {
-                        Modifier
-                            .liquidGlass(CircleShape, backdropOverride = liquidGlassBackdrop)
+                    when {
+                        glass -> Modifier
+                            .liquidGlass(CircleShape, backdropOverride = liquidGlassBackdrop, blurStrengthPx = blurStrengthPx)
                             .then(
                                 if (isSearchActive) Modifier.border(0.75.dp, AppleMusicRed.copy(alpha = 0.60f), CircleShape) else Modifier
                             )
-                    } else {
-                        Modifier
+                        hasBackdrop -> Modifier
+                            .frostedBarGlass(
+                                CircleShape,
+                                backdropOverride = liquidGlassBackdrop,
+                                tintColor = Color(0xFF161618),
+                                tintAlpha = 0.78f,
+                                blurStrengthPx = blurStrengthPx,
+                                borderColor = if (isSearchActive) AppleMusicRed.copy(alpha = 0.60f) else AppleGlassBorder,
+                            )
+                        else -> Modifier
                             .shadow(
                                 elevation = 16.dp,
                                 shape = CircleShape,

@@ -220,21 +220,31 @@ internal fun FlagshipProgressiveBlurBands(
             val bottomY = totalHeight * bottomFraction
             val flatMaskStops = buildSmoothstepStops(topFraction, bottomFraction, steps = 9)
             val flatBrush = Brush.verticalGradient(colorStops = flatMaskStops)
+            val cachedBandEffects = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && bandShaders != null && totalHeight > 1f && maxRadiusPx > 0.5f) {
+                ProgressiveFrostBands.mapIndexed { idx, spec ->
+                    buildProgressiveBandEffect(
+                        shaderObj = bandShaders[idx],
+                        radius = maxRadiusPx * spec.radiusFraction,
+                        topY = topY,
+                        bottomY = bottomY,
+                        bandStart = spec.bandStart,
+                        bandEnd = spec.bandEnd,
+                    )
+                }
+            } else {
+                emptyList()
+            }
+            val cachedSimpleBlur = if (Build.VERSION.SDK_INT in Build.VERSION_CODES.S until Build.VERSION_CODES.TIRAMISU && maxRadiusPx > 0.5f) {
+                FlagshipBlurCache.get(maxRadiusPx, TileMode.Clamp, allowLargeRadius = true)
+            } else {
+                null
+            }
             onDrawBehind {
                 val a = alpha().coerceIn(0f, 1f)
                 if (a <= 0.004f || totalHeight <= 1f || maxRadiusPx <= 0.5f) return@onDrawBehind
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && bandShaders != null) {
-                    ProgressiveFrostBands.forEachIndexed { idx, spec ->
-                        val radius = maxRadiusPx * spec.radiusFraction
-                        val effect = buildProgressiveBandEffect(
-                            shaderObj = bandShaders[idx],
-                            radius = radius,
-                            topY = topY,
-                            bottomY = bottomY,
-                            bandStart = spec.bandStart,
-                            bandEnd = spec.bandEnd,
-                        )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && cachedBandEffects.isNotEmpty()) {
+                    cachedBandEffects.forEachIndexed { idx, effect ->
                         val layer = bandLayers[idx]
                         layer.alpha = a
                         layer.renderEffect = effect
@@ -243,10 +253,9 @@ internal fun FlagshipProgressiveBlurBands(
                         }
                         drawLayer(layer)
                     }
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val blur = FlagshipBlurCache.get(maxRadiusPx, TileMode.Clamp, allowLargeRadius = true)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && cachedSimpleBlur != null) {
                     bandLayer0.alpha = a
-                    bandLayer0.renderEffect = blur
+                    bandLayer0.renderEffect = cachedSimpleBlur
                     bandLayer0.record {
                         drawLayer(state.backdropLayer)
                     }

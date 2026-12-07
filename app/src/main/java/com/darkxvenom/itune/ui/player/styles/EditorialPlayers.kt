@@ -445,7 +445,7 @@ fun PosterPlayerStyle(
     val r = rememberResponsive()
     val position = rememberLivePosition(animated = !previewMode, active = !previewMode)
     val durationMs = rememberDurationMs()
-    val lines = remember(MusicPlayerState.lyrics, track?.id) { buildStyleLyricsEntries() }
+    val lines = rememberStyleLyricsEntries()
     val ring = rememberCoverRingState()
     val density = LocalDensity.current
     val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
@@ -756,6 +756,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.PosterTextBlock(
                     position = position,
                     color = tones.ink,
                     baseSize = baseSize,
+                    replaceOriginal = settingsState.lyricsReplaceOriginal,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -982,7 +983,8 @@ fun LyricsStagePlayerStyle(
     val lyricsPosition = rememberLyricsPosition(position)
     val r = rememberResponsive()
     val durationMs = rememberDurationMs()
-    val lines = remember(MusicPlayerState.lyrics, track?.id) { buildStyleLyricsEntries() }
+    val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
+    val lines = rememberStyleLyricsEntries()
     var menuOpen by remember { mutableStateOf(false) }
 
     StyleStage(
@@ -1033,6 +1035,7 @@ fun LyricsStagePlayerStyle(
                             position = lyricsPosition,
                             color = tones.ink,
                             baseSize = if (landscape) r.sp(0.092f, 26f, 44f) else r.sp(0.114f, 32f, 52f),
+                            replaceOriginal = settingsState.lyricsReplaceOriginal,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

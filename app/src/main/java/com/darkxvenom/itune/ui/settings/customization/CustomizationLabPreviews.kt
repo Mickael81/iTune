@@ -254,17 +254,84 @@ internal fun PlayerStyleLivePreview(styleKey: String, settings: SettingsUiState)
             Spacer(Modifier.height(8.dp))
             MiniNowPlayingFooter(accent = accent, showBadge = showBadge, showVol = showVol)
         }
-        SettingsStore.PLAYER_STYLE_FLAGSHIP -> Column(Modifier.fillMaxSize().background(Color(0xFF1D1D22))) {
-            Box(
-                modifier = if (settings.fullScreenCoverArt) {
-                    Modifier.fillMaxWidth().height(92.dp).background(artBrush)
-                } else {
-                    Modifier.padding(top = 12.dp, start = 18.dp, end = 18.dp).fillMaxWidth().height(74.dp)
-                        .clip(RoundedCornerShape(corner)).background(artBrush)
-                },
-            )
-            Spacer(Modifier.height(8.dp))
-            MiniNowPlayingFooter(accent = accent, showBadge = showBadge, showVol = showVol)
+        SettingsStore.PLAYER_STYLE_FLAGSHIP -> {
+            val isEdge = settings.flagshipCoverStyle != SettingsStore.FLAGSHIP_COVER_SQUARED
+            val useCards = settings.flagshipBarStyle != SettingsStore.FLAGSHIP_BAR_VOLUME
+            val backdropBrush = when (settings.flagshipBackdrop) {
+                SettingsStore.FLAGSHIP_BACKDROP_BLACK -> Brush.verticalGradient(listOf(Color(0xFF0A0A0D), Color(0xFF0A0A0D)))
+                SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.55f), Color(0xFF141418)))
+                else -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.72f), Color(0xFF1A1724), Color(0xFF0F1016)))
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxSize().background(backdropBrush),
+            ) {
+                Box(
+                    modifier = if (isEdge) {
+                        Modifier.fillMaxWidth().height(84.dp).background(artBrush)
+                    } else {
+                        Modifier.padding(top = 12.dp, start = 20.dp, end = 20.dp).fillMaxWidth().height(68.dp)
+                            .clip(RoundedCornerShape(10.dp)).background(artBrush)
+                    },
+                )
+                Spacer(Modifier.height(6.dp))
+                Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            PreviewBar(48.dp, 4.5.dp)
+                            PreviewBar(30.dp, 3.dp, VisualBone)
+                        }
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)))
+                    }
+                    PreviewBar(VisualPreviewWidth - 20.dp, 2.5.dp, accent.copy(alpha = 0.75f))
+                    // Transport layout reflection
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    ) {
+                        when (settings.flagshipTransportLayout) {
+                            SettingsStore.FLAGSHIP_TRANSPORT_QUEUE_REPEAT -> {
+                                Box(Modifier.size(5.dp).clip(CircleShape).background(VisualBone))
+                                PreviewBar(7.dp, 5.dp, VisualBone)
+                                Box(Modifier.size(9.dp).clip(CircleShape).background(Color.White))
+                                PreviewBar(7.dp, 5.dp, VisualBone)
+                                Box(Modifier.size(5.dp).clip(CircleShape).background(VisualBone))
+                            }
+                            SettingsStore.FLAGSHIP_TRANSPORT_TEN_SEC -> {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(VisualBone))
+                                Box(Modifier.size(10.dp).clip(CircleShape).background(Color.White))
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(VisualBone))
+                            }
+                            else -> MiniTransportDots(accent)
+                        }
+                    }
+                    if (useCards) {
+                        // Stacked Lyrics & Queue card deck preview
+                        Box(Modifier.fillMaxWidth()) {
+                            Box(
+                                Modifier.align(Alignment.TopCenter).fillMaxWidth(0.90f).height(if (settings.flagshipBarExpanded) 18.dp else 13.dp)
+                                    .clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.08f)),
+                            )
+                            Box(
+                                Modifier.padding(top = 3.dp).fillMaxWidth().height(if (settings.flagshipBarExpanded) 20.dp else 14.dp)
+                                    .clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.16f)),
+                            )
+                        }
+                    } else {
+                        if (showVol) PreviewBar(VisualPreviewWidth - 20.dp, 2.5.dp, Color.White.copy(alpha = 0.45f))
+                        Row(
+                            horizontalArrangement = if (settings.flagshipShowOutputPill) Arrangement.SpaceBetween else Arrangement.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            if (settings.flagshipShowOutputPill) {
+                                Box(Modifier.size(22.dp, 7.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)))
+                            }
+                            Box(Modifier.size(26.dp, 7.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.24f)))
+                        }
+                    }
+                }
+            }
         }
         else -> Column(Modifier.fillMaxSize().background(VisualFrameFill)) {
             Box(

@@ -302,13 +302,14 @@ internal fun FlagshipLyricsScreen(
 
     val translationMap by LyricsTranslationHelper.currentSongTranslations.collectAsStateWithLifecycle()
     val targetLang = settingsState.lyricsTranslateLanguage
-    val translatedLines = remember(track.id, translationMap, lines.size, targetLang) {
-        if (settingsState.lyricsTranslationEnabled && lines.isNotEmpty()) {
+    LaunchedEffect(track.id, targetLang) {
+        if (track.id.isNotBlank() && !translationMap.containsKey(track.id)) {
             LyricsTranslationHelper.getTranslationsForSong(view.context, track.id, targetLang)
-                ?: translationMap[track.id]
-        } else {
-            null
         }
+    }
+    val translatedLines = translationMap[track.id]
+    val alignedTranslations = remember(lines, translatedLines) {
+        LyricsTranslationHelper.alignTranslationsToLines(lines, translatedLines)
     }
 
     val isUnsynced = remember(lines) {
@@ -653,7 +654,7 @@ internal fun FlagshipLyricsScreen(
                                             label = "flagshipLineScale",
                                         )
                                         val blurEffect = FlagshipBlurCache.get(blurRadiusPx, TileMode.Decal)
-                                        val transText = translatedLines?.getOrNull(row.index)
+                                        val transText = alignedTranslations[row.index]
 
                                         FlagshipLyricLineItem(
                                             entry = row.entry,
@@ -661,6 +662,7 @@ internal fun FlagshipLyricsScreen(
                                             duetSide = row.duetSide,
                                             endMs = row.endMs,
                                             translation = transText,
+                                            replaceOriginal = settingsState.lyricsReplaceOriginal && !transText.isNullOrBlank(),
                                             isCurrent = isCurrent,
                                             isUnsynced = isUnsynced,
                                             useAppleAnim = useAppleAnim,
@@ -711,6 +713,7 @@ private fun FlagshipLyricLineItem(
     duetSide: DuetSide,
     endMs: Long,
     translation: String?,
+    replaceOriginal: Boolean,
     isCurrent: Boolean,
     isUnsynced: Boolean,
     useAppleAnim: Boolean,
@@ -790,18 +793,20 @@ private fun FlagshipLyricLineItem(
         .clickable(onClick = onClick)
         .padding(vertical = 4.dp)
 
+    val displayText = if (replaceOriginal && !translation.isNullOrBlank()) translation else cleanText
     Column(
         horizontalAlignment = if (duetSide == DuetSide.END) Alignment.End else Alignment.Start,
         modifier = lineModifier,
     ) {
         if (isCurrent && !isUnsynced && useAppleAnim) {
-            val words = remember(entry, cleanText, endMs) {
-                buildFlagshipWordTimings(entry, cleanText, endMs)
+            val words = remember(entry, displayText, endMs, replaceOriginal) {
+                val baseEntry = if (replaceOriginal) entry.copy(words = emptyList()) else entry
+                buildFlagshipWordTimings(baseEntry, displayText, endMs)
             }
             val activeAmplitude = remember { { 1f } }
             val mutedBase = remember { ColorProducer { Color.White.copy(alpha = 0.42f) } }
             AppleKaraokeSweepText(
-                text = cleanText,
+                text = displayText,
                 words = words,
                 positionProvider = positionProvider,
                 waveAmplitudeProvider = activeAmplitude,
@@ -816,13 +821,13 @@ private fun FlagshipLyricLineItem(
             )
         } else {
             Text(
-                text = cleanText,
+                text = displayText,
                 style = lineStyle,
                 color = if (isCurrent || isUnsynced) Color.White else Color.White.copy(alpha = 0.92f),
             )
         }
 
-        if (!translation.isNullOrBlank()) {
+        if (!replaceOriginal && !translation.isNullOrBlank()) {
             Spacer(Modifier.height(5.dp))
             Text(
                 text = translation,

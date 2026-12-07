@@ -68,13 +68,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -694,14 +701,14 @@ fun HomeScreen(
                 radioSheetMorph.progress.snapTo(0f)
             }
         }
-        // Liquid glass nav + mini player: the screens below are recorded into a backdrop the glass samples.
-        val liquidNav = settingsState.liquidGlassNav && isGlassSupported()
+        // Real-time backdrop capture for NavBar & MiniPlayer across Home, Browse, Radio, Library, AND Settings
+        val chromeBlurActive = settingsState.liquidGlassChrome && isGlassSupported()
         val navBackdrop = rememberLayerBackdrop()
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(with(AppBackdropRecede) { Modifier.backdropRecedeLayer() })
-                .then(if (liquidNav) Modifier.layerBackdrop(navBackdrop) else Modifier),
+                .then(if (chromeBlurActive) Modifier.layerBackdrop(navBackdrop) else Modifier),
         ) {
         val isDynamicTop = settingsState.topCardType == SettingsStore.TOP_CARD_TYPE_DYNAMIC
         val dynamicHeroHeightPx = with(density) { rememberDynamicHeroHeight().toPx() }.coerceAtLeast(1f)
@@ -1329,8 +1336,8 @@ fun HomeScreen(
             label = "floatingNavReveal",
         )
 
-        // Apple Dark Mode Gradient Scrim for Floating Bottom Controls (skipped for liquid glass so content shows through)
-        if (!liquidNav && showFloatingNavBar) {
+        // Apple Dark Mode Gradient Scrim for Floating Bottom Controls (skipped when frosted/liquid glass blurs underlying content)
+        if (!chromeBlurActive && showFloatingNavBar) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1518,12 +1525,16 @@ fun HomeScreen(
                         onClick = {
                             MusicPlayerState.expanded = true
                         },
-                        liquidGlassBackdrop = if (liquidNav) navBackdrop else null,
+                        liquidGlassBackdrop = if (chromeBlurActive) navBackdrop else null,
+                        useLiquidLens = settingsState.liquidGlassNav,
+                        blurStrengthPx = settingsState.blurStrengthPx,
                         modifier = miniMod,
                     )
                 } else {
                     FloatingMiniPlayer(
-                        liquidGlassBackdrop = if (liquidNav) navBackdrop else null,
+                        liquidGlassBackdrop = if (chromeBlurActive) navBackdrop else null,
+                        useLiquidLens = settingsState.liquidGlassNav,
+                        blurStrengthPx = settingsState.blurStrengthPx,
                         modifier = miniMod,
                         currentTrack = currentTrack,
                         realTrack = realTrack,
@@ -1563,7 +1574,9 @@ fun HomeScreen(
                         }
                 ) {
                     FloatingNavBar(
-                        liquidGlassBackdrop = if (liquidNav) navBackdrop else null,
+                        liquidGlassBackdrop = if (chromeBlurActive) navBackdrop else null,
+                        useLiquidLens = settingsState.liquidGlassNav,
+                        blurStrengthPx = settingsState.blurStrengthPx,
                         includeNavigationBarPadding = false,
                         selectedTab = when (currentScreen) {
                             AppScreen.HOME -> selectedTab
@@ -1772,29 +1785,51 @@ fun HomeScreen(
                     }
                 }
             } else {
-                val p = sheetMorph.progress.value.coerceIn(0f, 1f)
-                if (p > 0.001f) {
-                    val curTopPx = lerpFloat(targetMiniTopPx, 0f, p)
-                    val curLeftPx = lerpFloat(with(density) { 14.dp.toPx() }, 0f, p)
-                    val curWidthPx = lerpFloat(with(density) { (screenWidthDp - 28.dp).toPx() }, screenWidthPx, p)
-                    val curHeightPx = lerpFloat(with(density) { 54.dp.toPx() }, screenHeightPx, p)
-                    val curRadiusDp = lerpDp(27.dp, 0.dp, p).coerceAtLeast(0.dp)
-                    val curShadowDp = lerpDp(16.dp, 0.dp, p).coerceAtLeast(0.dp)
+                val pVisible by remember(sheetMorph) {
+                    derivedStateOf { sheetMorph.progress.value > 0.001f }
+                }
+                if (pVisible) {
+                    val miniLeftPx = with(density) { 14.dp.toPx() }
+                    val miniWidthPx = with(density) { (screenWidthDp - 28.dp).toPx() }
+                    val miniHeightPx = with(density) { 54.dp.toPx() }
+                    val miniRadiusPx = with(density) { 27.dp.toPx() }
+                    val sheetWindowShape = remember {
+                        object : Shape {
+                            var left = 0f
+                            var top = 0f
+                            var width = 1f
+                            var height = 1f
+                            var radiusPx = 0f
+                            override fun createOutline(
+                                size: Size,
+                                layoutDirection: LayoutDirection,
+                                density: androidx.compose.ui.unit.Density,
+                            ): Outline {
+                                val r = radiusPx.coerceAtLeast(0f)
+                                val rect = Rect(left, top, left + width.coerceAtLeast(1f), top + height.coerceAtLeast(1f))
+                                return if (r <= 0.5f) {
+                                    Outline.Rectangle(rect)
+                                } else {
+                                    Outline.Rounded(RoundRect(rect, CornerRadius(r, r)))
+                                }
+                            }
+                        }
+                    }
 
                     Box(
                         modifier = Modifier
-                            .offset { IntOffset(curLeftPx.roundToInt(), curTopPx.roundToInt()) }
-                            .size(
-                                width = with(density) { curWidthPx.toDp() },
-                                height = with(density) { curHeightPx.toDp() }
-                            )
-                            .shadow(
-                                elevation = curShadowDp,
-                                shape = RoundedCornerShape(curRadiusDp),
-                                ambientColor = Color.Black,
-                                spotColor = Color.Black
-                            )
-                            .clip(RoundedCornerShape(curRadiusDp))
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val p = sheetMorph.progress.value.coerceIn(0f, 1f)
+                                sheetWindowShape.left = lerpFloat(miniLeftPx, 0f, p)
+                                sheetWindowShape.top = lerpFloat(targetMiniTopPx, 0f, p)
+                                sheetWindowShape.width = lerpFloat(miniWidthPx, screenWidthPx, p)
+                                sheetWindowShape.height = lerpFloat(miniHeightPx, screenHeightPx, p)
+                                sheetWindowShape.radiusPx = lerpFloat(miniRadiusPx, 0f, p)
+                                shape = sheetWindowShape
+                                clip = true
+                                shadowElevation = lerpFloat(16.dp.toPx(), 0f, p)
+                            }
                             .background(Color.Black)
                             .sheetMorphDrag(
                                 morph = sheetMorph,
@@ -1805,22 +1840,18 @@ fun HomeScreen(
                                 },
                             )
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .requiredSize(width = screenWidthDp, height = screenHeightDp)
-                        ) {
-                            ITuneMusicPlayer(
-                                sheetProgress = p,
-                                onCollapse = {
-                                    MusicPlayerState.expanded = false
-                                },
-                                onOpenIShare = {
-                                    showSettings = false
-                                    showIShare = true
-                                    MusicPlayerState.expanded = false
-                                },
-                            )
-                        }
+                        ITuneMusicPlayer(
+                            sheetProgress = 1f,
+                            sheetProgressProvider = { sheetMorph.progress.value },
+                            onCollapse = {
+                                MusicPlayerState.expanded = false
+                            },
+                            onOpenIShare = {
+                                showSettings = false
+                                showIShare = true
+                                MusicPlayerState.expanded = false
+                            },
+                        )
                     }
                 }
             }

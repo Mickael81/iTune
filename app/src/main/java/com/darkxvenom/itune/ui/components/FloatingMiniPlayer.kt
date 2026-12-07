@@ -15,6 +15,7 @@ package com.darkxvenom.itune.ui.components
 import androidx.compose.ui.res.stringResource
 import com.darkxvenom.itune.R
 import com.darkxvenom.itune.ui.artist.components.backdrop.Backdrop
+import com.darkxvenom.itune.ui.artist.components.frostedBarGlass
 import com.darkxvenom.itune.ui.artist.components.liquidGlass
 
 import androidx.compose.animation.AnimatedContent
@@ -81,6 +82,8 @@ fun FloatingMiniPlayer(
     isLoading: Boolean = false,
     showEmptyPlaceholder: Boolean = false,
     liquidGlassBackdrop: Backdrop? = null,
+    useLiquidLens: Boolean = false,
+    blurStrengthPx: Float = 25f,
     modifier: Modifier = Modifier
 ) {
     val hasActiveTrack = realTrack != null || currentTrack != null
@@ -92,28 +95,44 @@ fun FloatingMiniPlayer(
             .padding(horizontal = 14.dp)
             .height(54.dp)
             .then(
-                if (liquidGlassBackdrop != null) {
-                    // Liquid glass: same effect the artist screen's popup uses.
-                    Modifier.liquidGlass(CircleShape, backdropOverride = liquidGlassBackdrop)
-                } else {
-                    Modifier
-                        .shadow(
-                            elevation = 14.dp,
-                            shape = CircleShape,
-                            ambientColor = Color.Black,
-                            spotColor = Color.Black
+                when {
+                    liquidGlassBackdrop != null && useLiquidLens -> {
+                        Modifier.liquidGlass(
+                            CircleShape,
+                            backdropOverride = liquidGlassBackdrop,
+                            blurStrengthPx = blurStrengthPx,
                         )
-                        .clip(CircleShape)
-                        .background(AppleGlassMiniPlayer)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.06f),
-                                    Color.Transparent
+                    }
+                    liquidGlassBackdrop != null -> {
+                        Modifier.frostedBarGlass(
+                            CircleShape,
+                            backdropOverride = liquidGlassBackdrop,
+                            tintColor = Color(0xFF161618),
+                            tintAlpha = 0.78f,
+                            blurStrengthPx = blurStrengthPx,
+                            borderColor = AppleGlassBorder,
+                        )
+                    }
+                    else -> {
+                        Modifier
+                            .shadow(
+                                elevation = 14.dp,
+                                shape = CircleShape,
+                                ambientColor = Color.Black,
+                                spotColor = Color.Black
+                            )
+                            .clip(CircleShape)
+                            .background(AppleGlassMiniPlayer)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.06f),
+                                        Color.Transparent
+                                    )
                                 )
                             )
-                        )
-                        .border(0.75.dp, AppleGlassBorder, CircleShape)
+                            .border(0.75.dp, AppleGlassBorder, CircleShape)
+                    }
                 }
             )
             .clip(CircleShape)

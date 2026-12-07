@@ -894,6 +894,7 @@ object MusicPlayerState : Player.Listener {
         hasCustomLyricsOverride = trimmed.isNotEmpty()
         lyricsLoading = false
         LyricsHelper.updateMemoryCache(track.id, trimmed, parsed)
+        com.darkxvenom.itune.backend.lyrics.LyricsTranslationHelper.clearCacheForSong(track.id)
         appContext?.getSharedPreferences(LYRICS_OVERRIDE_PREFS, Context.MODE_PRIVATE)
             ?.edit()
             ?.apply {
@@ -907,6 +908,7 @@ object MusicPlayerState : Player.Listener {
     fun resetCustomLyrics(track: MusicTrack) {
         hasCustomLyricsOverride = false
         LyricsHelper.invalidateMemoryCache(track.id)
+        com.darkxvenom.itune.backend.lyrics.LyricsTranslationHelper.clearCacheForSong(track.id)
         appContext?.getSharedPreferences(LYRICS_OVERRIDE_PREFS, Context.MODE_PRIVATE)
             ?.edit()
             ?.remove("custom_${track.id}")

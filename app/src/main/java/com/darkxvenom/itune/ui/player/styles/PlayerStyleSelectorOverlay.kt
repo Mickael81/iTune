@@ -1033,47 +1033,195 @@ private fun PlayerStyleCustomizeSheet(
 
             when (styleId) {
                 SettingsStore.PLAYER_STYLE_FLAGSHIP -> {
-                    CustomizeChipsRow(
-                        label = "Backdrop",
-                        options = listOf(
-                            SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
-                            SettingsStore.FLAGSHIP_BACKDROP_GRADIENT,
-                            SettingsStore.FLAGSHIP_BACKDROP_BLACK,
-                        ),
-                        selected = state.flagshipBackdrop,
-                        onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_BACKDROP, it) },
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    CustomizeChipsRow(
-                        label = "Cover Artwork",
-                        options = listOf(
-                            SettingsStore.FLAGSHIP_COVER_EDGE,
-                            SettingsStore.FLAGSHIP_COVER_SQUARED,
-                        ),
-                        selected = state.flagshipCoverStyle,
-                        onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_COVER_STYLE, it) },
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    CustomizeChipsRow(
-                        label = "Transport Row",
-                        options = listOf(
-                            SettingsStore.FLAGSHIP_TRANSPORT_THREE,
-                            SettingsStore.FLAGSHIP_TRANSPORT_TEN_SEC,
-                            SettingsStore.FLAGSHIP_TRANSPORT_QUEUE_REPEAT,
-                        ),
-                        selected = state.flagshipTransportLayout,
-                        onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_TRANSPORT, it) },
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    CustomizeChipsRow(
-                        label = "Bottom Bar",
-                        options = listOf(
-                            SettingsStore.FLAGSHIP_BAR_VOLUME,
-                            SettingsStore.FLAGSHIP_BAR_STACK,
-                        ),
-                        selected = state.flagshipBarStyle,
-                        onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_BAR_STYLE, it) },
-                    )
+                    var flagshipTab by remember { mutableStateOf("cover") }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 148.dp, height = 224.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp)),
+                        ) {
+                            FlagshipSelectorPreviewCard(
+                                highlightedPart = flagshipTab,
+                                onSelectPart = { flagshipTab = it },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            listOf(
+                                "cover" to "Cover & Backdrop",
+                                "controls" to "Control Icons",
+                                "menu" to "Chevron Popup",
+                                "bar" to "Bottom Bar & Card",
+                            ).forEach { (partKey, partLabel) ->
+                                val active = flagshipTab == partKey
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (active) Color.White else Color.White.copy(alpha = 0.08f))
+                                        .clickable { flagshipTab = partKey }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                ) {
+                                    Text(
+                                        text = partLabel,
+                                        color = if (active) Color.Black else Color.White,
+                                        fontFamily = SFProDisplay,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+
+                    when (flagshipTab) {
+                        "cover" -> {
+                            CustomizeChipsRow(
+                                label = "Backdrop",
+                                options = listOf(
+                                    SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
+                                    SettingsStore.FLAGSHIP_BACKDROP_GRADIENT,
+                                    SettingsStore.FLAGSHIP_BACKDROP_BLACK,
+                                ),
+                                selected = state.flagshipBackdrop,
+                                onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_BACKDROP, it) },
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            CustomizeChipsRow(
+                                label = "Cover Artwork",
+                                options = listOf(
+                                    SettingsStore.FLAGSHIP_COVER_EDGE,
+                                    SettingsStore.FLAGSHIP_COVER_SQUARED,
+                                ),
+                                selected = state.flagshipCoverStyle,
+                                onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_COVER_STYLE, it) },
+                            )
+                        }
+                        "controls" -> {
+                            CustomizeChipsRow(
+                                label = "Control Icons Layout",
+                                options = listOf(
+                                    SettingsStore.FLAGSHIP_TRANSPORT_THREE,
+                                    SettingsStore.FLAGSHIP_TRANSPORT_TEN_SEC,
+                                    SettingsStore.FLAGSHIP_TRANSPORT_QUEUE_REPEAT,
+                                ),
+                                selected = state.flagshipTransportLayout,
+                                onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_TRANSPORT, it) },
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            CustomizeToggleRow(
+                                label = "Dynamic Artwork Colors",
+                                subtitle = "Match accent highlights to the cover palette",
+                                checked = state.playerDynamicColoring,
+                                onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_PLAYER_DYNAMIC_COLORING, it) },
+                            )
+                        }
+                        "menu" -> {
+                            val activeSlots = remember(state.flagshipMenuSlots) {
+                                state.flagshipMenuSlots.split(',').map { it.trim().uppercase() }.filter { it.isNotEmpty() }.toSet()
+                            }
+                            Text(
+                                text = "Chevron Arrow Popup Actions",
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontFamily = SFProDisplay,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            val menuChoices = listOf(
+                                "FAVORITE" to "Favorite",
+                                "SHUFFLE" to "Shuffle",
+                                "REPEAT" to "Repeat",
+                                "LYRICS" to "Lyrics",
+                                "QUEUE" to "Queue",
+                                "OUTPUT" to "Output",
+                                "CUSTOMIZE" to "Customize",
+                            )
+                            menuChoices.chunked(3).forEach { rowItems ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                ) {
+                                    rowItems.forEach { (slotId, slotName) ->
+                                        val selected = slotId in activeSlots
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(34.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (selected) Color.White else Color.White.copy(alpha = 0.10f))
+                                                .clickable {
+                                                    val next = if (selected && activeSlots.size > 1) {
+                                                        activeSlots - slotId
+                                                    } else {
+                                                        activeSlots + slotId
+                                                    }
+                                                    val ordered = menuChoices.map { it.first }.filter { it in next }
+                                                    SettingsStore.setString(
+                                                        context,
+                                                        SettingsStore.KEY_FLAGSHIP_MENU_SLOTS,
+                                                        ordered.joinToString(","),
+                                                    )
+                                                },
+                                        ) {
+                                            Text(
+                                                text = slotName,
+                                                color = if (selected) Color.Black else Color.White,
+                                                fontFamily = SFProDisplay,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                    if (rowItems.size < 3) {
+                                        repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                        }
+                        else -> {
+                            CustomizeChipsRow(
+                                label = "Bottom Bar Mode",
+                                options = listOf(
+                                    SettingsStore.FLAGSHIP_BAR_STACK,
+                                    SettingsStore.FLAGSHIP_BAR_VOLUME,
+                                ),
+                                selected = state.flagshipBarStyle,
+                                onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_BAR_STYLE, it) },
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            CustomizeToggleRow(
+                                label = "Expanded Lyrics Card",
+                                subtitle = "Taller Lyrics & Queue deck revealing dual-line translations",
+                                checked = state.flagshipBarExpanded,
+                                onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_BAR_EXPANDED, it) },
+                            )
+                            CustomizeToggleRow(
+                                label = "Show Audio Output Pill",
+                                subtitle = "Show device output switcher in Volume bottom bar",
+                                checked = state.flagshipShowOutputPill,
+                                onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_SHOW_OUTPUT_PILL, it) },
+                            )
+                            CustomizeToggleRow(
+                                label = "Hide Volume Slider",
+                                subtitle = "Hide volume slider when in Volume bottom bar",
+                                checked = state.hideVolumeBar,
+                                onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_HIDE_VOLUME_BAR, it) },
+                            )
+                        }
+                    }
                 }
                 SettingsStore.PLAYER_STYLE_IPOD -> {
                     CustomizeChipsRow(

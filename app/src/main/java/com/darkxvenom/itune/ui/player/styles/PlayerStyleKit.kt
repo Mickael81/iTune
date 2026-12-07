@@ -71,6 +71,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.res.painterResource
@@ -81,9 +82,12 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.darkxvenom.itune.R
 import com.darkxvenom.itune.backend.MusicPlayerState
+import com.darkxvenom.itune.backend.lyrics.LyricsTranslationHelper
+import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.ui.artist.theme.rememberArtworkPalette
 import com.darkxvenom.itune.ui.player.AirBeatsLyricsEntry
 import com.darkxvenom.itune.ui.player.AirBeatsWordTimestamp
@@ -235,9 +239,10 @@ fun makeStyleTimeString(ms: Long): String {
     }
 }
 
-fun buildStyleLyricsEntries(): List<AirBeatsLyricsEntry> {
+fun buildStyleLyricsEntries(translatedLines: List<String>? = null): List<AirBeatsLyricsEntry> {
     val raw = MusicPlayerState.lyrics
     if (raw.isEmpty()) return emptyList()
+    val aligned = LyricsTranslationHelper.alignTranslationsToLines(raw, translatedLines)
     return raw.mapIndexed { index, line ->
         val nextTime = if (index < raw.lastIndex) raw[index + 1].timeMs else line.timeMs + 5000L
         val span = (nextTime - line.timeMs).coerceAtLeast(600L)
@@ -263,7 +268,36 @@ fun buildStyleLyricsEntries(): List<AirBeatsLyricsEntry> {
         } else {
             synthesizeWordTimestamps(cleanText, line.timeMs, span)
         }
-        AirBeatsLyricsEntry(time = line.timeMs, text = cleanText, words = words)
+        AirBeatsLyricsEntry(
+            time = line.timeMs,
+            text = cleanText,
+            words = words,
+            translatedText = aligned[index],
+        )
+    }
+}
+
+@Composable
+fun rememberStyleLyricsEntries(): List<AirBeatsLyricsEntry> {
+    val context = LocalContext.current
+    val trackId = MusicPlayerState.currentTrack?.id.orEmpty()
+    val rawLyrics = MusicPlayerState.lyrics
+    val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
+    val translationMap by LyricsTranslationHelper.currentSongTranslations.collectAsStateWithLifecycle()
+
+    LaunchedEffect(trackId, settingsState.lyricsTranslateLanguage) {
+        if (trackId.isNotBlank() && !translationMap.containsKey(trackId)) {
+            LyricsTranslationHelper.getTranslationsForSong(
+                context,
+                trackId,
+                settingsState.lyricsTranslateLanguage,
+            )
+        }
+    }
+
+    val songTranslation = translationMap[trackId]
+    return remember(rawLyrics, trackId, songTranslation) {
+        buildStyleLyricsEntries(songTranslation)
     }
 }
 

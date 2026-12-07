@@ -164,6 +164,7 @@ import com.darkxvenom.itune.backend.LyricsLine
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.backend.MusicTrack
 import com.darkxvenom.itune.backend.highQualityThumbnail
+import com.darkxvenom.itune.backend.lyrics.LyricsTranslationHelper
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.ui.artist.components.ExplicitBadge
 import com.darkxvenom.itune.ui.player.AirBeatsWordTimestamp
@@ -1323,12 +1324,16 @@ internal fun FlagshipExpandMenuOverlay(
     isFavorite: Boolean,
     shuffleEnabled: Boolean,
     repeatMode: Int,
+    menuSlotsCsv: String = SettingsStore.DEFAULT_FLAGSHIP_MENU_SLOTS,
+    isPageOpen: Boolean = false,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleShuffle: () -> Unit,
     onToggleRepeat: () -> Unit,
     onOpenLyrics: () -> Unit,
     onOpenQueue: () -> Unit,
+    onOpenOutput: () -> Unit = {},
+    onOpenCustomize: () -> Unit = {},
     onOpenMoreOptions: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1348,20 +1353,23 @@ internal fun FlagshipExpandMenuOverlay(
                     onClick = onDismiss,
                 ),
         ) {
-            val actions = listOf(
-                FlagshipMenuAction(
+            val slotIds = remember(menuSlotsCsv) {
+                menuSlotsCsv.split(',').map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
+            }
+            val slotActionMap = mapOf(
+                "FAVORITE" to FlagshipMenuAction(
                     label = if (isFavorite) "Remove Favorite" else "Add to Favorites",
                     iconRes = if (isFavorite) R.drawable.flagship_heart else R.drawable.flagship_heart_outline,
                     tint = if (isFavorite) Color(0xFFFF375F) else Color.White,
                     onClick = { onToggleFavorite(); onDismiss() },
                 ),
-                FlagshipMenuAction(
+                "SHUFFLE" to FlagshipMenuAction(
                     label = if (shuffleEnabled) "Shuffle: On" else "Shuffle: Off",
                     iconRes = R.drawable.flagship_shuffle,
                     tint = if (shuffleEnabled) Color.White else Color.White.copy(alpha = 0.72f),
                     onClick = { onToggleShuffle(); onDismiss() },
                 ),
-                FlagshipMenuAction(
+                "REPEAT" to FlagshipMenuAction(
                     label = when (repeatMode) {
                         Player.REPEAT_MODE_ONE -> "Repeat: One"
                         Player.REPEAT_MODE_ALL -> "Repeat: All"
@@ -1371,33 +1379,43 @@ internal fun FlagshipExpandMenuOverlay(
                     tint = if (repeatMode != Player.REPEAT_MODE_OFF) Color.White else Color.White.copy(alpha = 0.72f),
                     onClick = { onToggleRepeat(); onDismiss() },
                 ),
-                FlagshipMenuAction(
+                "LYRICS" to FlagshipMenuAction(
                     label = "Lyrics",
                     iconRes = R.drawable.flagship_lyrics,
                     onClick = { onDismiss(); onOpenLyrics() },
                 ),
-                FlagshipMenuAction(
+                "QUEUE" to FlagshipMenuAction(
                     label = "Queue",
                     iconRes = R.drawable.flagship_queue,
                     onClick = { onDismiss(); onOpenQueue() },
                 ),
-                FlagshipMenuAction(
-                    label = "More Options...",
-                    iconRes = R.drawable.flagship_card_chevron,
-                    onClick = { onDismiss(); onOpenMoreOptions() },
+                "OUTPUT" to FlagshipMenuAction(
+                    label = "Audio Output",
+                    iconRes = R.drawable.ic_airbuds,
+                    onClick = { onDismiss(); onOpenOutput() },
                 ),
+                "CUSTOMIZE" to FlagshipMenuAction(
+                    label = "Customize Player",
+                    iconRes = R.drawable.ic_itune_waves,
+                    onClick = { onDismiss(); onOpenCustomize() },
+                ),
+            )
+            val actions = slotIds.mapNotNull { slotActionMap[it] } + FlagshipMenuAction(
+                label = "More Options...",
+                iconRes = R.drawable.flagship_card_chevron,
+                onClick = { onDismiss(); onOpenMoreOptions() },
             )
 
             Column(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = FlagshipHorizontalPadding, bottom = 260.dp)
+                    .padding(end = FlagshipHorizontalPadding, bottom = if (isPageOpen) 168.dp else 248.dp)
                     .width(218.dp)
                     .flagshipFrostedChromeGlass(
                         shape = RoundedCornerShape(22.dp),
                         tintColor = Color(0xFF151519),
-                        tintAlpha = 0.88f,
+                        tintAlpha = 0.90f,
                         outlineAlpha = 0.14f,
                         outlineWidthPx = 1.5f,
                     )
@@ -1534,12 +1552,18 @@ internal fun FlagshipBottomBar(
     queueOpen: Boolean,
     pageProgress: Float,
     hideVolumeBar: Boolean,
+    showOutputPill: Boolean = true,
+    outputDeviceName: String = "This Phone",
+    @DrawableRes outputIconRes: Int = R.drawable.ic_airbuds,
+    onOpenOutput: (anchorX: Float, anchorY: Float) -> Unit = { _, _ -> },
     onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
     onLyricsPillBounds: (Rect) -> Unit,
     onQueuePillBounds: (Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val view = LocalView.current
+    var outputBounds by remember { mutableStateOf(Rect.Zero) }
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1551,16 +1575,66 @@ internal fun FlagshipBottomBar(
             FlagshipVolumeRow()
         }
 
-        // Clean centered segmented Lyrics | Queue pill
-        FlagshipPagesPill(
-            lyricsOpen = lyricsOpen,
-            queueOpen = queueOpen,
-            pageProgress = pageProgress,
-            onToggleLyrics = onToggleLyrics,
-            onToggleQueue = onToggleQueue,
-            onLyricsPillBounds = onLyricsPillBounds,
-            onQueuePillBounds = onQueuePillBounds,
-        )
+        if (showOutputPill) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(end = 10.dp)
+                        .onGloballyPositioned { outputBounds = it.boundsInWindow() }
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        .clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onOpenOutput(outputBounds.center.x, outputBounds.top)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(outputIconRes),
+                        contentDescription = outputDeviceName,
+                        tint = Color.White.copy(alpha = 0.92f),
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = outputDeviceName,
+                        color = Color.White.copy(alpha = 0.88f),
+                        fontFamily = SFProDisplay,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                FlagshipPagesPill(
+                    lyricsOpen = lyricsOpen,
+                    queueOpen = queueOpen,
+                    pageProgress = pageProgress,
+                    onToggleLyrics = onToggleLyrics,
+                    onToggleQueue = onToggleQueue,
+                    onLyricsPillBounds = onLyricsPillBounds,
+                    onQueuePillBounds = onQueuePillBounds,
+                )
+            }
+        } else {
+            FlagshipPagesPill(
+                lyricsOpen = lyricsOpen,
+                queueOpen = queueOpen,
+                pageProgress = pageProgress,
+                onToggleLyrics = onToggleLyrics,
+                onToggleQueue = onToggleQueue,
+                onLyricsPillBounds = onLyricsPillBounds,
+                onQueuePillBounds = onQueuePillBounds,
+            )
+        }
     }
 }
 
@@ -1934,6 +2008,10 @@ internal fun FlagshipPlayerCardDeck(
     onOpenLyrics: () -> Unit,
     onOpenQueue: () -> Unit,
     onCardRect: (Rect) -> Unit,
+    translatedLines: List<String>? = null,
+    replaceOriginal: Boolean = false,
+    expandedCard: Boolean = false,
+    onLongPress: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1941,11 +2019,15 @@ internal fun FlagshipPlayerCardDeck(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val flipDistancePx = with(density) { FlagshipFlipDistance.toPx() }
+    val targetCardHeight = if (expandedCard) FlagshipPlayerCardHeight + 18.dp else FlagshipPlayerCardHeight
+    val cardHeight by animateDpAsState(targetCardHeight, spring(0.84f, 360f), label = "deckCardH")
+    val deckHeight = cardHeight + 10.dp
 
     val currentLyricsProgress by rememberUpdatedState(lyricsProgress)
     val currentQueueProgress by rememberUpdatedState(queueProgress)
     val currentOnOpenLyrics by rememberUpdatedState(onOpenLyrics)
     val currentOnOpenQueue by rememberUpdatedState(onOpenQueue)
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
 
     fun queueFrontness(): Float {
         val lp = currentLyricsProgress.coerceIn(0f, 1f)
@@ -1960,10 +2042,10 @@ internal fun FlagshipPlayerCardDeck(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(FlagshipPlayerDeckHeight)
+            .height(deckHeight)
             .onGloballyPositioned { coords ->
                 val bounds = coords.boundsInRoot()
-                val cardTop = bounds.bottom - with(density) { FlagshipPlayerCardHeight.toPx() }
+                val cardTop = bounds.bottom - with(density) { cardHeight.toPx() }
                 onCardRect(Rect(bounds.left, cardTop, bounds.right, bounds.bottom + with(density) { FlagshipBottomBleed.toPx() }))
             }
             .pointerInput(deck) {
@@ -2015,12 +2097,19 @@ internal fun FlagshipPlayerCardDeck(
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         if (queueFrontness() >= 0.5f) currentOnOpenQueue() else currentOnOpenLyrics()
                     },
+                    onLongPress = {
+                        currentOnLongPress?.let { cb ->
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            cb()
+                        }
+                    },
                 )
             },
     ) {
         for (page in order) {
             key(page) {
                 DeckStackCard(
+                    cardHeight = cardHeight,
                     frontnessProvider = {
                         val q = queueFrontness()
                         if (page == 1) q else 1f - q
@@ -2029,6 +2118,8 @@ internal fun FlagshipPlayerCardDeck(
                     if (page == 0) {
                         FlagshipMiniLyricsTicker(
                             lines = lyricsLines,
+                            translatedLines = translatedLines,
+                            replaceOriginal = replaceOriginal,
                             positionProvider = positionProvider,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -2048,13 +2139,14 @@ internal fun FlagshipPlayerCardDeck(
 
 @Composable
 private fun BoxScope.DeckStackCard(
+    cardHeight: Dp = FlagshipPlayerCardHeight,
     frontnessProvider: () -> Float,
     content: @Composable () -> Unit,
 ) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(FlagshipPlayerCardHeight)
+            .height(cardHeight)
             .align(Alignment.BottomCenter)
             .graphicsLayer {
                 val f = frontnessProvider().coerceIn(0f, 1f)
@@ -2071,7 +2163,7 @@ private fun BoxScope.DeckStackCard(
                 val scale = FlagshipBackCardScale + (1f - FlagshipBackCardScale) * f
                 val otherF = 1f - f
                 val otherScale = FlagshipBackCardScale + (1f - FlagshipBackCardScale) * otherF
-                val baseH = FlagshipPlayerCardHeight.toPx()
+                val baseH = cardHeight.toPx()
                 val thisTop = baseH * scale + FlagshipPeekOffset.toPx() * (1f - f)
                 val otherTop = baseH * otherScale + FlagshipPeekOffset.toPx() * (1f - otherF)
                 val exposed = (thisTop - otherTop) / scale
@@ -2117,10 +2209,15 @@ private fun BoxScope.DeckStackCard(
 @Composable
 private fun FlagshipMiniLyricsTicker(
     lines: List<LyricsLine>,
+    translatedLines: List<String>? = null,
+    replaceOriginal: Boolean = false,
     positionProvider: () -> Long,
     modifier: Modifier = Modifier,
 ) {
     val pos = positionProvider()
+    val aligned = remember(lines, translatedLines) {
+        LyricsTranslationHelper.alignTranslationsToLines(lines, translatedLines)
+    }
     val shownIdx = remember(lines, pos) {
         if (lines.isEmpty()) -1
         else {
@@ -2132,70 +2229,94 @@ private fun FlagshipMiniLyricsTicker(
         }
     }
     val entry = lines.getOrNull(shownIdx)
-    val displayText = entry?.text?.takeIf { it.isNotBlank() } ?: "Lyrics"
+    val translated = aligned[shownIdx]?.takeIf { it.isNotBlank() }
+    val displayText = if (replaceOriginal && translated != null) {
+        translated
+    } else {
+        entry?.text?.takeIf { it.isNotBlank() } ?: "Lyrics"
+    }
+    val showSubTranslation = !replaceOriginal && translated != null && !entry?.text.isNullOrBlank()
 
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = modifier.clip(RoundedCornerShape(10.dp)),
     ) {
         AnimatedContent(
-            targetState = displayText,
+            targetState = displayText to translated,
             transitionSpec = {
                 (slideInVertically(spring(dampingRatio = 0.86f, stiffness = 180f)) { it } + fadeIn(tween(220)))
                     .togetherWith(slideOutVertically(spring(dampingRatio = 0.86f, stiffness = 180f)) { -it } + fadeOut(tween(160)))
             },
             label = "flagshipMiniLyricsTicker",
-        ) { text ->
-            val words = remember(entry, text) {
-                if (entry != null && entry.words.isNotEmpty() && text == entry.text) {
-                    entry.words.map { w ->
-                        AirBeatsWordTimestamp(
-                            text = w.text,
-                            startTime = w.startMs / 1000.0,
-                            endTime = (w.endMs.coerceAtLeast(w.startMs + 80L)) / 1000.0,
+        ) { (text, subTrans) ->
+            Column(
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                val words = remember(entry, text) {
+                    if (entry != null && entry.words.isNotEmpty() && text == entry.text) {
+                        entry.words.map { w ->
+                            AirBeatsWordTimestamp(
+                                text = w.text,
+                                startTime = w.startMs / 1000.0,
+                                endTime = (w.endMs.coerceAtLeast(w.startMs + 80L)) / 1000.0,
+                            )
+                        }
+                    } else null
+                }
+                if (words != null && words.isNotEmpty()) {
+                    val activeAmp = remember { { 1f } }
+                    val baseColor = remember { ColorProducer { Color.White.copy(alpha = 0.45f) } }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .flagshipTrailingFade(0.14f),
+                    ) {
+                        AppleKaraokeSweepText(
+                            text = text,
+                            words = words,
+                            positionProvider = positionProvider,
+                            waveAmplitudeProvider = activeAmp,
+                            baseColor = baseColor,
+                            highlightColor = Color.White,
+                            fontSize = if (showSubTranslation) 13.5.sp else FlagshipTickerFontSize,
+                            lineHeight = if (showSubTranslation) 16.sp else FlagshipTickerLineHeight,
+                            fontFamily = SFProDisplay,
+                            highBloom = true,
+                            singleLine = true,
+                            textAlign = TextAlign.Start,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
-                } else null
-            }
-            if (words != null && words.isNotEmpty()) {
-                val activeAmp = remember { { 1f } }
-                val baseColor = remember { ColorProducer { Color.White.copy(alpha = 0.45f) } }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .flagshipTrailingFade(0.14f),
-                ) {
-                    AppleKaraokeSweepText(
+                } else {
+                    Text(
                         text = text,
-                        words = words,
-                        positionProvider = positionProvider,
-                        waveAmplitudeProvider = activeAmp,
-                        baseColor = baseColor,
-                        highlightColor = Color.White,
-                        fontSize = FlagshipTickerFontSize,
-                        lineHeight = FlagshipTickerLineHeight,
+                        color = Color.White,
                         fontFamily = SFProDisplay,
-                        highBloom = true,
-                        singleLine = true,
-                        textAlign = TextAlign.Start,
                         fontWeight = FontWeight.Bold,
+                        fontSize = if (showSubTranslation) 13.5.sp else FlagshipTickerFontSize,
+                        lineHeight = if (showSubTranslation) 16.sp else FlagshipTickerLineHeight,
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .flagshipTrailingFade(0.14f)
+                            .basicMarquee(iterations = 1, initialDelayMillis = 1500, velocity = 30.dp),
                     )
                 }
-            } else {
-                Text(
-                    text = text,
-                    color = Color.White,
-                    fontFamily = SFProDisplay,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = FlagshipTickerFontSize,
-                    lineHeight = FlagshipTickerLineHeight,
-                    maxLines = 1,
-                    overflow = TextOverflow.Clip,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .flagshipTrailingFade(0.14f)
-                        .basicMarquee(iterations = 1, initialDelayMillis = 1500, velocity = 30.dp),
-                )
+                if (showSubTranslation && !subTrans.isNullOrBlank()) {
+                    Text(
+                        text = subTrans,
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontFamily = SFProDisplay,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.5.sp,
+                        lineHeight = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().flagshipTrailingFade(0.14f),
+                    )
+                }
             }
         }
     }
@@ -2210,7 +2331,7 @@ private fun FlagshipNextSongCardRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .height(FlagshipPlayerCardHeight)
+            .fillMaxHeight()
             .padding(horizontal = FlagshipQueueContentStart),
     ) {
         Box(

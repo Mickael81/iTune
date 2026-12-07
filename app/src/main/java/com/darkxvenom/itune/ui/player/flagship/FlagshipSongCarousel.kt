@@ -32,7 +32,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -82,6 +87,9 @@ internal class FlagshipSongCarousel(
 
     var step by mutableIntStateOf(0)
         private set
+
+    val isTransitioning: Boolean
+        get() = abs(position - step) > 0.005f || dragging || job?.isActive == true
 
     var slots by mutableStateOf<List<FlagshipCarouselSong>>(emptyList())
         private set
@@ -331,9 +339,11 @@ internal fun rememberFlagshipSongCarousel(): FlagshipSongCarousel {
     val track = MusicPlayerState.currentTrack
     val queue = MusicPlayerState.queue.toList()
     val queueIndex = MusicPlayerState.queueIndex
-    if (track != null) {
-        carousel.onQueue(queue, queueIndex, track)
-        LaunchedEffect(carousel, carousel.step) { carousel.settle() }
+    LaunchedEffect(track?.id, queueIndex, queue.size) {
+        if (track != null) {
+            carousel.onQueue(queue, queueIndex, track)
+            carousel.settle()
+        }
     }
     return carousel
 }
@@ -343,7 +353,7 @@ internal fun FlagshipCarouselPictures(
     carousel: FlagshipSongCarousel,
     fallbackUrl: String?,
     modifier: Modifier = Modifier,
-    parallax: Float = 0.3f,
+    parallax: Float = 0.16f,
     cardShape: Shape? = null,
     cardGap: Dp = 0.dp,
     picture: @Composable BoxScope.(url: String?, modifier: Modifier) -> Unit,
@@ -361,11 +371,29 @@ internal fun FlagshipCarouselPictures(
                         .fillMaxSize()
                         .graphicsLayer {
                             val o = carousel.offsetOf(slot)
-                            alpha = if (abs(o) >= 1f) 0f else 1f
+                            val dist = abs(o)
+                            alpha = if (dist >= 1f) 0f else 1f
                             translationX = o * (size.width + cardGap.toPx())
                             if (cardShape != null) {
                                 shape = cardShape
                                 clip = true
+                            } else if (dist in 0.004f..0.996f) {
+                                compositingStrategy = CompositingStrategy.Offscreen
+                            }
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            if (cardShape == null) {
+                                val dist = abs(carousel.offsetOf(slot))
+                                if (dist in 0.004f..0.996f) {
+                                    val feather = Brush.horizontalGradient(
+                                        0f to Color.Black,
+                                        0.08f to Color.Transparent,
+                                        0.92f to Color.Transparent,
+                                        1f to Color.Black,
+                                    )
+                                    drawRect(brush = feather, blendMode = BlendMode.DstOut)
+                                }
                             }
                         },
                 ) {
@@ -373,7 +401,13 @@ internal fun FlagshipCarouselPictures(
                         slot.artworkUrl,
                         Modifier
                             .fillMaxSize()
-                            .graphicsLayer { translationX = -carousel.offsetOf(slot) * size.width * parallax },
+                            .graphicsLayer {
+                                val o = carousel.offsetOf(slot)
+                                val scaleBoost = 1f + parallax * 0.35f * abs(o).coerceIn(0f, 1f)
+                                scaleX = scaleBoost
+                                scaleY = scaleBoost
+                                translationX = -o * size.width * parallax * 0.65f
+                            },
                     )
                 }
             }

@@ -100,6 +100,7 @@ import com.darkxvenom.itune.audio.AudioOutputManager
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.backend.MusicTrack
 import com.darkxvenom.itune.backend.highQualityThumbnail
+import com.darkxvenom.itune.backend.lyrics.LyricsTranslationHelper
 import com.darkxvenom.itune.data.artist.CanvasSource
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.ui.artist.canvas.CanvasArtworkPlayer
@@ -141,6 +142,24 @@ private class MutableCornerShape : Shape {
     }
 }
 
+private class MutableWindowClipShape : Shape {
+    var left = 0f
+    var top = 0f
+    var width = 1f
+    var height = 1f
+    var cornerPx = 0f
+
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val c = cornerPx.coerceAtLeast(0f)
+        val rect = Rect(left, top, left + width.coerceAtLeast(1f), top + height.coerceAtLeast(1f))
+        return if (c <= 0.5f) {
+            Outline.Rectangle(rect)
+        } else {
+            Outline.Rounded(RoundRect(rect, CornerRadius(c, c)))
+        }
+    }
+}
+
 /**
  * Full-fidelity Flagship Player orchestrating:
  * - Zero-recomposition SheetPillGlass -> SheetBackdrop morph (0..1 sheetProgress)
@@ -159,6 +178,7 @@ fun FlagshipPlayerScreen(
     onOpenMoreMenu: (anchorX: Float, anchorY: Float) -> Unit,
     onOpenOutputPopup: (anchorX: Float, anchorY: Float) -> Unit,
     onOpenEnginePopup: (anchorX: Float, anchorY: Float) -> Unit = { _, _ -> },
+    onOpenCustomize: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -206,6 +226,18 @@ fun FlagshipPlayerScreen(
     val backdropMode = settingsState.flagshipBackdrop
     val transportMode = settingsState.flagshipTransportLayout
     val barMode = settingsState.flagshipBarStyle
+    val context = LocalContext.current
+    val translationMap by LyricsTranslationHelper.currentSongTranslations.collectAsStateWithLifecycle()
+    LaunchedEffect(track.id, settingsState.lyricsTranslateLanguage) {
+        if (track.id.isNotBlank() && !translationMap.containsKey(track.id)) {
+            LyricsTranslationHelper.getTranslationsForSong(
+                context,
+                track.id,
+                settingsState.lyricsTranslateLanguage,
+            )
+        }
+    }
+    val songTranslations = translationMap[track.id]
 
     val pageProgress by animateFloatAsState(
         targetValue = if (isPageOpen) 1f else 0f,
@@ -213,10 +245,14 @@ fun FlagshipPlayerScreen(
         label = "flagshipPageProgress",
     )
 
+    var expandMenuOpen by remember { mutableStateOf(false) }
     var lyricsImmersive by remember { mutableStateOf(false) }
     var queueImmersive by remember { mutableStateOf(false) }
     if (!isLyricsOpen) lyricsImmersive = false
     if (!isQueueOpen) queueImmersive = false
+    LaunchedEffect(track.id, anyPopupOpen, spSettled) {
+        if (!spSettled || anyPopupOpen) expandMenuOpen = false
+    }
 
     // ── Canvas Video State & One-Tap Control Minimize ──
     val canvas = rememberTrackCanvasArtwork(
@@ -324,7 +360,8 @@ fun FlagshipPlayerScreen(
     val deck = rememberFlagshipDeckState()
     val useCardDeck = barMode != SettingsStore.FLAGSHIP_BAR_VOLUME
 
-    val sheetClipShape = remember { MutableCornerShape() }
+    val sheetClipShape = remember { MutableWindowClipShape() }
+    val coverWindowShape = remember { MutableWindowClipShape() }
     val artClipShape = remember { MutableCornerShape() }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -374,28 +411,32 @@ fun FlagshipPlayerScreen(
                 maxOf(spFlight, pgFlight)
             } else 0f
         }
-        val sideFadeFraction: () -> Float = { CoverSideFadeFraction * midFlightMorph() }
+        val sideFadeFraction: () -> Float = {
+            if (!edgeToEdge) 0f
+            else {
+                val base = CoverSideFadeFraction * midFlightMorph()
+                if (carousel.isTransitioning) maxOf(base, CoverSideFadeFraction * 0.85f) else base
+            }
+        }
         val bottomFadeFraction: () -> Float = { FrostedEdgeFadeFraction * edgeWeight() }
 
         Box(
             modifier = Modifier
-                .layout { measurable, constraints ->
-                    val sp = sheetProgressProvider().coerceIn(0f, 1f)
-                    val w = lerpF(miniWidthPx, fullWidthPx, sp).roundToInt().coerceAtLeast(1)
-                    val h = lerpF(miniHeightActualPx, fullHeightPx, sp).roundToInt().coerceAtLeast(1)
-                    val x = lerpF(miniLeftPx, 0f, sp).roundToInt()
-                    val y = lerpF(miniTopPx, 0f, sp).roundToInt()
-                    val placeable = measurable.measure(Constraints.fixed(w, h))
-                    layout(constraints.maxWidth, constraints.maxHeight) {
-                        placeable.place(x, y)
-                    }
-                }
+                .fillMaxSize()
                 .graphicsLayer {
                     val sp = sheetProgressProvider().coerceIn(0f, 1f)
+                    val w = lerpF(miniWidthPx, fullWidthPx, sp).coerceAtLeast(1f)
+                    val h = lerpF(miniHeightActualPx, fullHeightPx, sp).coerceAtLeast(1f)
+                    val x = lerpF(miniLeftPx, 0f, sp)
+                    val y = lerpF(miniTopPx, 0f, sp)
                     val cornerPx = lerp(FlagshipMiniCornerRadius, 0.dp, smoothstep((sp / 0.85f).coerceIn(0f, 1f))).toPx()
+                    sheetClipShape.left = x
+                    sheetClipShape.top = y
+                    sheetClipShape.width = w
+                    sheetClipShape.height = h
                     sheetClipShape.cornerPx = cornerPx
                     shape = sheetClipShape
-                    clip = cornerPx > 0.5f
+                    clip = sp < 0.999f || cornerPx > 0.5f
                 }
                 .toggleCanvasControlsOnTap(
                     enabled = canMinimizePlayer,
@@ -406,15 +447,20 @@ fun FlagshipPlayerScreen(
             if (spBelow50) {
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .size(
+                            width = with(density) { miniWidthPx.coerceAtLeast(1f).toDp() },
+                            height = with(density) { miniHeightActualPx.coerceAtLeast(1f).toDp() },
+                        )
                         .graphicsLayer {
                             val sp = sheetProgressProvider().coerceIn(0f, 1f)
-                            alpha = (1f - sp / 0.14f).coerceIn(0f, 1f)
+                            translationX = lerpF(miniLeftPx, 0f, sp)
+                            translationY = lerpF(miniTopPx, 0f, sp)
+                            alpha = (1f - sp / 0.16f).coerceIn(0f, 1f)
                         }
                         .flagshipFrostedChromeGlass(
                             shape = RoundedCornerShape(FlagshipMiniCornerRadius),
                             tintColor = Color(0xFF131313),
-                            tintAlpha = 0.78f,
+                            tintAlpha = 0.88f,
                             outlineAlpha = 0.05f,
                             outlineWidthPx = 2f,
                             grainAlpha = 0.45f,
@@ -475,30 +521,31 @@ fun FlagshipPlayerScreen(
                     )
                 }
 
-                // CoverBox (Carousel swipe left/right + Blurred backing + Crisp artwork + Heart burst + 1-tap minimize)
+                // CoverBox (GPU transform 3-way morph w/ zero per-frame remeasure + Carousel Swipe)
                 val coverSwipeGap = if (edgeToEdge) 0.dp else 12.dp
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .layout { measurable, _ ->
+                        .size(
+                            width = with(density) { playerArtW.coerceAtLeast(1f).toDp() },
+                            height = with(density) { playerArtH.coerceAtLeast(1f).toDp() },
+                        )
+                        .graphicsLayer {
                             val sp = sheetProgressProvider().coerceIn(0f, 1f)
-                            val sLeft = lerpF(miniLeftPx, 0f, sp)
-                            val sTop = lerpF(miniTopPx, 0f, sp)
                             val openL = lerpF(miniArtX, playerArtLeft, smoothstep(sp))
                             val openT = lerpF(miniArtY, playerArtTop, smoothstep(sp))
                             val openW = lerpF(miniArtSizePx, playerArtW, smoothstep(sp))
                             val openH = lerpF(miniArtSizePx, playerArtH, smoothstep(sp))
-                            val aL = lerpF(openL, headerArtX, pageEased) - sLeft
-                            val aT = lerpF(openT, headerArtY, pageEased) - sTop
-                            val aW = lerpF(openW, headerArtSizePx, pageEased).roundToInt().coerceAtLeast(1)
-                            val aH = lerpF(openH, headerArtSizePx, pageEased).roundToInt().coerceAtLeast(1)
-                            val placeable = measurable.measure(Constraints.fixed(aW, aH))
-                            layout(aW, aH) {
-                                placeable.place(aL.roundToInt(), aT.roundToInt())
-                            }
-                        }
-                        .graphicsLayer {
-                            val sp = sheetProgressProvider().coerceIn(0f, 1f)
+                            val aL = lerpF(openL, headerArtX, pageEased)
+                            val aT = lerpF(openT, headerArtY, pageEased)
+                            val aW = lerpF(openW, headerArtSizePx, pageEased).coerceAtLeast(1f)
+                            val aH = lerpF(openH, headerArtSizePx, pageEased).coerceAtLeast(1f)
+                            val sx = (aW / playerArtW.coerceAtLeast(1f)).coerceAtLeast(0.01f)
+                            scaleX = sx
+                            scaleY = sx
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                            translationX = aL
+                            translationY = aT
                             val cornerDp = if (sp < 0.99f) {
                                 lerp(
                                     FlagshipMiniArtRadius,
@@ -509,7 +556,12 @@ fun FlagshipPlayerScreen(
                                 lerp(if (edgeToEdge) 0.dp else 14.dp, 12.dp, pageEased)
                             }
                             artClipShape.cornerPx = cornerDp.toPx()
-                            shape = artClipShape
+                            coverWindowShape.left = 0f
+                            coverWindowShape.top = 0f
+                            coverWindowShape.width = playerArtW
+                            coverWindowShape.height = (aH / sx).coerceIn(1f, playerArtH)
+                            coverWindowShape.cornerPx = cornerDp.toPx() / sx
+                            shape = coverWindowShape
                             clip = true
                         }
                         .background(Color.White.copy(alpha = 0.06f))
@@ -532,20 +584,26 @@ fun FlagshipPlayerScreen(
                                         controlsMinimized = !controlsMinimized
                                     }
                                 },
-                                onDoubleTap = { tapOffset ->
-                                    if (sheetProgressProvider() > 0.85f && !isPageOpen) {
-                                        heartBurstOffset = tapOffset
-                                        if (!isFavorite) MusicPlayerState.toggleFavorite(track)
-                                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                        scope.launch {
-                                            heartBurstScale.snapTo(0.4f)
-                                            heartBurstAlpha.snapTo(1f)
-                                            launch { heartBurstScale.animateTo(1.35f, spring(0.55f, 380f)) }
-                                            heartBurstAlpha.animateTo(0f, tween(520))
+                                    onDoubleTap = { tapOffset ->
+                                        if (sheetProgressProvider() > 0.85f && !isPageOpen) {
+                                            heartBurstOffset = tapOffset
+                                            if (!isFavorite) MusicPlayerState.toggleFavorite(track)
+                                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                            scope.launch {
+                                                heartBurstScale.snapTo(0.4f)
+                                                heartBurstAlpha.snapTo(1f)
+                                                launch { heartBurstScale.animateTo(1.35f, spring(0.55f, 380f)) }
+                                                heartBurstAlpha.animateTo(0f, tween(520))
+                                            }
                                         }
-                                    }
-                                },
-                            )
+                                    },
+                                    onLongPress = {
+                                        if (sheetProgressProvider() > 0.85f && !isPageOpen && !anyPopupOpen && !expandMenuOpen) {
+                                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                            onOpenCustomize()
+                                        }
+                                    },
+                                )
                         },
                 ) {
                     if (!artUrl.isNullOrBlank() || carousel.slots.isNotEmpty()) {
@@ -553,7 +611,7 @@ fun FlagshipPlayerScreen(
                             FlagshipCarouselPictures(
                                 carousel = carousel,
                                 fallbackUrl = artUrl,
-                                parallax = 0.3f,
+                                parallax = 0.16f,
                                 modifier = Modifier.fillMaxSize(),
                             ) { slotUrl, picModifier ->
                                 FlagshipBlurredCoverPicture(
@@ -574,7 +632,7 @@ fun FlagshipPlayerScreen(
                             FlagshipCarouselPictures(
                                 carousel = carousel,
                                 fallbackUrl = artUrl,
-                                parallax = if (edgeToEdge) 0.3f else 0f,
+                                parallax = if (edgeToEdge) 0.16f else 0f,
                                 cardShape = if (edgeToEdge) null else artClipShape,
                                 cardGap = coverSwipeGap,
                                 modifier = Modifier.fillMaxSize(),
@@ -583,8 +641,8 @@ fun FlagshipPlayerScreen(
                                     AsyncImage(
                                         model = ImageRequest.Builder(context)
                                             .data(slotUrl)
-                                            .size(CoilSize(1024, 1024))
-                                            .crossfade(true)
+                                            .size(CoilSize(768, 768))
+                                            .crossfade(false)
                                             .build(),
                                         contentDescription = track.title,
                                         contentScale = ContentScale.Crop,
@@ -742,7 +800,7 @@ fun FlagshipPlayerScreen(
                     colors = ambient,
                     alpha = {
                         val sp = sheetProgressProvider().coerceIn(0f, 1f)
-                        val fa = smoothstep(((sp - 0.16f) / 0.42f).coerceIn(0f, 1f)) * (1f - pageEased)
+                        val fa = smoothstep(((sp - 0.42f) / 0.40f).coerceIn(0f, 1f)) * (1f - pageEased)
                         fa * fullCanvasSuppressFrost * (1f - canvasMinimizeProgress * 0.65f)
                     },
                     modifier = Modifier.fillMaxSize(),
@@ -778,7 +836,7 @@ fun FlagshipPlayerScreen(
                         overlayAlpha = canvasKineticLyricsAlpha *
                             ((canvasMinimizeProgress - 0.35f) / 0.65f).coerceIn(0f, 1f) *
                             (1f - pageEased),
-                        translatedLyrics = null,
+                        translatedLyrics = songTranslations,
                     )
                 }
             }
@@ -791,20 +849,15 @@ fun FlagshipPlayerScreen(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .layout { measurable, _ ->
-                            val sp = sheetProgressProvider().coerceIn(0f, 1f)
-                            val sLeft = lerpF(miniLeftPx, 0f, sp)
-                            val sTop = lerpF(miniTopPx, 0f, sp)
-                            val w = (rowWidthPx - trailingMargin).roundToInt().coerceAtLeast(40)
-                            val h = miniHeightActualPx.roundToInt().coerceAtLeast(1)
-                            val placeable = measurable.measure(Constraints.fixed(w, h))
-                            layout(w, h) {
-                                placeable.place((infoLeftBase - sLeft).roundToInt(), (miniTopPx - sTop).roundToInt())
-                            }
-                        }
+                        .size(
+                            width = with(density) { (rowWidthPx - trailingMargin).coerceAtLeast(40f).toDp() },
+                            height = with(density) { miniHeightActualPx.coerceAtLeast(1f).toDp() },
+                        )
                         .graphicsLayer {
                             val sp = sheetProgressProvider().coerceIn(0f, 1f)
-                            alpha = (1f - sp / 0.50f).coerceIn(0f, 1f)
+                            translationX = infoLeftBase
+                            translationY = miniTopPx
+                            alpha = (1f - sp / 0.40f).coerceIn(0f, 1f)
                         },
                 ) {
                     Column(
@@ -1002,9 +1055,12 @@ fun FlagshipPlayerScreen(
                             FlagshipSongInfoRow(
                                 track = track,
                                 isFavorite = isFavorite,
-                                menuExpanded = false,
+                                menuExpanded = expandMenuOpen,
                                 onToggleFavorite = { MusicPlayerState.toggleFavorite(track) },
-                                onToggleMenu = { ax, ay -> onOpenMoreMenu(ax, ay) },
+                                onToggleMenu = { ax, ay ->
+                                    chevronBounds = Rect(ax - 18f, ay, ax + 18f, ay + 36f)
+                                    expandMenuOpen = !expandMenuOpen
+                                },
                                 onTitlePositioned = { titleSourceRect = it },
                             )
                         }
@@ -1076,6 +1132,11 @@ fun FlagshipPlayerScreen(
                                             queueOpen = isQueueOpen,
                                             pageProgress = pageProgress,
                                             hideVolumeBar = settingsState.hideVolumeBar,
+                                            showOutputPill = settingsState.flagshipShowOutputPill,
+                                            outputDeviceName = audioOutputState.activeDevice?.name
+                                                ?: audioOutputState.activeSummary,
+                                            outputIconRes = audioOutputState.capsuleIconRes,
+                                            onOpenOutput = { ax, ay -> onOpenOutputPopup(ax, ay) },
                                             onToggleLyrics = {
                                                 if (isLyricsOpen) {
                                                     MusicPlayerState.lyricsOpen = false
@@ -1097,15 +1158,12 @@ fun FlagshipPlayerScreen(
                                             modifier = Modifier.padding(bottom = navBottomDp + 16.dp),
                                         )
                                     } else {
-                                        if (showVolume) {
-                                            FlagshipVolumeRow(
-                                                modifier = Modifier.padding(horizontal = FlagshipHorizontalPadding),
-                                            )
-                                            Spacer(Modifier.height(16.dp))
-                                        }
                                         FlagshipPlayerCardDeck(
                                             deck = deck,
                                             lyricsLines = MusicPlayerState.lyrics.toList(),
+                                            translatedLines = songTranslations,
+                                            replaceOriginal = settingsState.lyricsReplaceOriginal,
+                                            expandedCard = settingsState.flagshipBarExpanded,
                                             positionProvider = { MusicPlayerState.positionMs },
                                             nextTrack = nextQueueTrack,
                                             lyricsProgress = if (activePageKind == 1) pageEased else 0f,
@@ -1127,10 +1185,11 @@ fun FlagshipPlayerScreen(
                                                 }
                                             },
                                             onCardRect = { cardDeckBounds = it },
+                                            onLongPress = onOpenCustomize,
                                             modifier = Modifier.padding(
                                                 start = 26.dp,
                                                 end = 26.dp,
-                                                bottom = (navBottomDp + if (showVolume) 10.dp else 18.dp).coerceAtLeast(14.dp),
+                                                bottom = (navBottomDp + 18.dp).coerceAtLeast(18.dp),
                                             ),
                                         )
                                     }
@@ -1158,12 +1217,12 @@ fun FlagshipPlayerScreen(
                             FlagshipPressScaleButton(
                                 iconRes = R.drawable.flagship_expand_less,
                                 tint = Color.White,
-                                containerColor = Color.White.copy(alpha = 0.14f),
+                                containerColor = if (expandMenuOpen) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.14f),
                                 contentDescription = "Track actions",
                                 modifier = Modifier.onGloballyPositioned { chevronBounds = it.boundsInWindow() },
                                 onClick = {
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    onOpenMoreMenu(chevronBounds.center.x, chevronBounds.top)
+                                    expandMenuOpen = !expandMenuOpen
                                 },
                             )
                             if (activePageKind == 2) {
@@ -1222,16 +1281,56 @@ fun FlagshipPlayerScreen(
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
+
+            // Two-stage Flagship chevron quick-action menu before full More Options popup
+            FlagshipExpandMenuOverlay(
+                visible = expandMenuOpen && spSettled,
+                isFavorite = isFavorite,
+                shuffleEnabled = shuffleEnabled,
+                repeatMode = repeatMode,
+                menuSlotsCsv = settingsState.flagshipMenuSlots,
+                isPageOpen = isPageOpen,
+                onDismiss = { expandMenuOpen = false },
+                onToggleFavorite = { MusicPlayerState.toggleFavorite(track) },
+                onToggleShuffle = { MusicPlayerState.toggleShuffle() },
+                onToggleRepeat = { MusicPlayerState.toggleRepeat() },
+                onOpenLyrics = {
+                    if (isLyricsOpen) {
+                        MusicPlayerState.lyricsOpen = false
+                    } else {
+                        MusicPlayerState.queueOpen = false
+                        MusicPlayerState.lyricsOpen = true
+                    }
+                },
+                onOpenQueue = {
+                    if (isQueueOpen) {
+                        MusicPlayerState.queueOpen = false
+                    } else {
+                        MusicPlayerState.lyricsOpen = false
+                        MusicPlayerState.queueOpen = true
+                    }
+                },
+                onOpenOutput = { onOpenOutputPopup(chevronBounds.center.x, chevronBounds.top) },
+                onOpenCustomize = onOpenCustomize,
+                onOpenMoreOptions = { onOpenMoreMenu(chevronBounds.center.x, chevronBounds.top) },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
 
 /**
- * Live card preview rendered inside the hold-anywhere Player Style Selector Carousel.
+ * Live card preview rendered inside both the hold-anywhere Player Style Selector Carousel
+ * and the interactive Flagship Customization studio.
  */
 @Composable
-fun FlagshipSelectorPreviewCard(modifier: Modifier = Modifier) {
+fun FlagshipSelectorPreviewCard(
+    modifier: Modifier = Modifier,
+    highlightedPart: String? = null,
+    onSelectPart: ((String) -> Unit)? = null,
+) {
     val context = LocalContext.current
+    val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
     val track = MusicPlayerState.currentTrack
     val artUrl = track?.thumbnailUrl?.highQualityThumbnail() ?: track?.thumbnailUrl
     val ambient = rememberFlagshipAmbientColors()
@@ -1243,10 +1342,18 @@ fun FlagshipSelectorPreviewCard(modifier: Modifier = Modifier) {
     val frac = (pos.toFloat() / dur).coerceIn(0f, 1f)
     val glassState = rememberFlagshipGlassState()
 
+    val backdropMode = settingsState.flagshipBackdrop
+    val edgeToEdge = settingsState.flagshipCoverStyle != SettingsStore.FLAGSHIP_COVER_SQUARED
+    val transportMode = settingsState.flagshipTransportLayout
+    val useCardDeck = settingsState.flagshipBarStyle != SettingsStore.FLAGSHIP_BAR_VOLUME
+    val expandedCard = settingsState.flagshipBarExpanded
+    val showOutputPill = settingsState.flagshipShowOutputPill
+    val highlightStroke = Color(0xFFFF375F)
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF101015)),
+            .background(Color(0xFF0A0A0E)),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val cardHeight = maxHeight
@@ -1256,14 +1363,22 @@ fun FlagshipSelectorPreviewCard(modifier: Modifier = Modifier) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .flagshipGlassBackdropCapture(glassState),
+                    .flagshipGlassBackdropCapture(glassState)
+                    .then(
+                        if (onSelectPart != null) Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { onSelectPart("cover") } else Modifier,
+                    ),
             ) {
-                FlagshipAmbientBackdrop(
+                FlagshipSheetBackdrop(
+                    backdropMode = backdropMode,
+                    url = artUrl,
                     colors = ambient,
                     time = clock,
                     modifier = Modifier.fillMaxSize(),
                 )
-                if (!artUrl.isNullOrBlank()) {
+                if (edgeToEdge && !artUrl.isNullOrBlank()) {
                     FlagshipCoverReflection(
                         url = artUrl,
                         coverHeight = { coverHPx },
@@ -1296,8 +1411,8 @@ fun FlagshipSelectorPreviewCard(modifier: Modifier = Modifier) {
                         AsyncImage(
                             model = ImageRequest.Builder(context)
                                 .data(artUrl)
-                                .size(CoilSize(600, 600))
-                                .crossfade(true)
+                                .size(CoilSize(512, 512))
+                                .crossfade(false)
                                 .build(),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
@@ -1306,37 +1421,95 @@ fun FlagshipSelectorPreviewCard(modifier: Modifier = Modifier) {
                                 .flagshipCoverMorphFade(bottomShare = { FrostedEdgeFadeFraction }),
                         )
                     }
+                } else {
+                    val boxModifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 26.dp, start = 24.dp, end = 24.dp)
+                        .fillMaxWidth()
+                        .height((cardHeight * 0.44f).coerceAtLeast(80.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                    if (!artUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(artUrl)
+                                .size(CoilSize(512, 512))
+                                .crossfade(false)
+                                .build(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = boxModifier,
+                        )
+                    } else {
+                        Box(contentAlignment = Alignment.Center, modifier = boxModifier) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_itune_waves),
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.5f),
+                                modifier = Modifier.size(34.dp),
+                            )
+                        }
+                    }
                 }
             }
 
-            FlagshipCoverFrost(
-                glassState = glassState,
-                url = artUrl,
-                colors = ambient,
-                alpha = { 1f },
-                modifier = Modifier.fillMaxSize(),
-            )
-            FlagshipControlsShade(
-                progressProvider = { 1f },
-                maxHeight = maxHeight,
-                fadeProvider = { 1f },
-                glareProvider = ambient::glare,
-            )
+            if (edgeToEdge) {
+                FlagshipCoverFrost(
+                    glassState = glassState,
+                    url = artUrl,
+                    colors = ambient,
+                    alpha = { 1f },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                FlagshipControlsShade(
+                    progressProvider = { 1f },
+                    maxHeight = maxHeight,
+                    fadeProvider = { 1f },
+                    glareProvider = ambient::glare,
+                )
+            }
+
+            if (highlightedPart == "cover") {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(coverH * 0.88f)
+                        .padding(8.dp)
+                        .border(1.5.dp, highlightStroke, RoundedCornerShape(16.dp)),
+                )
+            }
 
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 20.dp),
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (highlightedPart == "menu") {
+                                Modifier
+                                    .border(1.3.dp, highlightStroke, RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            } else Modifier,
+                        )
+                        .then(
+                            if (onSelectPart != null) Modifier.clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { onSelectPart("menu") } else Modifier,
+                        ),
+                ) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = track?.title?.ifBlank { "No Title" } ?: "Not Playing",
                             color = Color.White,
                             fontFamily = SFProDisplay,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
+                            fontSize = 16.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1345,16 +1518,16 @@ fun FlagshipSelectorPreviewCard(modifier: Modifier = Modifier) {
                             color = Color.White.copy(alpha = 0.72f),
                             fontFamily = SFProDisplay,
                             fontWeight = FontWeight.Normal,
-                            fontSize = 14.sp,
+                            fontSize = 12.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(26.dp)
+                                .size(24.dp)
                                 .clip(CircleShape)
                                 .background(Color.White.copy(alpha = 0.14f)),
                         ) {
@@ -1362,28 +1535,30 @@ fun FlagshipSelectorPreviewCard(modifier: Modifier = Modifier) {
                                 painter = painterResource(R.drawable.flagship_heart_outline),
                                 contentDescription = null,
                                 tint = Color.White.copy(alpha = 0.9f),
-                                modifier = Modifier.size(14.dp),
+                                modifier = Modifier.size(13.dp),
                             )
                         }
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(26.dp)
+                                .size(24.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.14f)),
+                                .background(
+                                    if (highlightedPart == "menu") highlightStroke else Color.White.copy(alpha = 0.14f),
+                                ),
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.flagship_expand_less),
                                 contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.9f),
-                                modifier = Modifier.size(14.dp),
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp),
                             )
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(5.dp)) {
-                    val cr = androidx.compose.ui.geometry.CornerRadius(3f, 3f)
+                Spacer(Modifier.height(10.dp))
+                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+                    val cr = androidx.compose.ui.geometry.CornerRadius(2.5f, 2.5f)
                     drawRoundRect(Color.White.copy(alpha = 0.24f), cornerRadius = cr)
                     drawRoundRect(
                         Color.White.copy(alpha = 0.85f),
@@ -1400,60 +1575,205 @@ fun FlagshipSelectorPreviewCard(modifier: Modifier = Modifier) {
                         text = makeStyleTimeString(pos),
                         color = Color.White.copy(alpha = 0.65f),
                         fontFamily = SFProDisplay,
-                        fontSize = 10.sp,
+                        fontSize = 9.5.sp,
                     )
                     Text(
                         text = "-${makeStyleTimeString((dur - pos).coerceAtLeast(0L))}",
                         color = Color.White.copy(alpha = 0.65f),
                         fontFamily = SFProDisplay,
-                        fontSize = 10.sp,
+                        fontSize = 9.5.sp,
                     )
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(10.dp))
                 val skipCycle = remember { FlagshipSkipCycleState() }
                 Row(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    FlagshipSkipGlyph(cycle = skipCycle, backwards = true, color = Color.White, width = 32.dp)
-                    FlagshipPlayGlyph(playing = isPlaying, color = Color.White, height = 30.dp)
-                    FlagshipSkipGlyph(cycle = skipCycle, backwards = false, color = Color.White, width = 32.dp)
-                }
-                Spacer(Modifier.height(16.dp))
-                val previewLyric = MusicPlayerState.lyrics.lastOrNull { it.timeMs <= pos }?.text
-                    ?: MusicPlayerState.lyrics.firstOrNull()?.text
-                    ?: "Lyrics"
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth(0.94f)
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.015f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(14.dp)),
-                    )
-                    Box(
-                        contentAlignment = Alignment.CenterStart,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp)
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.04f))
-                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 12.dp),
-                    ) {
-                        Text(
-                            text = previewLyric,
-                            color = Color.White.copy(alpha = 0.90f),
-                            fontFamily = SFProDisplay,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (highlightedPart == "controls") {
+                                Modifier
+                                    .border(1.3.dp, highlightStroke, RoundedCornerShape(12.dp))
+                                    .padding(vertical = 4.dp)
+                            } else Modifier,
                         )
+                        .then(
+                            if (onSelectPart != null) Modifier.clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { onSelectPart("controls") } else Modifier,
+                        ),
+                ) {
+                    if (transportMode == SettingsStore.FLAGSHIP_TRANSPORT_QUEUE_REPEAT) {
+                        Icon(
+                            painter = painterResource(R.drawable.flagship_queue),
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.82f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    } else if (transportMode == SettingsStore.FLAGSHIP_TRANSPORT_TEN_SEC) {
+                        Icon(
+                            painter = painterResource(R.drawable.flagship_ten_seconds),
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.90f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    } else {
+                        FlagshipSkipGlyph(cycle = skipCycle, backwards = true, color = Color.White, width = 26.dp)
+                    }
+
+                    FlagshipPlayGlyph(playing = isPlaying, color = Color.White, height = 26.dp)
+
+                    if (transportMode == SettingsStore.FLAGSHIP_TRANSPORT_TEN_SEC) {
+                        Icon(
+                            painter = painterResource(R.drawable.flagship_ten_seconds),
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.90f),
+                            modifier = Modifier
+                                .size(20.dp)
+                                .graphicsLayer { scaleX = -1f },
+                        )
+                    } else if (transportMode == SettingsStore.FLAGSHIP_TRANSPORT_QUEUE_REPEAT) {
+                        Icon(
+                            painter = painterResource(R.drawable.flagship_repeat),
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.82f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    } else {
+                        FlagshipSkipGlyph(cycle = skipCycle, backwards = false, color = Color.White, width = 26.dp)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (highlightedPart == "bar") {
+                                Modifier
+                                    .border(1.3.dp, highlightStroke, RoundedCornerShape(14.dp))
+                                    .padding(3.dp)
+                            } else Modifier,
+                        )
+                        .then(
+                            if (onSelectPart != null) Modifier.clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { onSelectPart("bar") } else Modifier,
+                        ),
+                ) {
+                    if (useCardDeck) {
+                        val previewLines = MusicPlayerState.lyrics
+                        val previewTranslationMap by LyricsTranslationHelper.currentSongTranslations.collectAsStateWithLifecycle()
+                        val previewAligned = remember(previewLines, previewTranslationMap, track?.id) {
+                            LyricsTranslationHelper.alignTranslationsToLines(previewLines, previewTranslationMap[track?.id.orEmpty()])
+                        }
+                        val previewIdx = remember(previewLines, pos) {
+                            previewLines.indexOfLast { it.timeMs <= pos }.takeIf { it >= 0 }
+                                ?: if (previewLines.isNotEmpty()) 0 else -1
+                        }
+                        val previewTrans = if (previewIdx >= 0) previewAligned[previewIdx]?.takeIf { it.isNotBlank() } else null
+                        val previewOrig = previewLines.getOrNull(previewIdx)?.text?.takeIf { it.isNotBlank() } ?: "Lyrics"
+                        val cardH = if (expandedCard) 42.dp else 32.dp
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth(0.92f)
+                                    .height(cardH)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.025f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(12.dp)),
+                            )
+                            Column(
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 5.dp)
+                                    .height(cardH)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 10.dp),
+                            ) {
+                                Text(
+                                    text = if (settingsState.lyricsReplaceOriginal && previewTrans != null) previewTrans else previewOrig,
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    fontFamily = SFProDisplay,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (expandedCard && !settingsState.lyricsReplaceOriginal && previewTrans != null) {
+                                    Text(
+                                        text = previewTrans,
+                                        color = Color.White.copy(alpha = 0.68f),
+                                        fontFamily = SFProDisplay,
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 9.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.22f)),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth(0.58f)
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.85f)),
+                                )
+                            }
+                            Row(
+                                horizontalArrangement = if (showOutputPill) Arrangement.SpaceBetween else Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                if (showOutputPill) {
+                                    Box(
+                                        modifier = Modifier
+                                            .height(18.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.12f))
+                                            .padding(horizontal = 8.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "Output",
+                                            color = Color.White.copy(alpha = 0.85f),
+                                            fontFamily = SFProDisplay,
+                                            fontSize = 9.sp,
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(56.dp, 18.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "≡  •  ⫶",
+                                        color = Color.White.copy(alpha = 0.88f),
+                                        fontSize = 9.sp,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

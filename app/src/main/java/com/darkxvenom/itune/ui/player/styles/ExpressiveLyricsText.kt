@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.text.TextDirectionHeuristicsCompat
 import com.darkxvenom.itune.ui.player.AirBeatsLyricsEntry
 import com.darkxvenom.itune.ui.player.SFProDisplay
+import com.darkxvenom.itune.ui.player.synthesizeWordTimestamps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -243,6 +244,7 @@ fun ExpressiveLyrics(
     baseSize: TextUnit,
     modifier: Modifier = Modifier,
     dimAlpha: Float = 0.36f,
+    replaceOriginal: Boolean = false,
 ) {
     val activeIdx by remember(lines, position) {
         derivedStateOf {
@@ -268,13 +270,17 @@ fun ExpressiveLyrics(
     }
 
     val nextLine = if (activeIdx >= 0) lines.getOrNull(activeIdx + 1) else lines.firstOrNull()
+    val activeEntry = lines.getOrNull(activeIdx)
+    val activeDisplayLen = activeEntry?.let { entry ->
+        if (replaceOriginal && !entry.translatedText.isNullOrBlank()) entry.translatedText.length else entry.text.length
+    } ?: 0
 
     BoxWithConstraints(modifier = modifier) {
         val canShowNextLine = maxHeight > 120.dp
         val fittedBase = when {
             maxWidth.value < 220f -> (baseSize.value * 0.72f).coerceIn(20f, 34f).sp
-            lines.getOrNull(activeIdx)?.text?.length ?: 0 > 46 -> (baseSize.value * 0.76f).coerceIn(22f, 38f).sp
-            lines.getOrNull(activeIdx)?.text?.length ?: 0 > 28 -> (baseSize.value * 0.88f).coerceIn(24f, 44f).sp
+            activeDisplayLen > 46 -> (baseSize.value * 0.76f).coerceIn(22f, 38f).sp
+            activeDisplayLen > 28 -> (baseSize.value * 0.88f).coerceIn(24f, 44f).sp
             else -> baseSize
         }
 
@@ -299,40 +305,67 @@ fun ExpressiveLyrics(
                 } else {
                     val entry = lines.getOrNull(stateIdx)
                     if (entry != null) {
-                        val lineText = entry.text
-                        val words = entry.words
+                        val translated = entry.translatedText?.takeIf { it.isNotBlank() }
+                        val swapOriginal = replaceOriginal && translated != null
+                        val lineText = if (swapOriginal) translated!! else entry.text
+                        val words = remember(entry, lineText, swapOriginal) {
+                            if (swapOriginal) {
+                                val nextT = lines.getOrNull(stateIdx + 1)?.time ?: (entry.time + 4000L)
+                                val span = (nextT - entry.time).coerceAtLeast(600L)
+                                synthesizeWordTimestamps(lineText, entry.time, span)
+                            } else {
+                                entry.words
+                            }
+                        }
                         val lineHeight = (fittedBase.value * 1.06f).sp
-                        if (!words.isNullOrEmpty() && lineText.isNotBlank()) {
-                            AppleKaraokeSweepText(
-                                text = lineText,
-                                words = words,
-                                positionProvider = { position.positionMs() },
-                                waveAmplitudeProvider = { 1f },
-                                baseColor = ColorProducer { color.copy(alpha = dimAlpha) },
-                                highlightColor = color,
-                                fontSize = fittedBase,
-                                lineHeight = lineHeight,
-                                fontFamily = SFProDisplay,
-                                textAlign = TextAlign.Start,
-                                riseAmplitudeProvider = { 1f },
-                                motionScale = 0.9f,
-                                fontWeight = FontWeight.ExtraBold,
-                            )
-                        } else {
-                            Text(
-                                text = lineText,
-                                color = color,
-                                style = posterType(fittedBase, FontWeight.ExtraBold).copy(lineHeight = lineHeight),
-                            )
+                        Column(horizontalAlignment = Alignment.Start) {
+                            if (!words.isNullOrEmpty() && lineText.isNotBlank()) {
+                                AppleKaraokeSweepText(
+                                    text = lineText,
+                                    words = words,
+                                    positionProvider = { position.positionMs() },
+                                    waveAmplitudeProvider = { 1f },
+                                    baseColor = ColorProducer { color.copy(alpha = dimAlpha) },
+                                    highlightColor = color,
+                                    fontSize = fittedBase,
+                                    lineHeight = lineHeight,
+                                    fontFamily = SFProDisplay,
+                                    textAlign = TextAlign.Start,
+                                    riseAmplitudeProvider = { 1f },
+                                    motionScale = 0.9f,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                            } else {
+                                Text(
+                                    text = lineText,
+                                    color = color,
+                                    style = posterType(fittedBase, FontWeight.ExtraBold).copy(lineHeight = lineHeight),
+                                )
+                            }
+                            if (!swapOriginal && translated != null && entry.text.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = translated,
+                                    color = color.copy(alpha = 0.78f),
+                                    maxLines = 2,
+                                    style = posterType((fittedBase.value * 0.44f).coerceIn(13f, 20f).sp, FontWeight.Medium)
+                                        .copy(lineHeight = (fittedBase.value * 0.56f).coerceIn(16f, 25f).sp),
+                                )
+                            }
                         }
                     }
                 }
             }
 
             if (nextLine != null && nextLine.text.isNotBlank() && canShowNextLine) {
+                val nextText = if (replaceOriginal && !nextLine.translatedText.isNullOrBlank()) {
+                    nextLine.translatedText
+                } else {
+                    nextLine.text
+                }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = nextLine.text,
+                    text = nextText,
                     color = color.copy(alpha = dimAlpha * 0.72f),
                     maxLines = 2,
                     style = posterType((fittedBase.value * 0.56f).coerceIn(15f, 24f).sp, FontWeight.SemiBold)

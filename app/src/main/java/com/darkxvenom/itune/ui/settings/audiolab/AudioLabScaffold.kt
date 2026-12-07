@@ -46,7 +46,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.ui.artist.components.LocalAppBackdrop
 import com.darkxvenom.itune.ui.artist.components.TopFadeBlur
 import com.darkxvenom.itune.ui.artist.components.stableStatusBarInsets
@@ -105,7 +106,7 @@ private val SheetCorner = 40.dp
 private val SheetShape = RoundedCornerShape(topStart = SheetCorner, topEnd = SheetCorner)
 private val ContentMaxWidth = 680.dp
 private val SideMargin = 20.dp
-private val BackSize = 36.dp
+private val BackSize = 40.dp
 internal val LabArtOverhang = 64.dp
 
 private const val LabBackdropMaxStep = 60
@@ -417,15 +418,14 @@ internal fun LabBackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
             .size(BackSize)
             .clip(CircleShape)
             .background(Color(0xFF2C2C2E).copy(alpha = 0.92f))
-            .border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape)
             .clickable(onClick = onBack),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Rounded.ArrowBackIos,
+            painter = painterResource(id = R.drawable.ic_back_ios),
             contentDescription = "Back",
             tint = Color.White,
-            modifier = Modifier.size(16.dp).offset(x = 2.dp),
+            modifier = Modifier.size(18.dp),
         )
     }
 }
@@ -443,7 +443,7 @@ private fun Modifier.dotGrid(): Modifier = drawWithCache {
 }
 
 private val HeaderTopPadding = 12.dp
-private val BackButtonSize = 38.dp
+private val BackButtonSize = 40.dp
 private val BackButtonCenterY = HeaderTopPadding + BackButtonSize / 2
 private val ExpandedTitleTop = HeaderTopPadding + BackButtonSize + 14.dp
 private val CollapsedTitleX = BackButtonSize + 14.dp

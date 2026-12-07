@@ -69,6 +69,7 @@ import com.darkxvenom.itune.backend.MusicTrack
 import com.darkxvenom.itune.backend.highQualityThumbnail
 import com.darkxvenom.itune.ui.artist.components.ExplicitBadge
 import com.darkxvenom.itune.ui.artist.components.backdrop.Backdrop
+import com.darkxvenom.itune.ui.artist.components.frostedBarGlass
 import com.darkxvenom.itune.ui.artist.components.liquidGlass
 import com.darkxvenom.itune.ui.player.SFProDisplay
 import kotlinx.coroutines.launch
@@ -98,6 +99,8 @@ fun FlagshipMiniPlayerBar(
     onNextClick: () -> Unit,
     onClick: () -> Unit,
     liquidGlassBackdrop: Backdrop? = null,
+    useLiquidLens: Boolean = false,
+    blurStrengthPx: Float = 25f,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -160,17 +163,37 @@ fun FlagshipMiniPlayerBar(
                             spotColor = Color.Black.copy(alpha = 0.65f),
                         )
                         .then(
-                            if (liquidGlassBackdrop != null) {
-                                Modifier.liquidGlass(pillShape, backdropOverride = liquidGlassBackdrop)
-                            } else {
-                                Modifier.flagshipFrostedChromeGlass(
-                                    shape = pillShape,
-                                    tintColor = Color(0xFF131313),
-                                    tintAlpha = 0.78f,
-                                    outlineAlpha = 0.05f,
-                                    outlineWidthPx = 2f,
-                                    grainAlpha = 0.45f,
-                                )
+                            when {
+                                liquidGlassBackdrop != null && useLiquidLens -> {
+                                    Modifier.liquidGlass(
+                                        pillShape,
+                                        surfaceTint = Color(0xFF131313).copy(alpha = 0.68f),
+                                        backdropOverride = liquidGlassBackdrop,
+                                        blurStrengthPx = blurStrengthPx,
+                                    )
+                                }
+                                liquidGlassBackdrop != null -> {
+                                    Modifier
+                                        .frostedBarGlass(
+                                            shape = pillShape,
+                                            backdropOverride = liquidGlassBackdrop,
+                                            tintColor = Color(0xFF131313),
+                                            tintAlpha = 0.76f,
+                                            blurStrengthPx = blurStrengthPx,
+                                            borderWidth = 0.6.dp,
+                                            borderColor = Color.White.copy(alpha = 0.06f),
+                                        )
+                                }
+                                else -> {
+                                    Modifier.flagshipFrostedChromeGlass(
+                                        shape = pillShape,
+                                        tintColor = Color(0xFF131313),
+                                        tintAlpha = 0.94f,
+                                        outlineAlpha = 0.06f,
+                                        outlineWidthPx = 2f,
+                                        grainAlpha = 0.45f,
+                                    )
+                                }
                             },
                         )
                         .clip(pillShape)

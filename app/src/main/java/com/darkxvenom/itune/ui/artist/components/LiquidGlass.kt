@@ -47,13 +47,13 @@ internal val LocalGlassExport = compositionLocalOf<LayerBackdrop?> { null }
 fun isGlassSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= Build.VERSION_CODES.S
 
 private const val VIBRANCY = 1f
-private const val BLUR_RADIUS_DP = 8f
+private const val BLUR_RADIUS_DP = 22f
 private const val LENS_HEIGHT = 0.5f
 private const val LENS_AMOUNT = 0.5f
 private const val LENS_MAX_DP = 48f
-private const val SURFACE_OPACITY = 0.4f
+private const val SURFACE_OPACITY = 0.64f
 private const val GLASS_RESOLUTION_SCALE = 0.33f
-private const val FROST_BLUR_RADIUS_DP = 16f
+private const val FROST_BLUR_RADIUS_DP = 32f
 private const val FROST_RESOLUTION_SCALE = 0.25f
 
 internal val GLASS_EDGE_WIDTH = 0.5.dp
@@ -112,6 +112,7 @@ fun Modifier.liquidGlass(
     shape: CornerBasedShape,
     surfaceTint: Color? = null,
     backdropOverride: Backdrop? = null,
+    blurStrengthPx: Float = 25f,
 ): Modifier {
     if (!isGlassSupported()) return this
     if (LocalReduceDynamicBlur.current) {
@@ -123,7 +124,8 @@ fun Modifier.liquidGlass(
     val exportedBackdrop = LocalGlassExport.current
     val density = LocalDensity.current
     val resolutionScale = if (glassPerformance) FROST_RESOLUTION_SCALE else GLASS_RESOLUTION_SCALE
-    val blurRadiusDp = if (glassPerformance) FROST_BLUR_RADIUS_DP else BLUR_RADIUS_DP
+    val scaleFactor = (blurStrengthPx / 25f).coerceIn(0.4f, 2f)
+    val blurRadiusDp = (if (glassPerformance) FROST_BLUR_RADIUS_DP else BLUR_RADIUS_DP) * scaleFactor
     val blurPx = with(density) { blurRadiusDp.dp.toPx() } * resolutionScale
     val lensHeightPx = with(density) { (LENS_HEIGHT * LENS_MAX_DP).dp.toPx() } * resolutionScale
     val lensAmountPx = with(density) { (LENS_AMOUNT * LENS_MAX_DP).dp.toPx() } * resolutionScale
@@ -157,4 +159,47 @@ fun Modifier.liquidGlass(
         exportedBackdrop = exportedBackdrop,
         backdropScale = resolutionScale,
     )
+}
+
+/**
+ * Crisp frosted backdrop blur without refractive lens distortion for docked NavBar / MiniPlayer pills.
+ * Ensures underlying scrolling text is deeply blurred across Home & Settings instead of leaking crisply through.
+ */
+@Composable
+fun Modifier.frostedBarGlass(
+    shape: CornerBasedShape,
+    backdropOverride: Backdrop? = null,
+    tintColor: Color = Color(0xFF131313),
+    tintAlpha: Float = 0.78f,
+    blurStrengthPx: Float = 25f,
+    borderWidth: androidx.compose.ui.unit.Dp = 0.75.dp,
+    borderColor: Color = Color.White.copy(alpha = 0.08f),
+): Modifier {
+    if (!isGlassSupported() || LocalReduceDynamicBlur.current) {
+        return clip(shape)
+            .background(tintColor.copy(alpha = 0.94f), shape)
+            .border(borderWidth, borderColor, shape)
+    }
+    val backdrop = backdropOverride ?: LocalAppBackdrop.current
+    val exportedBackdrop = LocalGlassExport.current
+    val density = LocalDensity.current
+    val scaleFactor = (blurStrengthPx / 25f).coerceIn(0.4f, 2f)
+    val blurPx = with(density) { (FROST_BLUR_RADIUS_DP * scaleFactor).dp.toPx() } * FROST_RESOLUTION_SCALE
+    val fill = tintColor.copy(alpha = tintAlpha.coerceIn(0.45f, 0.94f))
+
+    return drawBackdrop(
+        backdrop = backdrop,
+        shape = { shape },
+        effects = {
+            colorControls(saturation = 1.12f)
+            blur(blurPx)
+        },
+        highlight = null,
+        shadow = { Shadow.Default },
+        onDrawSurface = {
+            drawRect(color = fill, size = size)
+        },
+        exportedBackdrop = exportedBackdrop,
+        backdropScale = FROST_RESOLUTION_SCALE,
+    ).border(borderWidth, borderColor, shape)
 }

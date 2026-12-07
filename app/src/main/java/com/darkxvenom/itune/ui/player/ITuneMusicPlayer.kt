@@ -661,22 +661,22 @@ fun ITuneMusicPlayer(
     val isCoverLoaded = !currentArtUrl.isNullOrBlank()
 
     val isFullScreenCover = settingsState.fullScreenCoverArt
-    val coverZoomAnim = remember { Animatable(0f) }
+    val coverZoomAnim = remember { Animatable(if (isFullScreenCover) 1f else 0f) }
     val coverZoomProgress = coverZoomAnim.value
 
-    LaunchedEffect(track.id, isFullScreenCover) {
+    LaunchedEffect(isFullScreenCover) {
         if (isFullScreenCover) {
-            coverZoomAnim.snapTo(0f)
-            delay(160L)
-            coverZoomAnim.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = 0.84f,
-                    stiffness = 140f,
-                ),
-            )
+            if (coverZoomAnim.value < 0.99f) {
+                coverZoomAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = 0.84f,
+                        stiffness = 160f,
+                    ),
+                )
+            }
         } else {
-            coverZoomAnim.animateTo(0f, tween(250))
+            coverZoomAnim.animateTo(0f, tween(240))
         }
     }
 
@@ -823,14 +823,14 @@ fun ITuneMusicPlayer(
                 .then(with(AppBackdropRecede) { Modifier.backdropRecedeLayer() })
                 .studioSheetLayer(studioController)
         ) {
-        val universalPanelVisible = !isFlagshipStyle && (!isAlternateStyle || sp < 0.72f || panelProgress > 0.001f)
-        val headerMorph = if (isAlternateStyle && sp >= 0.72f) 1f else panelProgress
+        val universalPanelVisible = !isFlagshipStyle && (!isAlternateStyle || sp < 0.45f || panelProgress > 0.001f)
+        val headerMorph = if (isAlternateStyle && sp >= 0.45f) 1f else panelProgress
         if (universalPanelVisible) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val baseCollapseAlpha = if (!isAlternateStyle) 1f else (1f - ((sp - 0.30f) / 0.40f).coerceIn(0f, 1f))
+                    val baseCollapseAlpha = if (!isAlternateStyle) 1f else (1f - ((sp - 0.16f) / 0.24f).coerceIn(0f, 1f))
                     alpha = maxOf(baseCollapseAlpha, panelProgress).coerceIn(0f, 1f)
                 }
         ) {
@@ -887,7 +887,7 @@ fun ITuneMusicPlayer(
 
             Crossfade(
                 targetState = currentArtUrl,
-                animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
                 label = "ambientBlurCrossfade",
                 modifier = Modifier.fillMaxSize()
             ) { artUrl ->
@@ -895,14 +895,14 @@ fun ITuneMusicPlayer(
                     AsyncImage(
                         model = ImageRequest.Builder(context)
                             .data(artUrl)
-                            .size(Size.ORIGINAL)
-                            .crossfade(200)
+                            .size(Size(128, 128))
+                            .crossfade(false)
                             .build(),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .blur(80.dp)
+                            .blur(24.dp)
                             .graphicsLayer {
                                 scaleX = blurScale
                                 scaleY = blurScale
@@ -1238,7 +1238,7 @@ fun ITuneMusicPlayer(
 
             Crossfade(
                 targetState = currentArtUrl,
-                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
                 label = "avatarArtworkCrossfade",
                 modifier = Modifier.fillMaxSize()
             ) { artUrl ->
@@ -1246,8 +1246,8 @@ fun ITuneMusicPlayer(
                     AsyncImage(
                         model = ImageRequest.Builder(context)
                             .data(artUrl)
-                            .size(Size.ORIGINAL)
-                            .crossfade(150)
+                            .size(Size(900, 900))
+                            .crossfade(false)
                             .build(),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
@@ -1475,7 +1475,8 @@ fun ITuneMusicPlayer(
                     val activeLyric = remember(lyricLines, activeLyricIndex) {
                         buildPlayerLyricPreviewLine(activeLyricIndex, lyricLines)
                     }
-                    val translatedPreview = translationsBySong[track.id]?.getOrNull(activeLyricIndex)
+                    val translatedPreview = LyricsTranslationHelper
+                        .alignTranslationsToLines(lyricLines, translationsBySong[track.id])[activeLyricIndex]
                         ?.takeIf { it.isNotBlank() }
                     val displayLyric = remember(activeLyric, translatedPreview) {
                         if (activeLyric != null && translatedPreview != null) {
@@ -2326,6 +2327,10 @@ fun ITuneMusicPlayer(
                     enginePillAnchorYPx = y
                     isAudioEnginePopupOpen = true
                 },
+                onOpenCustomize = {
+                    studioController.open()
+                    studioController.customizeStyleId = SettingsStore.PLAYER_STYLE_FLAGSHIP
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(68f),
@@ -2337,7 +2342,7 @@ fun ITuneMusicPlayer(
                     .fillMaxSize()
                     .zIndex(68f)
                     .graphicsLayer {
-                        alpha = ((sp - 0.30f) / 0.40f).coerceIn(0f, 1f) * (1f - panelProgress)
+                        alpha = ((sp - 0.30f) / 0.25f).coerceIn(0f, 1f) * (1f - panelProgress)
                     }
             ) {
                 CompositionLocalProvider(

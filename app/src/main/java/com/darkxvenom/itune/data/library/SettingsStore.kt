@@ -98,6 +98,9 @@ data class SettingsUiState(
     val flagshipCoverStyle: String = SettingsStore.FLAGSHIP_COVER_EDGE,
     val flagshipTransportLayout: String = SettingsStore.FLAGSHIP_TRANSPORT_THREE,
     val flagshipBarStyle: String = SettingsStore.FLAGSHIP_BAR_STACK,
+    val flagshipBarExpanded: Boolean = false,
+    val flagshipShowOutputPill: Boolean = true,
+    val flagshipMenuSlots: String = SettingsStore.DEFAULT_FLAGSHIP_MENU_SLOTS,
     val playerDynamicColoring: Boolean = true,
     val fullScreenCoverArt: Boolean = true,
     val coverCornerRadius: Int = 8,
@@ -304,6 +307,10 @@ object SettingsStore {
     const val KEY_FLAGSHIP_BAR_STYLE = "flagship_bar_style"
     const val FLAGSHIP_BAR_VOLUME = "Volume"
     const val FLAGSHIP_BAR_STACK = "Cards"
+    const val KEY_FLAGSHIP_BAR_EXPANDED = "flagship_bar_expanded"
+    const val KEY_FLAGSHIP_SHOW_OUTPUT_PILL = "flagship_show_output_pill"
+    const val KEY_FLAGSHIP_MENU_SLOTS = "flagship_menu_slots"
+    const val DEFAULT_FLAGSHIP_MENU_SLOTS = "FAVORITE,SHUFFLE,REPEAT,LYRICS,QUEUE"
     const val KEY_LIQUID_GLASS = "liquid_glass_chrome"
     const val KEY_BLUR_STRENGTH_PX = "blur_strength_px"
     const val KEY_PROGRESSIVE_BLUR = "progressive_blur_enabled"
@@ -492,6 +499,8 @@ object SettingsStore {
             KEY_SHOW_SYNCED_LYRICS_OVER_CANVAS -> cur.copy(showSyncedLyricsOverCanvas = value)
             KEY_PLAYER_DYNAMIC_COLORING -> cur.copy(playerDynamicColoring = value)
             KEY_FULL_SCREEN_COVER_ART -> cur.copy(fullScreenCoverArt = value)
+            KEY_FLAGSHIP_BAR_EXPANDED -> cur.copy(flagshipBarExpanded = value)
+            KEY_FLAGSHIP_SHOW_OUTPUT_PILL -> cur.copy(flagshipShowOutputPill = value)
             KEY_HIDE_QUALITY_TAG -> cur.copy(hideQualityTag = value)
             KEY_HIDE_VOLUME_BAR -> cur.copy(hideVolumeBar = value)
             KEY_LIQUID_GLASS_NAV -> cur.copy(liquidGlassNav = value)
@@ -601,6 +610,7 @@ object SettingsStore {
             KEY_FLAGSHIP_COVER_STYLE -> cur.copy(flagshipCoverStyle = normalized)
             KEY_FLAGSHIP_TRANSPORT -> cur.copy(flagshipTransportLayout = normalized)
             KEY_FLAGSHIP_BAR_STYLE -> cur.copy(flagshipBarStyle = normalized)
+            KEY_FLAGSHIP_MENU_SLOTS -> cur.copy(flagshipMenuSlots = normalized)
             KEY_TOP_CARD_TYPE -> cur.copy(
                 topCardType = when {
                     normalized.equals(TOP_CARD_TYPE_LANDSCAPE, ignoreCase = true) -> TOP_CARD_TYPE_LANDSCAPE
@@ -1035,6 +1045,10 @@ object SettingsStore {
             flagshipCoverStyle = normalizeFlagshipCoverStyle(p.getString(KEY_FLAGSHIP_COVER_STYLE, FLAGSHIP_COVER_EDGE) ?: FLAGSHIP_COVER_EDGE),
             flagshipTransportLayout = normalizeFlagshipTransport(p.getString(KEY_FLAGSHIP_TRANSPORT, FLAGSHIP_TRANSPORT_THREE) ?: FLAGSHIP_TRANSPORT_THREE),
             flagshipBarStyle = normalizeFlagshipBarStyle(p.getString(KEY_FLAGSHIP_BAR_STYLE, FLAGSHIP_BAR_STACK) ?: FLAGSHIP_BAR_STACK),
+            flagshipBarExpanded = p.getBoolean(KEY_FLAGSHIP_BAR_EXPANDED, false),
+            flagshipShowOutputPill = p.getBoolean(KEY_FLAGSHIP_SHOW_OUTPUT_PILL, true),
+            flagshipMenuSlots = p.getString(KEY_FLAGSHIP_MENU_SLOTS, DEFAULT_FLAGSHIP_MENU_SLOTS)
+                ?.takeIf { it.isNotBlank() } ?: DEFAULT_FLAGSHIP_MENU_SLOTS,
             playerDynamicColoring = p.getBoolean(KEY_PLAYER_DYNAMIC_COLORING, true),
             fullScreenCoverArt = p.getBoolean(KEY_FULL_SCREEN_COVER_ART, true),
             coverCornerRadius = p.getInt(KEY_COVER_CORNER_RADIUS, 8),

@@ -13,6 +13,7 @@ package com.darkxvenom.itune.ui.spotify
 
 
 import com.darkxvenom.itune.diagnostics.LiveLogs
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.darkxvenom.itune.R
 import android.annotation.SuppressLint
@@ -205,11 +206,19 @@ fun SpotifyLoginScreen(
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onClose) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF2C2C2E).copy(alpha = 0.92f))
+                        .clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        painter = painterResource(id = R.drawable.ic_back_ios),
                         contentDescription = stringResource(R.string.back),
                         tint = Color.White,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
 

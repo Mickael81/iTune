@@ -1596,7 +1596,8 @@ private fun StandbyLyricsTilePage(
     padding: StandbyInsets,
     modifier: Modifier,
 ) {
-    val entries = remember(MusicPlayerState.lyrics, MusicPlayerState.currentTrack?.id) { buildStyleLyricsEntries() }
+    val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
+    val entries = rememberStyleLyricsEntries()
     val pos = rememberLyricsPosition(rememberLivePosition(animated = live, active = live))
     val activeIdx by remember(entries, pos) {
         derivedStateOf { findActiveStyleLyricIndex(entries, pos.positionMs()).coerceAtLeast(0) }
@@ -1713,6 +1714,8 @@ private fun StandbyLyricsTilePage(
                         browsing = false,
                         isSelected = false,
                         positionProvider = { pos.positionMs() },
+                        translatedLine = entry.translatedText,
+                        replaceOriginal = settingsState.lyricsReplaceOriginal && !entry.translatedText.isNullOrBlank(),
                         fontSize = 32.sp,
                         lineHeight = 40.sp,
                         staggerLagProvider = { stagger.lagOf(idx) },

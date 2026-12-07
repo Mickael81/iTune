@@ -164,6 +164,7 @@ data class AirBeatsLyricsEntry(
     val text: String,
     val words: List<AirBeatsWordTimestamp>? = null,
     val agent: String? = null,
+    val translatedText: String? = null,
 ) : Comparable<AirBeatsLyricsEntry> {
     override fun compareTo(other: AirBeatsLyricsEntry): Int = (time - other.time).toInt()
 }
@@ -257,8 +258,9 @@ internal fun AirBeatsLyricsV2Content(
 
     val activeSongTranslation = songTranslations[currentTrackId]
 
-    val entriesWithWords: List<AirBeatsLyricsEntry> = remember(lyrics) {
+    val entriesWithWords: List<AirBeatsLyricsEntry> = remember(lyrics, activeSongTranslation) {
         if (lyrics.isEmpty()) return@remember emptyList()
+        val aligned = LyricsTranslationHelper.alignTranslationsToLines(lyrics, activeSongTranslation)
         val mapped = lyrics.mapIndexed { index, line ->
             val cleanLineText = unescapeLyricsHtml(line.text)
             val nextTime = if (index < lyrics.lastIndex) lyrics[index + 1].timeMs else line.timeMs + 5000L
@@ -276,7 +278,12 @@ internal fun AirBeatsLyricsV2Content(
             } else {
                 synthesizeWordTimestamps(cleanLineText, line.timeMs, lineDurationMs)
             }
-            AirBeatsLyricsEntry(time = line.timeMs, text = cleanLineText, words = words)
+            AirBeatsLyricsEntry(
+                time = line.timeMs,
+                text = cleanLineText,
+                words = words,
+                translatedText = aligned[index],
+            )
         }
         listOf(HEAD_LYRICS_ENTRY) + mapped
     }
@@ -522,7 +529,7 @@ internal fun AirBeatsLyricsV2Content(
                 )
 
                 val isSelected = selectedIndices.contains(index)
-                val translatedLine = if (index > 0) activeSongTranslation?.getOrNull(index - 1) else null
+                val translatedLine = item.translatedText
                 val replaceOriginal = settingsState.lyricsReplaceOriginal && !translatedLine.isNullOrBlank()
 
                 if (useAppleLyrics) {
@@ -641,7 +648,7 @@ internal fun AirBeatsLyricsV2Content(
                         ),
                     horizontalAlignment = horizontalAlignment
                 ) {
-                    val translatedLine = if (index > 0) activeSongTranslation?.getOrNull(index - 1) else null
+                    val translatedLine = item.translatedText
                     val replaceOriginal = settingsState.lyricsReplaceOriginal && !translatedLine.isNullOrBlank()
 
                     if (replaceOriginal) {
@@ -782,7 +789,12 @@ internal fun AirBeatsLyricsV2Content(
                                 if (selectedIndices.isNotEmpty()) {
                                     selectedShareLines = selectedIndices.sorted().mapNotNull { selectedIndex ->
                                         entriesWithWords.getOrNull(selectedIndex)?.let { line ->
-                                            ShareLyricsLine(line.time, line.text)
+                                            val shareText = if (settingsState.lyricsReplaceOriginal && !line.translatedText.isNullOrBlank()) {
+                                                line.translatedText
+                                            } else {
+                                                line.text
+                                            }
+                                            ShareLyricsLine(line.time, shareText)
                                         }
                                     }
                                     isSelectionModeActive = false

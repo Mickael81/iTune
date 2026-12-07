@@ -28,8 +28,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -39,6 +42,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,7 +70,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -92,6 +96,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -100,21 +105,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextRange
@@ -152,6 +165,8 @@ import com.darkxvenom.itune.data.backup.AutoBackupScheduler
 import com.darkxvenom.itune.data.auth.EncryptedAuthPrefs
 import com.darkxvenom.itune.data.updates.AppUpdateManager
 import com.darkxvenom.itune.data.updates.GithubReleaseInfo
+import androidx.compose.ui.util.lerp
+import com.darkxvenom.itune.data.festival.FestivalManager
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.library.SettingsUiState
 import com.darkxvenom.itune.data.library.SongSwipeAction
@@ -194,6 +209,7 @@ import com.darkxvenom.itune.ui.library.LibraryCrimsonAccent
 import com.darkxvenom.itune.ui.library.LibraryFilterBar
 import com.darkxvenom.itune.ui.library.LibraryGlassEmptyCard
 import com.darkxvenom.itune.ui.player.EnginePopupPage
+import com.darkxvenom.itune.ui.player.flagship.FlagshipBlurCache
 import com.darkxvenom.itune.ui.settings.customization.CustomizationLabScreen
 import com.darkxvenom.itune.ui.spotify.SpotifyIntegrationScreen
 import com.darkxvenom.itune.ui.theme.LocalAppFontFamily
@@ -203,6 +219,7 @@ import com.darkxvenom.itune.ui.theme.AppleOledBlack
 import com.darkxvenom.itune.ui.theme.AppleTextSecondary
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -364,10 +381,13 @@ fun AppleSettingsScreen(
     val hazeState = remember { HazeState() }
     val listState = rememberLazyListState()
     val overscrollState = rememberSpringOverscrollState()
+    val focusManager = LocalFocusManager.current
+    val festivalConfig by FestivalManager.config.collectAsStateWithLifecycle()
+    val festivalActive = festivalConfig.enabled && festivalConfig.color != Color.Unspecified && festivalConfig.text.isNotBlank()
+    val festivalColor = festivalConfig.color
 
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var focusSearchNext by remember { mutableStateOf(false) }
+    var searchFocused by remember { mutableStateOf(false) }
 
     var activePicker by remember { mutableStateOf<SettingsEntry.Picker?>(null) }
     var activeAudioEffectPage by remember { mutableStateOf<EnginePopupPage?>(null) }
@@ -399,9 +419,8 @@ fun AppleSettingsScreen(
         customizationInitialQuery = query
         showCustomizationStudio = true
     }
-    // Minimised layout: which grouped screen is open (null = the main settings screen).
+    // Grouped sub-screen open when user taps a category bubble (null = main Settings hub).
     var activeSectionId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showAppearancePopup by remember { mutableStateOf(false) }
 
     BackHandler(enabled = activeSectionId != null && !showCustomizationStudio && !showSpotifyIntegration && !showAodSettings && !showWidgetSettings && !showLyricsSettings && !showDeveloperNews && !showProfileAccount && activeAudioEffectPage == null && activePicker == null && !showNameDialog && !showAboutDialog) {
         activeSectionId = null
@@ -435,9 +454,10 @@ fun AppleSettingsScreen(
         activeAudioEffectPage = null
     }
 
-    BackHandler(enabled = searchOpen && !showCustomizationStudio && !showProfileAccount && activeAudioEffectPage == null && activePicker == null && !showNameDialog && !showAboutDialog) {
-        searchOpen = false
+    BackHandler(enabled = (searchFocused || searchQuery.isNotEmpty()) && activeSectionId == null && !showCustomizationStudio && !showProfileAccount && activeAudioEffectPage == null && activePicker == null && !showNameDialog && !showAboutDialog) {
         searchQuery = ""
+        searchFocused = false
+        focusManager.clearFocus(force = true)
     }
 
     var clearAction by remember { mutableStateOf<SettingsClearAction?>(null) }
@@ -623,58 +643,63 @@ fun AppleSettingsScreen(
     }
 
     val trimmedQuery = searchQuery.trim()
-    val minimised = state.settingsMinimised && trimmedQuery.isEmpty()
-    // "News from dev" and "About" always live on the main screen in the Minimised layout.
-    val devAboutIds = setOf("developer_news", "about_itune")
-    val devAboutEntries = remember(sections) {
-        sections.flatMap { it.entries }.filter { it.id in devAboutIds }
+    val isSearchMode = searchFocused || trimmedQuery.isNotEmpty()
+    val openSection = remember(sections, activeSectionId) {
+        sections.firstOrNull { it.id == activeSectionId }
     }
-    val minimisedMainSections = remember(sections, devAboutEntries) {
-        val top = sections.filter { it.id == "ishare_together" }
-        val navIds = sections.filter { it.id != "ishare_together" }
-        // Notifications & General is the last navigation card, then News from dev + About below it.
-        val ordered = navIds.filter { it.id != "notifications_general" } + navIds.filter { it.id == "notifications_general" }
-        top to ordered
+    LaunchedEffect(activeSectionId) {
+        listState.scrollToItem(0)
+        if (activeSectionId != null) {
+            searchFocused = false
+            focusManager.clearFocus(force = true)
+        }
     }
-    val openSection = remember(sections, activeSectionId, minimised) {
-        if (!minimised) null
-        else sections.firstOrNull { it.id == activeSectionId }
-            ?.let { sec -> sec.copy(entries = sec.entries.filter { it.id !in devAboutIds }) }
-    }
-    LaunchedEffect(minimised) { if (!minimised) activeSectionId = null }
-    LaunchedEffect(activeSectionId) { listState.scrollToItem(0) }
-    val filteredSections = remember(sections, trimmedQuery) {
+    val filteredEntries = remember(sections, trimmedQuery) {
         if (trimmedQuery.isEmpty()) {
-            sections
+            emptyList()
         } else {
-            sections.mapNotNull { section ->
-                val matched = section.entries.filter { it.matches(trimmedQuery, section.title) }
-                if (matched.isEmpty()) null else section.copy(entries = matched)
+            sections.flatMap { section ->
+                section.entries
+                    .filter { it.matches(trimmedQuery, section.title) }
+                    .map { entry -> entry to section.title }
             }
         }
     }
 
-    val showAccountCard = remember(state.displayName, state.accountSubtitle, trimmedQuery) {
+    val showAccountMatch = remember(state.displayName, state.accountSubtitle, trimmedQuery) {
         if (trimmedQuery.isEmpty()) {
-            true
+            false
         } else {
-            val haystack = "Account Profile Avatar Memoji Apple ID ${state.displayName} ${state.accountSubtitle}"
+            val haystack = "Account Profile Avatar Memoji Cloud Sync Google YouTube ${state.displayName} ${state.accountSubtitle}"
             haystack.contains(trimmedQuery, ignoreCase = true)
         }
     }
 
-    val totalMatchedCount = remember(filteredSections, showAccountCard, trimmedQuery) {
-        if (trimmedQuery.isEmpty()) 0
-        else filteredSections.sumOf { it.entries.size } + if (showAccountCard) 1 else 0
-    }
+    val totalMatchedCount = filteredEntries.size + if (showAccountMatch) 1 else 0
 
-    val collapse = rememberLazyListCollapseProgress(listState, forceCollapsed = searchOpen)
     val statusBarTop = stableStatusBarInsets().asPaddingValues().calculateTopPadding()
+    val rootCollapse = rememberSettingsCollapseProgress(
+        listState = listState,
+        forceCollapsed = isSearchMode,
+    )
+    val subCollapse = rememberLazyListCollapseProgress(listState, forceCollapsed = false)
 
     val glassActive = isGlassSupported() && state.liquidGlassChrome
+    val bottomPadding = if (hasMiniPlayer) 210.dp else 140.dp
+    val rootTopPadding by animateDpAsState(
+        targetValue = if (openSection != null) {
+            statusBarTop + LabExpandedHeaderHeight + 4.dp
+        } else if (isSearchMode) {
+            statusBarTop + SettingsSearchTopClearance + SettingsSearchFieldHeight + 16.dp
+        } else {
+            statusBarTop + SettingsTitleBlockHeight + SettingsSearchTopClearance + SettingsSearchFieldHeight + 16.dp
+        },
+        animationSpec = tween(durationMillis = 420, easing = SettingsCollapseEasing),
+        label = "settingsContentTopPadding",
+    )
     val contentPadding = PaddingValues(
-        top = statusBarTop + LabExpandedHeaderHeight + 4.dp,
-        bottom = if (hasMiniPlayer) 210.dp else 140.dp,
+        top = rootTopPadding,
+        bottom = bottomPadding,
     )
 
     ITubeArtistTheme {
@@ -692,123 +717,155 @@ fun AppleSettingsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background)
+                        .layerBackdrop(appBackdrop)
                         .hazeSource(state = hazeState),
                 ) {
                     SettingsBlackGlassBackdrop(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .layerBackdrop(appBackdrop),
+                        modifier = Modifier.fillMaxSize(),
                     )
 
-                    LazyColumn(
-                        state = listState,
-                        contentPadding = contentPadding,
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .springOverscroll(overscrollState),
+                    val recommendedItems = remember(
+                        audioEngineState.eqEnabled,
+                        state.playerStyle,
+                        ytAccountState.isSignedIn,
                     ) {
-                        if (searchOpen || trimmedQuery.isNotEmpty()) {
-                            item(key = "settings_search_bar") {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    if (trimmedQuery.isNotEmpty()) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 20.dp, vertical = 2.dp),
-                                            horizontalArrangement = Arrangement.End,
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.ui_found, totalMatchedCount),
-                                                color = AppleMusicRed,
-                                                fontSize = 13.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
-                                        }
-                                    }
-                                    LibraryFilterBar(
-                                        visible = searchOpen,
-                                        query = searchQuery,
-                                        onQueryChange = { searchQuery = it },
-                                        onClose = {
-                                            searchOpen = false
-                                            searchQuery = ""
-                                        },
-                                        autoFocus = focusSearchNext,
-                                        onFocused = { focusSearchNext = false },
-                                        placeholder = "Search settings, audio, downloads...",
-                                    )
-                                }
-                            }
-                        }
-
-                        if (showAccountCard && openSection == null) {
-                            item(key = "settings_account_card") {
-                                val totalProfiles = ytAccountState.accounts.sumOf { acc -> acc.profiles.size.coerceAtLeast(1) }
-                                val resolvedSubtitle = if (ytAccountState.isSignedIn) {
-                                    val idText = ytAccountState.accountEmail.ifBlank { ytAccountState.accountName }
-                                    val countSuffix = if (ytAccountState.accounts.size > 1) {
-                                        " (${ytAccountState.accounts.size} accounts)"
-                                    } else {
-                                        ""
-                                    }
-                                    if (idText.isNotBlank()) "YouTube Music • $idText$countSuffix" else "YouTube Music Connected$countSuffix"
-                                } else {
-                                    state.accountSubtitle
-                                }
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    SettingsAccountCard(
-                                        displayName = state.displayName,
-                                        subtitle = resolvedSubtitle,
-                                        useBackdropGlass = glassActive,
-                                        onClick = {
-                                            haptics.play(Haptic.Tap)
-                                            showProfileAccount = true
-                                        },
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                    )
-                                    if (ytAccountState.isSignedIn && (ytAccountState.accounts.size > 1 || totalProfiles > 1)) {
-                                        Spacer(Modifier.height(10.dp))
-                                        SettingsAccountQuickSwitchRow(
-                                            accounts = ytAccountState.accounts,
-                                            activeAccountId = ytAccountState.activeAccountId,
-                                            activeProfileId = ytAccountState.activeProfileId,
-                                            onSelect = { session, profile ->
-                                                haptics.play(Haptic.Select)
-                                                val switched = YouTubeLibrarySyncManager.switchAccountOrProfile(
-                                                    context = context,
-                                                    accountId = session.accountId,
-                                                    profileId = profile.profileId,
-                                                )
-                                                if (switched) {
-                                                    val label = profile.name.ifBlank { session.name.ifBlank { "Google Account" } }
-                                                    Toast.makeText(context, context.getString(R.string.toast_switched_feed_to, label), Toast.LENGTH_SHORT).show()
-                                                }
-                                            },
-                                            onManageAll = {
-                                                haptics.play(Haptic.Tap)
-                                                showProfileAccount = true
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (trimmedQuery.isNotEmpty() && filteredSections.isEmpty() && !showAccountCard) {
-                            item(key = "settings_no_results") {
-                                Spacer(Modifier.height(6.dp))
-                                LibraryGlassEmptyCard(
-                                    icon = ITubeIcons.Search,
-                                    title = "No Settings Found",
-                                    subtitle = "No options matched \"$trimmedQuery\". Try searching Audio, Lossless, Wi-Fi, or Avatar.",
-                                    accent = LibraryCrimsonAccent,
-                                    actionLabel = "Clear Search",
-                                    onAction = { searchQuery = "" },
+                        buildList {
+                            add(
+                                SettingsQuickPick(
+                                    title = "Audio Lab Studio",
+                                    subtitle = if (audioEngineState.eqEnabled) "Equalizer & spatial sound active" else "Tune 10-band EQ, reverb & spatial sound",
+                                    iconRes = R.drawable.ic_settings_equalizer,
+                                    onClick = { openAudioLab(EnginePopupPage.MAIN, SettingsAudioLabTarget.DEFAULT) },
+                                ),
+                            )
+                            add(
+                                SettingsQuickPick(
+                                    title = "Customisation & Player Styles",
+                                    subtitle = "Flagship, Liquid Glass, themes & accents",
+                                    iconRes = R.drawable.ic_settings_liquid_glass,
+                                    onClick = { openCustomizationStudio("") },
+                                ),
+                            )
+                            if (!ytAccountState.isSignedIn) {
+                                add(
+                                    SettingsQuickPick(
+                                        title = "Account & Cloud Sync",
+                                        subtitle = "Sign in to sync library & quick picks",
+                                        iconRes = R.drawable.ic_settings_sync_library,
+                                        onClick = { showProfileAccount = true },
+                                    ),
+                                )
+                            } else {
+                                add(
+                                    SettingsQuickPick(
+                                        title = "Lyrics & Translation",
+                                        subtitle = "Configure synced lyrics & live translations",
+                                        iconRes = R.drawable.ic_settings_lyrics,
+                                        onClick = { showLyricsSettings = true },
+                                    ),
                                 )
                             }
-                        } else if (openSection != null) {
-                            // Minimised layout: redesigned Lab Studio sub-screen for each category.
+                        }
+                    }
+
+                    val categoryItems = remember(festivalActive) {
+                        listOf(
+                            SettingsCategoryItem(
+                                id = "cat_account",
+                                title = "Account & Cloud Sync",
+                                iconRes = R.drawable.ic_settings_profile_name,
+                                onClick = { showProfileAccount = true },
+                            ),
+                            SettingsCategoryItem(
+                                id = "cat_ishare",
+                                title = "iShare, Island & StandBy",
+                                iconRes = R.drawable.ic_settings_ishare,
+                                onClick = { activeSectionId = "ishare_together" },
+                            ),
+                            SettingsCategoryItem(
+                                id = "cat_audio_lab",
+                                title = "Audio Engine & Effects",
+                                iconRes = R.drawable.ic_settings_equalizer,
+                                onClick = { openAudioLab(EnginePopupPage.MAIN, SettingsAudioLabTarget.DEFAULT) },
+                            ),
+                            SettingsCategoryItem(
+                                id = "cat_customisation",
+                                title = "Customisation & Glass",
+                                iconRes = R.drawable.ic_settings_liquid_glass,
+                                onClick = { openCustomizationStudio("") },
+                            ),
+                            SettingsCategoryItem(
+                                id = "cat_playback",
+                                title = "Playback & Quality",
+                                iconRes = R.drawable.ic_settings_lossless,
+                                onClick = { activeSectionId = "audio_playback" },
+                            ),
+                            SettingsCategoryItem(
+                                id = "cat_lyrics",
+                                title = "Lyrics & Languages",
+                                iconRes = R.drawable.ic_settings_lyrics,
+                                onClick = { activeSectionId = "content_settings" },
+                            ),
+                            SettingsCategoryItem(
+                                id = "cat_widgets",
+                                title = "Home Screen & Widgets",
+                                iconRes = R.drawable.ic_settings_animated_art,
+                                onClick = { showWidgetSettings = true },
+                            ),
+                            SettingsCategoryItem(
+                                id = "cat_downloads",
+                                title = "Downloads & Storage",
+                                iconRes = R.drawable.ic_settings_downloads,
+                                onClick = { activeSectionId = "downloads_storage" },
+                            ),
+                            SettingsCategoryItem(
+                                id = "cat_library",
+                                title = "Library & Listening",
+                                iconRes = R.drawable.ic_settings_history,
+                                onClick = { activeSectionId = "library_activity" },
+                            ),
+                            SettingsCategoryItem(
+                                id = "cat_backup",
+                                title = "Backup & Restore",
+                                iconRes = R.drawable.ic_settings_sync_library,
+                                onClick = { activeSectionId = "backup_restore" },
+                            ),
+                            SettingsCategoryItem(
+                                id = "cat_privacy",
+                                title = "Privacy & Proxy",
+                                iconRes = R.drawable.ic_settings_proxy,
+                                onClick = { activeSectionId = "privacy_card" },
+                            ),
+                            SettingsCategoryItem(
+                                id = "cat_general",
+                                title = "Notifications & General",
+                                iconRes = R.drawable.ic_settings_about,
+                                onClick = { activeSectionId = "notifications_general" },
+                            ),
+                            SettingsCategoryItem(
+                                id = "cat_dev_news",
+                                title = "Developer News",
+                                iconRes = R.drawable.ic_settings_about,
+                                onClick = { showDeveloperNews = true },
+                            ),
+                            SettingsCategoryItem(
+                                id = "cat_about",
+                                title = "About iTune",
+                                iconRes = R.drawable.ic_itune_waves,
+                                onClick = { showAboutDialog = true },
+                            ),
+                        )
+                    }
+
+                    if (openSection != null) {
+                        LazyColumn(
+                            state = listState,
+                            contentPadding = contentPadding,
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .springOverscroll(overscrollState),
+                        ) {
                             item(key = "sec_open_${openSection.id}") {
                                 SettingsCategoryStudioBody(
                                     section = openSection,
@@ -822,201 +879,189 @@ fun AppleSettingsScreen(
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                 )
                             }
-                        } else if (minimised) {
-                            // Minimised layout main screen: iShare / Dynamic Island / AOD as-is, then one card
-                            // per group that opens its own screen, then News from dev + About.
-                            minimisedMainSections.first.forEach { section ->
-                                item(key = "sec_${section.id}") {
-                                    SettingsGroupBlock(
-                                        section = section,
-                                        useBackdropGlass = glassActive,
-                                        haptics = haptics,
-                                        onOpenPicker = { picker -> activePicker = picker },
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                    )
-                                }
-                            }
-                            // One grouped card: every row opens its own screen; Audio Engine & Sound Effects
-                            // jumps straight into the animated Audio Lab studio screen.
-                            val navEntries = minimisedMainSections.second.mapNotNull { section ->
-                                val visibleEntries = section.entries.filter { it.id !in devAboutIds }
-                                if (visibleEntries.isEmpty()) return@mapNotNull null
-                                val isAudioEngine = section.id == "audio_engine_effects"
-                                val isVisualsGlass = section.id == "visuals_glass"
-                                val isHomeWidget = section.id == "home_screen_widget"
-                                SettingsEntry.Action(
-                                    id = "nav_${section.id}",
-                                    title = section.title,
-                                    subtitle = null,
-                                    iconRes = visibleEntries.first().iconRes,
-                                    keywords = emptyList(),
-                                    trailingValue = null,
-                                    onAction = {
-                                        haptics.play(Haptic.Tap)
-                                        when {
-                                            isAudioEngine -> openAudioLab(EnginePopupPage.MAIN, SettingsAudioLabTarget.DEFAULT)
-                                            isVisualsGlass -> openCustomizationStudio("")
-                                            isHomeWidget -> showWidgetSettings = true
-                                            else -> activeSectionId = section.id
-                                        }
-                                    },
-                                )
-                            }
-                            if (navEntries.isNotEmpty()) {
-                                item(key = "sec_minimised_nav") {
-                                    SettingsGroupBlock(
-                                        section = SettingsSection("minimised_nav", "", navEntries),
-                                        useBackdropGlass = glassActive,
-                                        haptics = haptics,
-                                        onOpenPicker = { picker -> activePicker = picker },
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                    )
-                                }
-                            }
-                            if (devAboutEntries.isNotEmpty()) {
-                                item(key = "sec_dev_about") {
-                                    SettingsGroupBlock(
-                                        section = SettingsSection("dev_about", "", devAboutEntries),
-                                        useBackdropGlass = glassActive,
-                                        haptics = haptics,
-                                        onOpenPicker = { picker -> activePicker = picker },
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                    )
-                                }
-                            }
-                        } else {
-                            filteredSections.forEach { section ->
-                                val displaySection = when {
-                                    trimmedQuery.isEmpty() && section.id == "audio_engine_effects" ->
-                                        section.copy(
-                                            entries = section.entries.filter { it.id == "audio_lab_studio" }.map {
-                                                if (it is SettingsEntry.Action) it.copy(subtitle = null, trailingValue = null) else it
-                                            },
-                                        )
-                                    trimmedQuery.isEmpty() && section.id == "visuals_glass" ->
-                                        section.copy(
-                                            entries = section.entries.filter { it.id == "customization_studio" }.map {
-                                                if (it is SettingsEntry.Action) it.copy(subtitle = null, trailingValue = null) else it
-                                            },
-                                        )
-                                    else -> section
-                                }
-                                item(key = "sec_${displaySection.id}") {
-                                    SettingsGroupBlock(
-                                        section = displaySection,
-                                        useBackdropGlass = glassActive,
-                                        haptics = haptics,
-                                        onOpenPicker = { picker -> activePicker = picker },
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                    )
-                                }
-                            }
                         }
-
-                        if (trimmedQuery.isEmpty() && openSection == null) {
-                            item(key = "settings_footer") {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 24.dp, vertical = 6.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Image(
-                                        painter = painterResource(R.drawable.ic_itune_waves),
-                                        contentDescription = stringResource(R.string.ui_itune_icon),
-                                        modifier = Modifier.size(38.dp),
-                                    )
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.ui_version, AppUpdateManager.installedVersion, AppUpdateManager.installedVersionCode),
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                                        fontSize = 11.sp,
-                                        textAlign = TextAlign.Center,
-                                    )
-                                    Spacer(Modifier.height(5.dp))
-                                    Text(
-                                        text = stringResource(R.string.ui_github_repository_open_source),
-                                        color = Color(0xFF0A84FF),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.clickable {
-                                            runCatching {
-                                                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("https://github.com/d0x-dev/itune")))
-                                            }.onFailure {
-                                                Toast.makeText(context, context.getString(R.string.toast_could_not_open_github), Toast.LENGTH_SHORT).show()
+                    } else {
+                        AnimatedContent(
+                            targetState = trimmedQuery.isNotEmpty(),
+                            transitionSpec = {
+                                fadeIn(tween(180)) togetherWith fadeOut(tween(150))
+                            },
+                            label = "settingsRootSearchSwitch",
+                        ) { showingSearchResults ->
+                            LazyColumn(
+                                state = listState,
+                                contentPadding = contentPadding,
+                                verticalArrangement = Arrangement.spacedBy(if (showingSearchResults) 10.dp else 8.dp),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .springOverscroll(overscrollState),
+                            ) {
+                                if (showingSearchResults) {
+                                    if (totalMatchedCount == 0) {
+                                        item(key = "settings_no_results") {
+                                            Spacer(Modifier.height(6.dp))
+                                            LibraryGlassEmptyCard(
+                                                icon = ITubeIcons.Search,
+                                                title = "No Settings Found",
+                                                subtitle = "No options matched \"$trimmedQuery\". Try searching Audio, Lossless, Wi-Fi, or Avatar.",
+                                                accent = LibraryCrimsonAccent,
+                                                actionLabel = "Clear Search",
+                                                onAction = { searchQuery = "" },
+                                            )
+                                        }
+                                    } else {
+                                        item(key = "settings_search_count") {
+                                            Text(
+                                                text = stringResource(R.string.ui_found, totalMatchedCount).uppercase(),
+                                                color = Color(0xFF8E8E93),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 0.8.sp,
+                                                modifier = Modifier.padding(start = 28.dp, bottom = 2.dp),
+                                            )
+                                        }
+                                        if (showAccountMatch) {
+                                            item(key = "search_account_match") {
+                                                SettingsCategoryBubble(
+                                                    title = "Account & Cloud Sync (${state.displayName})",
+                                                    iconRes = R.drawable.ic_settings_profile_name,
+                                                    onClick = {
+                                                        haptics.play(Haptic.Tap)
+                                                        showProfileAccount = true
+                                                    },
+                                                )
                                             }
-                                        },
-                                    )
+                                        }
+                                        items(
+                                            items = filteredEntries,
+                                            key = { (entry, sectionTitle) -> "search_${sectionTitle}_${entry.id}" },
+                                        ) { (entry, sectionTitle) ->
+                                            SettingsSearchResultCard(
+                                                entry = entry,
+                                                sectionTitle = sectionTitle,
+                                                haptics = haptics,
+                                                onOpenPicker = { picker -> activePicker = picker },
+                                            )
+                                        }
+                                        item(key = "search_bottom_headroom") {
+                                            Spacer(Modifier.height(120.dp))
+                                        }
+                                    }
+                                } else {
+                                    item(key = "settings_recommended") {
+                                        SettingsRecommendedCard(
+                                            items = recommendedItems,
+                                            haptics = haptics,
+                                        )
+                                    }
+                                    item(key = "settings_divider") {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 28.dp, vertical = 10.dp)
+                                                .height(0.8.dp)
+                                                .background(Color(0xFF242426)),
+                                        )
+                                    }
+                                    items(
+                                        items = categoryItems,
+                                        key = { it.id },
+                                    ) { category ->
+                                        SettingsCategoryBubble(
+                                            title = category.title,
+                                            iconRes = category.iconRes,
+                                            onClick = {
+                                                haptics.play(Haptic.Tap)
+                                                category.onClick()
+                                            },
+                                        )
+                                    }
+                                    item(key = "settings_footer") {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 24.dp, vertical = 18.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            Image(
+                                                painter = painterResource(R.drawable.ic_itune_waves),
+                                                contentDescription = stringResource(R.string.ui_itune_icon),
+                                                colorFilter = if (festivalActive) ColorFilter.tint(festivalColor) else ColorFilter.tint(Color.White.copy(alpha = 0.85f)),
+                                                modifier = Modifier.size(34.dp),
+                                            )
+                                            Spacer(Modifier.height(8.dp))
+                                            Text(
+                                                text = stringResource(R.string.ui_version, AppUpdateManager.installedVersion, AppUpdateManager.installedVersionCode),
+                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                                                fontSize = 11.sp,
+                                                textAlign = TextAlign.Center,
+                                            )
+                                            Spacer(Modifier.height(5.dp))
+                                            Text(
+                                                text = stringResource(R.string.ui_github_repository_open_source),
+                                                color = Color(0xFF0A84FF),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.clickable {
+                                                    runCatching {
+                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/d0x-dev/itune")))
+                                                    }.onFailure {
+                                                        Toast.makeText(context, context.getString(R.string.toast_could_not_open_github), Toast.LENGTH_SHORT).show()
+                                                    }
+                                                },
+                                            )
+                                            Spacer(Modifier.height(140.dp))
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                LabCollapsingTopBar(
-                    title = openSection?.title ?: "Settings",
-                    collapse = collapse,
-                    hazeState = hazeState,
-                    backLabel = if (openSection != null) "Settings" else null,
-                    onBack = {
-                        haptics.play(Haptic.Tap)
-                        if (openSection != null) activeSectionId = null else onBack()
-                    },
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    actions = {
-                        Box {
-                            LabActionPillButton(
-                                onClick = {
-                                    haptics.play(Haptic.Tap)
-                                    showAppearancePopup = true
-                                },
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Sort,
-                                    contentDescription = stringResource(R.string.ui_settings_appearance),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(19.dp),
-                                )
+                if (openSection != null) {
+                    LabCollapsingTopBar(
+                        title = openSection.title,
+                        collapse = subCollapse,
+                        hazeState = hazeState,
+                        backLabel = "Settings",
+                        onBack = {
+                            haptics.play(Haptic.Tap)
+                            activeSectionId = null
+                        },
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                } else {
+                    SettingsSearchGlassTopBar(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        searchFocused = searchFocused,
+                        onFocusChanged = { focused -> searchFocused = focused },
+                        collapse = rootCollapse,
+                        hazeState = hazeState,
+                        festivalActive = festivalActive,
+                        festivalColor = festivalColor,
+                        onClear = {
+                            haptics.play(Haptic.Tap)
+                            if (searchQuery.isNotEmpty()) {
+                                searchQuery = ""
+                            } else {
+                                searchFocused = false
+                                focusManager.clearFocus(force = true)
                             }
-                            if (showAppearancePopup) {
-                                SettingsAppearancePopup(
-                                    minimised = state.settingsMinimised,
-                                    onSelect = { min ->
-                                        haptics.play(Haptic.Select)
-                                        SettingsStore.setBoolean(context, SettingsStore.KEY_SETTINGS_MINIMISED, min)
-                                        activeSectionId = null
-                                        showAppearancePopup = false
-                                        coroutineScope.launch { listState.scrollToItem(0) }
-                                    },
-                                    onDismiss = { showAppearancePopup = false },
-                                )
-                            }
-                        }
-                        LabActionPillButton(
-                            onClick = {
-                                haptics.play(Haptic.Tap)
-                                if (searchOpen) {
-                                    searchOpen = false
-                                    searchQuery = ""
-                                } else {
-                                    searchOpen = true
-                                    focusSearchNext = true
-                                    coroutineScope.launch {
-                                        listState.animateScrollToItem(0)
-                                    }
-                                }
-                            },
-                        ) {
-                            Icon(
-                                imageVector = if (searchOpen) Icons.Rounded.Close else ITubeIcons.Search,
-                                contentDescription = if (searchOpen) "Close Settings Search" else "Search Settings",
-                                tint = if (searchOpen) LibraryCrimsonAccent else Color.White,
-                                modifier = Modifier.size(19.dp),
-                            )
-                        }
-                    },
-                )
+                        },
+                        onAvatarClick = {
+                            haptics.play(Haptic.Tap)
+                            showProfileAccount = true
+                        },
+                        onBrandClick = {
+                            haptics.play(Haptic.Tap)
+                            onBack()
+                        },
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                }
 
                 BottomFadeScrim(
                     withMiniPlayer = hasMiniPlayer,
@@ -1366,64 +1411,544 @@ fun AppleSettingsScreen(
     }
 }
 
-/** "Settings Appearance" popup: Maximised (one long list) vs Minimised (grouped into separate screens). */
+private val SettingsTitleBlockHeight = 88.dp
+private val SettingsSearchTopClearance = 18.dp
+private val SettingsSearchFieldHeight = 48.dp
+private val SettingsAvatarSize = 36.dp
+private val SettingsHorizontalPadding = 24.dp
+private val SettingsCollapseEasing = CubicBezierEasing(0.57f, 0.53f, 0f, 1f)
+
+private data class SettingsQuickPick(
+    val title: String,
+    val subtitle: String,
+    @param:DrawableRes val iconRes: Int,
+    val onClick: () -> Unit,
+)
+
+private data class SettingsCategoryItem(
+    val id: String,
+    val title: String,
+    @param:DrawableRes val iconRes: Int,
+    val onClick: () -> Unit,
+)
+
 @Composable
-private fun SettingsAppearancePopup(
-    minimised: Boolean,
-    onSelect: (Boolean) -> Unit,
-    onDismiss: () -> Unit,
+private fun rememberSettingsCollapseProgress(
+    listState: LazyListState,
+    forceCollapsed: Boolean,
+): State<Float> {
+    val anim = remember { Animatable(0f) }
+    val density = LocalDensity.current
+    val enterPx = with(density) { 24.dp.toPx() }
+    val exitPx = with(density) { 6.dp.toPx() }
+    var latchedCollapsed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(listState, enterPx, exitPx) {
+        snapshotFlow {
+            val idx = listState.firstVisibleItemIndex
+            val off = listState.firstVisibleItemScrollOffset
+            when {
+                idx > 0 || off > enterPx -> {
+                    latchedCollapsed = true
+                    true
+                }
+                off <= exitPx -> {
+                    latchedCollapsed = false
+                    false
+                }
+                else -> latchedCollapsed
+            }
+        }
+            .distinctUntilChanged()
+            .collect { scrolled ->
+                if (!forceCollapsed) {
+                    anim.animateTo(
+                        targetValue = if (scrolled) 1f else 0f,
+                        animationSpec = tween(durationMillis = 900, easing = SettingsCollapseEasing),
+                    )
+                }
+            }
+    }
+
+    LaunchedEffect(forceCollapsed) {
+        val target = if (forceCollapsed) 1f else if (latchedCollapsed) 1f else 0f
+        anim.animateTo(
+            targetValue = target,
+            animationSpec = tween(durationMillis = if (forceCollapsed) 420 else 900, easing = SettingsCollapseEasing),
+        )
+    }
+
+    return anim.asState()
+}
+
+@Composable
+private fun SettingsSearchGlassTopBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    searchFocused: Boolean,
+    onFocusChanged: (Boolean) -> Unit,
+    collapse: State<Float>,
+    hazeState: HazeState,
+    festivalActive: Boolean,
+    festivalColor: Color,
+    onClear: () -> Unit,
+    onAvatarClick: () -> Unit,
+    onBrandClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(22.dp)
-    androidx.compose.ui.window.Popup(
-        alignment = Alignment.TopEnd,
-        offset = androidx.compose.ui.unit.IntOffset(0, 130),
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+    val p by collapse
+    val statusBarTop = stableStatusBarInsets().asPaddingValues().calculateTopPadding()
+    val density = LocalDensity.current
+    val fontFamily = LocalAppFontFamily.current
+    val titleBlockPx = with(density) { SettingsTitleBlockHeight.toPx() }
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        val blurAlpha by remember { derivedStateOf { collapse.value.coerceIn(0f, 1f) } }
+        if (blurAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(statusBarTop + SettingsSearchTopClearance + SettingsSearchFieldHeight + 36.dp)
+                    .align(Alignment.TopCenter)
+                    .graphicsLayer { alpha = blurAlpha },
+            ) {
+                TopFadeBlur(
+                    hazeState = hazeState,
+                    pageColor = AppleOledBlack,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Black.copy(alpha = 0.94f),
+                                0.58f to Color.Black.copy(alpha = 0.56f),
+                                1f to Color.Transparent,
+                            ),
+                        ),
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = statusBarTop),
+        ) {
+            // Top Brand Mark + "Settings" Title block (glides up, fades, scales & blurs on scroll)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(SettingsTitleBlockHeight)
+                    .padding(horizontal = SettingsHorizontalPadding)
+                    .graphicsLayer {
+                        val cp = p.coerceIn(0f, 1f)
+                        translationY = -cp * titleBlockPx
+                        alpha = (1f - cp * 1.6f).coerceIn(0f, 1f)
+                        val s = lerp(1f, 0.82f, cp)
+                        scaleX = s
+                        scaleY = s
+                        transformOrigin = TransformOrigin(0f, 0.4f)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && cp > 0.02f) {
+                            val blurPx = ((lerp(0f, 14f, cp)) / 3f).roundToInt() * 3f
+                            renderEffect = FlagshipBlurCache.get(blurPx, TileMode.Decal)
+                        } else {
+                            renderEffect = null
+                        }
+                    },
+                verticalArrangement = Arrangement.Bottom,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .drawBehind {
+                            if (festivalActive) {
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            festivalColor.copy(alpha = 0.42f),
+                                            festivalColor.copy(alpha = 0.14f),
+                                            Color.Transparent,
+                                        ),
+                                        center = center,
+                                        radius = size.maxDimension * 0.78f,
+                                    ),
+                                )
+                            }
+                        }
+                        .clickable(onClick = onBrandClick),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_itune_waves),
+                        contentDescription = stringResource(R.string.ui_itune_brand_waves),
+                        colorFilter = ColorFilter.tint(if (festivalActive) festivalColor else Color.White),
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Settings",
+                    fontFamily = fontFamily,
+                    color = if (festivalActive) festivalColor else Color.White,
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp,
+                    maxLines = 1,
+                )
+            }
+
+            // Top-right 36dp Profile Avatar (anchored vertically beside collapsed search pill)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(
+                        top = SettingsSearchTopClearance + (SettingsSearchFieldHeight - SettingsAvatarSize) / 2,
+                        end = SettingsHorizontalPadding,
+                    ),
+            ) {
+                AppleMemojiAvatar(
+                    size = SettingsAvatarSize,
+                    onClick = onAvatarClick,
+                )
+            }
+
+            // Directly visible inline pill Search field that glides up beside Avatar on scroll
+            val endPad = SettingsHorizontalPadding + (SettingsAvatarSize + 12.dp) * p.coerceIn(0f, 1f)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        top = SettingsSearchTopClearance,
+                        start = SettingsHorizontalPadding,
+                        end = endPad,
+                    )
+                    .graphicsLayer {
+                        translationY = titleBlockPx * (1f - p.coerceIn(0f, 1f))
+                    }
+                    .height(SettingsSearchFieldHeight)
+                    .clip(CircleShape)
+                    .background(Color(0xFF141416).copy(alpha = 0.92f))
+                    .border(0.6.dp, Color.White.copy(alpha = if (searchFocused) 0.28f else 0.14f), CircleShape)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = ITubeIcons.Search,
+                    contentDescription = "Search Settings",
+                    tint = Color.White.copy(alpha = 0.56f),
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = "Search settings...",
+                            fontFamily = fontFamily,
+                            color = Color(0xFF8E8E93),
+                            fontSize = 16.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            fontFamily = fontFamily,
+                            color = Color.White,
+                            fontSize = 16.sp,
+                        ),
+                        cursorBrush = SolidColor(AppleMusicRed),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Search,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { focusState ->
+                                onFocusChanged(focusState.isFocused)
+                            },
+                    )
+                }
+                if (query.isNotEmpty() || searchFocused) {
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .clickable(onClick = onClear),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Clear Search",
+                            tint = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsRecommendedCard(
+    items: List<SettingsQuickPick>,
+    haptics: Haptics,
+) {
+    val fontFamily = LocalAppFontFamily.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SettingsHorizontalPadding),
     ) {
+        Text(
+            text = "RECOMMENDED",
+            fontFamily = fontFamily,
+            color = Color(0xFF8E8E93),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
+        )
         Column(
             modifier = Modifier
-                .width(270.dp)
-                .shadow(24.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
-                .clip(shape)
-                .background(
-                    Brush.linearGradient(
-                        0f to Color(0xE6505057),
-                        1f to Color(0xE6242428),
-                    ),
-                )
-                .border(
-                    1.dp,
-                    Brush.linearGradient(
-                        0f to Color(0x99FFFFFF),
-                        0.5f to Color(0x1AFFFFFF),
-                        1f to Color(0x66FFFFFF),
-                    ),
-                    shape,
-                )
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFF1C1C1E)),
         ) {
+            items.forEachIndexed { index, item ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            haptics.play(Haptic.Tap)
+                            item.onClick()
+                        }
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF333338)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = painterResource(id = item.iconRes),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(Color.White),
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = item.title,
+                            fontFamily = fontFamily,
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = item.subtitle,
+                            fontFamily = fontFamily,
+                            color = Color(0xFF8E8E93),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (index < items.lastIndex) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp)
+                            .height(0.8.dp)
+                            .background(Color(0xFF2C2C2E)),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCategoryBubble(
+    title: String,
+    @DrawableRes iconRes: Int,
+    onClick: () -> Unit,
+) {
+    val fontFamily = LocalAppFontFamily.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SettingsHorizontalPadding)
+            .height(64.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color(0xFF1C1C1E))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF333338)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(Color.White),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = title,
+            fontFamily = fontFamily,
+            color = Color.White,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.2).sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun SettingsSearchResultCard(
+    entry: SettingsEntry,
+    sectionTitle: String,
+    haptics: Haptics,
+    onOpenPicker: (SettingsEntry.Picker) -> Unit,
+) {
+    val fontFamily = LocalAppFontFamily.current
+    val enabled = when (entry) {
+        is SettingsEntry.Toggle -> entry.enabled
+        is SettingsEntry.Picker -> entry.enabled
+        else -> true
+    }
+    val onClick: () -> Unit = when (entry) {
+        is SettingsEntry.Toggle -> {
+            {
+                if (entry.enabled) {
+                    val next = !entry.checked
+                    haptics.play(if (next) Haptic.ToggleOn else Haptic.ToggleOff)
+                    entry.onToggle(next)
+                }
+            }
+        }
+        is SettingsEntry.Picker -> {
+            {
+                if (entry.enabled) {
+                    haptics.play(Haptic.Tap)
+                    onOpenPicker(entry)
+                }
+            }
+        }
+        is SettingsEntry.Action -> {
+            {
+                haptics.play(Haptic.Tap)
+                entry.onAction()
+            }
+        }
+        is SettingsEntry.EffectToggleAction -> {
+            {
+                haptics.play(Haptic.Tap)
+                entry.onOpenDetails()
+            }
+        }
+        is SettingsEntry.SegmentedToggle -> {
+            {
+                val idx = entry.options.indexOf(entry.selectedOption)
+                val next = entry.options[(idx + 1) % entry.options.size]
+                haptics.play(Haptic.Select)
+                entry.onSelect(next)
+            }
+        }
+    }
+    val badgeText = when (entry) {
+        is SettingsEntry.Toggle -> if (entry.checked) "On" else "Off"
+        is SettingsEntry.EffectToggleAction -> if (entry.checked) "On" else "Off"
+        is SettingsEntry.Picker -> entry.currentValue
+        is SettingsEntry.SegmentedToggle -> entry.selectedOption
+        is SettingsEntry.Action -> entry.trailingValue
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SettingsHorizontalPadding)
+            .alpha(if (enabled) 1f else 0.42f)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xFF1C1C1E))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF333338)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(id = entry.iconRes),
+                contentDescription = null,
+                colorFilter = if (entry.iconRes == R.drawable.ic_spotify) null else ColorFilter.tint(Color.White),
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = stringResource(R.string.ui_settings_appearance),
+                text = entry.title,
+                fontFamily = fontFamily,
                 color = Color.White,
                 fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            AppleSegmentedSwitch(
-                options = listOf("Maximised", "Minimised"),
-                selectedOption = if (minimised) "Minimised" else "Maximised",
-                onSelect = { onSelect(it == "Minimised") },
-                modifier = Modifier.fillMaxWidth(),
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = if (minimised) {
-                    "Groups settings into separate screens. News from dev and About stay on the main screen."
-                } else {
-                    "Shows every setting on one scrolling screen."
-                },
-                color = Color.White.copy(alpha = 0.62f),
-                fontSize = 11.5.sp,
-                lineHeight = 15.sp,
+                text = sectionTitle,
+                fontFamily = fontFamily,
+                color = Color(0xFF8E8E93),
+                fontSize = 12.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (!badgeText.isNullOrBlank()) {
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = badgeText,
+                fontFamily = fontFamily,
+                color = if (badgeText == "On") SettingsAppleGreen else Color(0xFFAEAEB2),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 110.dp),
             )
         }
     }
