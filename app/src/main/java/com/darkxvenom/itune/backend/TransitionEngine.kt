@@ -623,11 +623,14 @@ object TransitionEngine {
             }
             delay(35)
         }
-        incoming.removeListener(errorListener)
-        if (inProcessor.unsupported) return giveUp(incoming)
+        if (inProcessor.unsupported) {
+            incoming.removeListener(errorListener)
+            return giveUp(incoming)
+        }
 
         val gotSpeed = incoming.playbackParameters.speed
         if (abs(gotSpeed - params.speed) > SPEED_REFUSED_TOL) {
+            incoming.removeListener(errorListener)
             giveUp(incoming)
             if (!trackSpeedRefused) {
                 trackSpeedRefused = true
@@ -638,7 +641,8 @@ object TransitionEngine {
         }
 
         val estimatedPlayAt = computePlayAtMs(plan, initialDelayMs, startLatencyMs, base.speed, outProcessor.currentDelayMs)
-        if (!waitForOutgoing(outgoing, outTrack.id, estimatedPlayAt - ARM_OUT_BEFORE_PLAY_MS, requirePlaying = true)) {
+        if (!waitForOutgoing(outgoing, outTrack.id, estimatedPlayAt - ARM_OUT_BEFORE_PLAY_MS, requirePlaying = true) || failed) {
+            incoming.removeListener(errorListener)
             return giveUp(incoming)
         }
 
@@ -661,9 +665,20 @@ object TransitionEngine {
 
         val playAt = computePlayAtMs(plan, initialDelayMs, startLatencyMs, base.speed, outProcessor.currentDelayMs)
         if (!waitForOutgoing(outgoing, outTrack.id, playAt, precise = true, requirePlaying = true)) {
+            incoming.removeListener(errorListener)
             outProcessor.clear()
             return giveUp(incoming)
         }
+        if (failed ||
+            incoming.playerError != null ||
+            incoming.playbackState != Player.STATE_READY ||
+            inProcessor.unsupported
+        ) {
+            incoming.removeListener(errorListener)
+            outProcessor.clear()
+            return giveUp(incoming)
+        }
+        incoming.removeListener(errorListener)
 
         armedDeck = null
         val session = Running(plan, outgoing, incoming, outProcessor, inProcessor, base)

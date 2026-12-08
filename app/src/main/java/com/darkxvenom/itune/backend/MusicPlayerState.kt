@@ -88,6 +88,8 @@ object MusicPlayerState : Player.Listener {
     private class DeckPipeline(
         val rack: AudioEngineManager.DeckFxRack,
         val transition: CrossmixTransitionAudioProcessor,
+        val probe: com.darkxvenom.itune.audio.LevelProbeProcessor,
+        val bitPerfect: com.darkxvenom.itune.audio.NativeBitPerfectAudioProcessor,
         val sink: com.darkxvenom.itune.audio.CrossmixClockSink,
     )
 
@@ -373,8 +375,15 @@ object MusicPlayerState : Player.Listener {
             context = appContext,
             getSessionId = { exoPlayer?.audioSessionId ?: C.AUDIO_SESSION_ID_UNSET },
             applyPlaybackParams = { params ->
-                if (!holdingFast) {
-                    exoPlayer?.playbackParameters = params
+                if (!holdingFast && !TransitionEngine.active) {
+                    playbackSpeed = params.speed
+                    val player = exoPlayer
+                    if (player != null &&
+                        (kotlin.math.abs(player.playbackParameters.speed - params.speed) > 0.0005f ||
+                            kotlin.math.abs(player.playbackParameters.pitch - params.pitch) > 0.0005f)
+                    ) {
+                        player.playbackParameters = params
+                    }
                 }
             },
             reapplyVolume = {
@@ -409,12 +418,12 @@ object MusicPlayerState : Player.Listener {
         val httpDataSourceFactory = OkHttpDataSource.Factory(Net.client).setUserAgent(Net.USER_AGENT)
         val dataSourceFactory = SmbDataSource.RoutingFactory(DefaultDataSource.Factory(context, httpDataSourceFactory))
         val floatOutput = SettingsStore.state.value.pcmOutputFormat == "32-bit float PCM"
-        val bitPerfectProc = (nativeBitPerfectProcessor ?: com.darkxvenom.itune.audio.NativeBitPerfectAudioProcessor { sampleRate, channels, bitDepth, _ ->
+        val bitPerfectProc = com.darkxvenom.itune.audio.NativeBitPerfectAudioProcessor { sampleRate, channels, bitDepth, _ ->
             AudioOutputManager.updateBitPerfectStreamFormat(sampleRate, channels, bitDepth)
-        }).also {
+        }.also {
             it.targetBitDepth = if (floatOutput) 32 else 16
-            nativeBitPerfectProcessor = it
         }
+        val probeProc = com.darkxvenom.itune.audio.LevelProbeProcessor()
         val rack = AudioEngineManager.createDeckRack()
         val transitionProc = com.darkxvenom.itune.audio.CrossmixTransitionAudioProcessor()
         var capturedSink: com.darkxvenom.itune.audio.CrossmixClockSink? = null
@@ -431,7 +440,7 @@ object MusicPlayerState : Player.Listener {
                     .setAudioProcessorChain(
                         com.darkxvenom.itune.audio.BitPerfectAudioProcessorChain(
                             upstreamProcessors = arrayOf(
-                                TransitionEngine.probe,
+                                probeProc,
                                 *rack.processors(),
                                 transitionProc,
                             ),
@@ -458,16 +467,13 @@ object MusicPlayerState : Player.Listener {
             )
             .setHandleAudioBecomingNoisy(handleAudioFocus)
             .build().apply {
-                if (capturedSink != null) {
-                    deckPipelines[this] = DeckPipeline(rack, transitionProc, capturedSink!!)
-                } else {
-                    // Fallback pipeline record cleanly bound if sink creation is deferred
-                    val fallbackBase = DefaultAudioSink.Builder(context).build()
-                    deckPipelines[this] = DeckPipeline(
-                        rack,
-                        transitionProc,
-                        com.darkxvenom.itune.audio.CrossmixClockSink(fallbackBase, transitionProc),
-                    )
+                val boundSink = capturedSink ?: com.darkxvenom.itune.audio.CrossmixClockSink(
+                    DefaultAudioSink.Builder(context).build(),
+                    transitionProc,
+                )
+                deckPipelines[this] = DeckPipeline(rack, transitionProc, probeProc, bitPerfectProc, boundSink)
+                if (handleAudioFocus || nativeBitPerfectProcessor == null) {
+                    nativeBitPerfectProcessor = bitPerfectProc
                 }
                 volume = AudioEngineManager.shapeVolume(this@MusicPlayerState.volume)
                 val preferredId = AudioOutputManager.state.value.preferredDeviceId
@@ -928,6 +934,8 @@ object MusicPlayerState : Player.Listener {
     }
 
     fun stop() {
+        TransitionEngine.cancel()
+        TransportTransitions.cancel()
         cacheOnNaturalCompletionTrackId = null
         progressJob?.cancel()
         loadJob?.cancel()
@@ -1338,6 +1346,9 @@ object MusicPlayerState : Player.Listener {
     internal fun transitionProcessorFor(player: Player): com.darkxvenom.itune.audio.CrossmixTransitionAudioProcessor? =
         deckPipelines[player]?.transition
 
+    internal fun probeFor(player: Player): com.darkxvenom.itune.audio.LevelProbeProcessor? =
+        deckPipelines[player]?.probe
+
     internal fun enginePlayer(): ExoPlayer? = exoPlayer
 
     internal fun engineBusy(): Boolean = resolvingStream || restoredPendingStream
@@ -1388,6 +1399,16 @@ object MusicPlayerState : Player.Listener {
     ) {
         outgoing.removeListener(this)
         exoPlayer = incoming
+        deckPipelines[incoming]?.bitPerfect?.let { nativeBitPerfectProcessor = it }
+        runCatching {
+            incoming.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                true,
+            )
+        }
         incoming.addListener(this)
         incoming.volume = AudioEngineManager.shapeVolume(volume)
 

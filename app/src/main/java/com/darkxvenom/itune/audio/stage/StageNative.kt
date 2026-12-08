@@ -20,6 +20,8 @@ internal object StageNative {
     @Volatile
     private var hrtfLoaded = false
 
+    val isHrtfLoaded: Boolean get() = hrtfLoaded
+
     val loaded: Boolean by lazy {
         runCatching { System.loadLibrary("itune_stage") }.isSuccess
     }

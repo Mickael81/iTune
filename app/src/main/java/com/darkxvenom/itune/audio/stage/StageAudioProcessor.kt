@@ -45,7 +45,7 @@ class StageAudioProcessor(
     private var idle = true
 
     override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) return notSet()
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT || inputAudioFormat.sampleRate <= 0) return notSet()
         return when (inputAudioFormat.channelCount) {
             2 -> {
                 pendingFormat = inputAudioFormat
@@ -81,9 +81,16 @@ class StageAudioProcessor(
     override fun queueInput(inputBuffer: ByteBuffer) {
         val bytes = inputBuffer.remaining()
         if (bytes == 0) return
-        if (channels == 0) {
-            inputBuffer.position(inputBuffer.limit())
-            return
+        if (channels <= 0 || sampleRate <= 0) {
+            val fmt = pendingFormat
+            if (fmt == AudioProcessor.AudioFormat.NOT_SET || fmt.channelCount <= 0 || fmt.sampleRate <= 0) {
+                val out = replaceOutputBuffer(bytes)
+                out.put(inputBuffer)
+                out.flip()
+                return
+            }
+            sampleRate = fmt.sampleRate
+            channels = fmt.channelCount
         }
         val params = paramsProvider()
         if (channels == 2 && idle && !params.enabled) {
@@ -94,9 +101,7 @@ class StageAudioProcessor(
             return
         }
         if (handle == 0L) {
-            val ctx = contextProvider()
-            if (ctx != null) StageNative.ensureHrtfLoaded(ctx)
-            if (!StageNative.loaded) {
+            if (!StageNative.loaded || !StageNative.isHrtfLoaded) {
                 val out = replaceOutputBuffer(bytes)
                 out.put(inputBuffer)
                 out.flip()
@@ -105,7 +110,9 @@ class StageAudioProcessor(
             handle = StageNative.create(sampleRate, channels)
             pushed = null
             if (handle == 0L) {
-                inputBuffer.position(inputBuffer.limit())
+                val out = replaceOutputBuffer(bytes)
+                out.put(inputBuffer)
+                out.flip()
                 return
             }
         }
@@ -173,8 +180,7 @@ class StageAudioProcessor(
             channels = format.channelCount
         }
         val params = paramsProvider()
-        if ((params.enabled || channels > 2) && StageNative.loaded) {
-            contextProvider()?.let { StageNative.ensureHrtfLoaded(it) }
+        if ((params.enabled || channels > 2) && StageNative.loaded && StageNative.isHrtfLoaded) {
             if (handle == 0L) handle = StageNative.create(sampleRate, channels)
             else StageNative.clear(handle)
         } else if (handle != 0L) {

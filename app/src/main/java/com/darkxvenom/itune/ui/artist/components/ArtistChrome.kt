@@ -120,6 +120,21 @@ fun TopFadeBlur(
     val blurOn = settings.liquidGlassChrome && !settings.disableBlurEffects
     val strength = settings.blurStrengthPx.coerceIn(8f, 50f).dp
     val scale = if (settings.blurHighQuality) 0.42f else 0.25f
+    if (!blurOn) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(topBarHeight() + FADE_RUN)
+                .background(
+                    Brush.verticalGradient(
+                        0f to pageColor,
+                        0.72f to pageColor.copy(alpha = 0.72f),
+                        1f to Color.Transparent,
+                    ),
+                ),
+        )
+        return
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -132,10 +147,10 @@ fun TopFadeBlur(
             .hazeEffect(state = hazeState) {
                 backgroundColor = pageColor
                 tints = emptyList()
-                blurRadius = if (blurOn) strength else 0.dp
+                blurRadius = strength
                 noiseFactor = 0f
                 inputScale = HazeInputScale.Fixed(scale)
-                progressive = if (blurOn && settings.progressiveBlurEnabled) {
+                progressive = if (settings.progressiveBlurEnabled) {
                     HazeProgressive.verticalGradient(
                         easing = EaseInOut,
                         startIntensity = 1f,

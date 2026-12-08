@@ -267,6 +267,7 @@ object AudioEngineManager {
     private var sessionIdProvider: (() -> Int)? = null
     private var onApplyPlaybackParams: ((PlaybackParameters) -> Unit)? = null
     private var onReapplyVolume: (() -> Unit)? = null
+    private var lastAppliedPlaybackParams: PlaybackParameters? = null
 
     private val _state = MutableStateFlow(AudioEngineUiState())
     val state: StateFlow<AudioEngineUiState> = _state.asStateFlow()
@@ -317,8 +318,15 @@ object AudioEngineManager {
         if (sessionId > 0 && sessionId != attachedSessionId) {
             releaseEffects()
             attachedSessionId = sessionId
-            setupHardwareEqualizer(sessionId)
-            setupLoudnessEnhancer(sessionId)
+            val s = _state.value
+            val locked = s.bypassAllEffects || (s.bitPerfectEnabled && s.bitPerfectActive)
+            if (!locked && s.lowPassFilterActive) {
+                setupHardwareEqualizer(sessionId)
+            }
+            if (!locked && (s.normalizationEnabled || (s.djEnabled && s.djBoostEnabled))) {
+                setupLoudnessEnhancer(sessionId)
+                reconcileAllEffects()
+            }
         }
     }
 
@@ -1001,7 +1009,9 @@ object AudioEngineManager {
         )
         // Use the same live Equalizer state and reconciliation path as the manual EQ UI.
         // Only use the PCM low-pass processor on devices where the Android hardware EQ is absent.
-        lowPassProcessor.mix = if (eq == null) 1f else 0f
+        val lpMix = if (eq == null) 1f else 0f
+        lowPassProcessor.mix = lpMix
+        deckRacks.forEach { it.lowPassProcessor.mix = lpMix }
         reconcileAllEffects()
         return true
     }
@@ -1520,7 +1530,15 @@ object AudioEngineManager {
         }
         val effSpeed = (if (locked) 1.0f else s.playbackSpeed * djSpeed).coerceIn(0.25f, 4.0f)
         val effPitch = (if (locked) 1.0f else fxPitch * djPitch).coerceIn(0.25f, 4.0f)
-        onApplyPlaybackParams?.invoke(PlaybackParameters(effSpeed, effPitch))
+        val nextParams = PlaybackParameters(effSpeed, effPitch)
+        val prevParams = lastAppliedPlaybackParams
+        if (prevParams == null ||
+            kotlin.math.abs(prevParams.speed - nextParams.speed) > 0.0005f ||
+            kotlin.math.abs(prevParams.pitch - nextParams.pitch) > 0.0005f
+        ) {
+            lastAppliedPlaybackParams = nextParams
+            onApplyPlaybackParams?.invoke(nextParams)
+        }
 
         // 4. Parametric 64-bit Biquad EQ (handles multi-node, AutoEQ, Shelf/Pass, Preamp) & Hardware 5-band fallback
         val eq = hardwareEq
@@ -1597,7 +1615,8 @@ object AudioEngineManager {
                 cur.eqBandsMb.getOrElse(idx) { 0 }.coerceIn(range[0].toInt(), range[1].toInt())
             }
             levels.forEachIndexed { idx, v -> eq.setBandLevel(idx.toShort(), v.toShort()) }
-            eq.enabled = !cur.bypassAllEffects && !(cur.bitPerfectEnabled && cur.bitPerfectActive) && cur.eqEnabled
+            val locked = cur.bypassAllEffects || (cur.bitPerfectEnabled && cur.bitPerfectActive)
+            eq.enabled = !locked && cur.lowPassFilterActive
             hardwareEq = eq
             _state.value = cur.copy(
                 eqHardwareAttached = true,

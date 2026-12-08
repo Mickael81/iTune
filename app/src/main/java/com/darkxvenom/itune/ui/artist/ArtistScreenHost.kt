@@ -965,9 +965,14 @@ private fun ArtistDetailStackLayer(
                         Modifier
                             .fillMaxSize()
                             .snapshotBackdropSource(controller.pageBackdrop, floor = chromePageColor)
-                            .layerBackdrop(controller.appBackdrop)
                             .hazeSource(state = controller.hazeState),
                     ) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(chromePageColor)
+                                .layerBackdrop(controller.appBackdrop),
+                        )
                         val targetId = effectivePage.browseId
                         val shownSort = controller.songSortByPage[targetId] ?: SongSort.DEFAULT
                         val shownReleaseLibrary = buildMap {
