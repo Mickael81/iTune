@@ -47,6 +47,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Key
@@ -156,6 +157,7 @@ fun LyricsSettingsScreen(
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showModeDialog by remember { mutableStateOf(false) }
     var showPromptDialog by remember { mutableStateOf(false) }
+    var showAnimationDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -282,6 +284,20 @@ fun LyricsSettingsScreen(
                                 },
                             )
                         }
+                        HorizontalDivider(
+                            color = LyricsCardDivider,
+                            thickness = 0.6.dp,
+                            modifier = Modifier.padding(start = 62.dp),
+                        )
+                        LyricsActionRow(
+                            icon = Icons.Rounded.AutoAwesome,
+                            title = "Lyrics Animation Style",
+                            value = SettingsStore.lyricsAnimationLabel(settingsState.lyricsAnimationStyle),
+                            onClick = {
+                                haptics.play(Haptic.Select)
+                                showAnimationDialog = true
+                            },
+                        )
                     }
                 }
 
@@ -360,6 +376,62 @@ fun LyricsSettingsScreen(
                 item(key = "ai_translation_card") {
                     LyricsUniformCard {
                         Column(modifier = Modifier.fillMaxWidth()) {
+                            // Master AI Lyrics Translation toggle
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(AppleMusicRed.copy(alpha = 0.20f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Translate,
+                                        contentDescription = null,
+                                        tint = AppleMusicRed,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Enable Lyrics Translation",
+                                        color = Color.White,
+                                        fontSize = 15.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = if (settingsState.lyricsTranslationEnabled)
+                                            "Translates lyrics automatically during playback"
+                                        else
+                                            "Off (you can still configure provider & keys below)",
+                                        color = AppleTextSecondary,
+                                        fontSize = 12.sp,
+                                        lineHeight = 15.sp,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                AppleGlassSwitch(
+                                    checked = settingsState.lyricsTranslationEnabled,
+                                    onCheckedChange = { checked ->
+                                        haptics.play(if (checked) Haptic.ToggleOn else Haptic.ToggleOff)
+                                        SettingsStore.setLyricsTranslationEnabled(context, checked)
+                                    },
+                                )
+                            }
+
+                            HorizontalDivider(
+                                color = LyricsCardDivider,
+                                thickness = 0.5.dp,
+                                modifier = Modifier.padding(start = 58.dp),
+                            )
+
                             val currentProviderLabel = LyricsTranslationHelper.SUPPORTED_PROVIDERS
                                 .firstOrNull { it.first == settingsState.lyricsTranslationProvider }?.second
                                 ?: settingsState.lyricsTranslationProvider
@@ -615,7 +687,7 @@ fun LyricsSettingsScreen(
             )
 
             LabCollapsingTopBar(
-                title = stringResource(R.string.ui_lyrics),
+                title = "Lyrics & Translation",
                 collapse = collapse,
                 hazeState = hazeState,
                 backLabel = "Settings",
@@ -741,6 +813,23 @@ fun LyricsSettingsScreen(
                     Toast.makeText(context, context.getString(R.string.toast_translation_mode_set_to, mode), Toast.LENGTH_SHORT).show()
                 },
                 onDismiss = { showModeDialog = false },
+            )
+        }
+
+        if (showAnimationDialog) {
+            LyricsAnimationPickerDialog(
+                currentStyle = settingsState.lyricsAnimationStyle,
+                haptics = haptics,
+                onSelect = { style ->
+                    SettingsStore.setString(context, SettingsStore.KEY_LYRICS_ANIMATION_STYLE, style)
+                    showAnimationDialog = false
+                    Toast.makeText(
+                        context,
+                        "Lyrics animation set to ${SettingsStore.lyricsAnimationLabel(style)}",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                onDismiss = { showAnimationDialog = false },
             )
         }
     }
@@ -1636,6 +1725,103 @@ private fun AiModePickerDialog(
                         Spacer(Modifier.height(1.dp))
                         Text(
                             text = modeDesc,
+                            color = AppleTextSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp,
+                        )
+                    }
+                    if (selected) {
+                        Spacer(Modifier.width(10.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = AppleMusicRed,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.12f))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clickable { onDismiss() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.cancel),
+                color = Color(0xFF8E8E93),
+                fontSize = 16.5.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LyricsAnimationPickerDialog(
+    currentStyle: String,
+    haptics: com.darkxvenom.itune.ui.artist.haptics.Haptics,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val styles = listOf(
+        SettingsStore.LYRICS_ANIM_APPLE,
+        SettingsStore.LYRICS_ANIM_WAVE,
+        SettingsStore.LYRICS_ANIM_RISE,
+        SettingsStore.LYRICS_ANIM_PLAIN,
+        SettingsStore.LYRICS_ANIM_CLASSIC,
+    )
+    val normalizedCurrent = SettingsStore.normalizeLyricsAnimationStyle(currentStyle)
+
+    SettingsModalFrame(onDismiss = onDismiss) {
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = "Lyrics Animation Style",
+            color = Color.White,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = "Choose how synced lyrics animate across the player and lyrics view.",
+            color = AppleTextSecondary,
+            fontSize = 12.5.sp,
+            lineHeight = 16.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 24.dp),
+        )
+        Spacer(Modifier.height(14.dp))
+
+        Column(modifier = Modifier.fillMaxWidth()) {
+            styles.forEach { styleKey ->
+                val selected = styleKey == normalizedCurrent
+                HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.10f))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            haptics.play(Haptic.Select)
+                            onSelect(styleKey)
+                        }
+                        .padding(horizontal = 20.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = SettingsStore.lyricsAnimationLabel(styleKey),
+                            color = if (selected) AppleMusicRed else Color.White,
+                            fontSize = 15.5.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        )
+                        Spacer(Modifier.height(1.dp))
+                        Text(
+                            text = SettingsStore.lyricsAnimationSummary(styleKey),
                             color = AppleTextSecondary,
                             fontSize = 12.sp,
                             lineHeight = 15.sp,

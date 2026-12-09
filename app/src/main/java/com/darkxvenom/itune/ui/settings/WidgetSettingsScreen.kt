@@ -84,7 +84,7 @@ fun WidgetSettingsScreen(
     }
 
     LabSubSettingsScaffold(
-        title = "Home Widget",
+        title = "Widget Customisation",
         backLabel = "Settings",
         hasMiniPlayer = hasMiniPlayer,
         onBack = {

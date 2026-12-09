@@ -669,16 +669,53 @@ fun AppleSettingsScreen(
         }
     }
 
-    val showAccountMatch = remember(state.displayName, state.accountSubtitle, trimmedQuery) {
+    val quickCategoryMatches = remember(
+        trimmedQuery,
+        state.displayName,
+        state.accountSubtitle,
+    ) {
         if (trimmedQuery.isEmpty()) {
-            false
+            emptyList()
         } else {
-            val haystack = "Account Profile Avatar Memoji Cloud Sync Google YouTube ${state.displayName} ${state.accountSubtitle}"
-            haystack.contains(trimmedQuery, ignoreCase = true)
+            listOf(
+                Triple(
+                    "Account & Cloud Sync (${state.displayName})",
+                    R.drawable.ic_settings_profile_name,
+                    "Account Profile Avatar Memoji Cloud Sync Google YouTube ${state.displayName} ${state.accountSubtitle}" to { showProfileAccount = true },
+                ),
+                Triple(
+                    context.getString(R.string.settings_ishare),
+                    R.drawable.ic_settings_ishare,
+                    "ishare share shareplay listen together pairing code room devices lan wifi hotspot sync" to onOpenIShare,
+                ),
+                Triple(
+                    context.getString(R.string.settings_dynamic_island),
+                    R.drawable.ic_settings_dynamic_island,
+                    "dynamic island notch pill overlay water bubble popup floating cutout outside" to onOpenDynamicIsland,
+                ),
+                Triple(
+                    context.getString(R.string.settings_always_on_display),
+                    R.drawable.ic_menu_aod,
+                    "aod always on display standby oled screen black idle timeout" to { showAodSettings = true },
+                ),
+                Triple(
+                    context.getString(R.string.settings_news_from_dev),
+                    R.drawable.newspaper,
+                    "news developer dev updates changelog announcements release" to { showDeveloperNews = true },
+                ),
+                Triple(
+                    context.getString(R.string.settings_general_about),
+                    R.drawable.ic_settings_about,
+                    "version about general build info update itune" to { showAboutDialog = true },
+                ),
+            ).filter { (title, _, meta) ->
+                title.contains(trimmedQuery, ignoreCase = true) ||
+                    meta.first.contains(trimmedQuery, ignoreCase = true)
+            }
         }
     }
 
-    val totalMatchedCount = filteredEntries.size + if (showAccountMatch) 1 else 0
+    val totalMatchedCount = filteredEntries.size + quickCategoryMatches.size
 
     val statusBarTop = stableStatusBarInsets().asPaddingValues().calculateTopPadding()
     val rootCollapse = rememberSettingsScrollCollapseProgress(
@@ -768,34 +805,34 @@ fun AppleSettingsScreen(
                                 onClick = { openAudioLab(EnginePopupPage.MAIN, SettingsAudioLabTarget.DEFAULT) },
                             ),
                             SettingsCategoryItem(
-                                id = "cat_customisation",
-                                title = "Customisation & Glass",
-                                iconRes = R.drawable.ic_settings_liquid_glass,
-                                onClick = { openCustomizationStudio("") },
-                            ),
-                            SettingsCategoryItem(
                                 id = "cat_playback",
                                 title = "Playback & Quality",
                                 iconRes = R.drawable.ic_settings_lossless,
                                 onClick = { activeSectionId = "audio_playback" },
                             ),
                             SettingsCategoryItem(
-                                id = "cat_lyrics",
-                                title = "Lyrics & Languages",
-                                iconRes = R.drawable.ic_settings_lyrics,
-                                onClick = { activeSectionId = "content_settings" },
+                                id = "cat_customisation",
+                                title = "Customisation & Glass",
+                                iconRes = R.drawable.ic_settings_liquid_glass,
+                                onClick = { openCustomizationStudio("") },
                             ),
                             SettingsCategoryItem(
                                 id = "cat_widgets",
-                                title = "Home Screen & Widgets",
+                                title = "Widget Customisation",
                                 iconRes = R.drawable.ic_settings_animated_art,
                                 onClick = { showWidgetSettings = true },
                             ),
                             SettingsCategoryItem(
-                                id = "cat_ishare",
-                                title = "iShare, Island & StandBy",
-                                iconRes = R.drawable.ic_settings_ishare,
-                                onClick = { activeSectionId = "ishare_together" },
+                                id = "cat_lyrics",
+                                title = "Lyrics & Translation",
+                                iconRes = R.drawable.ic_settings_lyrics,
+                                onClick = { showLyricsSettings = true },
+                            ),
+                            SettingsCategoryItem(
+                                id = "cat_content",
+                                title = "Content",
+                                iconRes = R.drawable.ic_settings_content_language,
+                                onClick = { activeSectionId = "content_settings" },
                             ),
                             SettingsCategoryItem(
                                 id = "cat_downloads",
@@ -824,13 +861,13 @@ fun AppleSettingsScreen(
                             SettingsCategoryItem(
                                 id = "cat_general",
                                 title = "Notifications & General",
-                                iconRes = R.drawable.ic_settings_about,
+                                iconRes = R.drawable.ic_settings_notifications,
                                 onClick = { activeSectionId = "notifications_general" },
                             ),
                             SettingsCategoryItem(
                                 id = "cat_dev_news",
                                 title = "Developer News",
-                                iconRes = R.drawable.ic_settings_about,
+                                iconRes = R.drawable.newspaper,
                                 onClick = { showDeveloperNews = true },
                             ),
                             SettingsCategoryItem(
@@ -958,13 +995,13 @@ fun AppleSettingsScreen(
                                             letterSpacing = 0.8.sp,
                                             modifier = Modifier.padding(start = 28.dp, bottom = 2.dp),
                                         )
-                                        if (showAccountMatch) {
+                                        quickCategoryMatches.forEach { (title, iconRes, meta) ->
                                             SettingsCategoryBubble(
-                                                title = "Account & Cloud Sync (${state.displayName})",
-                                                iconRes = R.drawable.ic_settings_profile_name,
+                                                title = title,
+                                                iconRes = iconRes,
                                                 onClick = {
                                                     haptics.play(Haptic.Tap)
-                                                    showProfileAccount = true
+                                                    meta.second()
                                                 },
                                             )
                                         }
@@ -3836,6 +3873,7 @@ internal fun SettingsModalFrame(
     }
 }
 
+@Suppress("UNUSED_PARAMETER")
 @androidx.annotation.OptIn(UnstableApi::class)
 private fun buildSettingsSections(
     context: Context,
@@ -3880,59 +3918,6 @@ private fun buildSettingsSections(
 ): List<SettingsSection> {
     val effectsDisabled = audioEngine.bypassAllEffects || (audioEngine.bitPerfectEnabled && bitPerfectActive)
     return listOf(
-        SettingsSection(
-            id = "ishare_together",
-            title = context.getString(R.string.settings_ishare_dynamic_island_standby),
-            entries = listOf(
-                SettingsEntry.Action(
-                    id = "ishare",
-                    title = context.getString(R.string.settings_ishare),
-                    subtitle = if (iShareSession != null) {
-                        val modeTag = if (iShareIsLan) "Wi-Fi LAN" else "Pairing Code"
-                        "Live ($modeTag) • ${iShareSession.code}"
-                    } else {
-                        "Listen together via Pairing Code & Wi-Fi LAN"
-                    },
-                    iconRes = R.drawable.ic_settings_ishare,
-                    keywords = listOf(
-                        "ishare", "share", "shareplay", "listen together", "airbeats",
-                        "pairing", "code", "room", "devices", "lan", "wifi", "hotspot", "sync",
-                    ),
-                    trailingValue = if (iShareSession != null) {
-                        "${iShareSession.participants} device${if (iShareSession.participants == 1) "" else "s"}"
-                    } else {
-                        "Open"
-                    },
-                    badgeCount = iShareSession?.participants?.takeIf { it > 0 },
-                    onAction = onOpenIShare,
-                ),
-                SettingsEntry.Action(
-                    id = "dynamic_island",
-                    title = context.getString(R.string.settings_dynamic_island),
-                    subtitle = context.getString(R.string.settings_floating_water_bubble_controller_outside_itune),
-                    iconRes = R.drawable.ic_settings_dynamic_island,
-                    keywords = listOf(
-                        "dynamic island", "notch", "pill", "overlay", "water",
-                        "bubble", "popup", "floating", "cutout", "outside",
-                    ),
-                    trailingValue = if (dynamicIslandEnabled) "On" else "Off",
-                    onAction = onOpenDynamicIsland,
-                ),
-                SettingsEntry.Action(
-                    id = "always_on_display",
-                    title = context.getString(R.string.settings_always_on_display),
-                    subtitle = if (state.aodEnabled) {
-                        "Auto-activates on idle (${if (state.aodTimeoutSeconds > 0) "${state.aodTimeoutSeconds}s" else "Manual"}) • OLED StandBy"
-                    } else {
-                        "StandBy OLED widget with water bubble glass"
-                    },
-                    iconRes = R.drawable.ic_menu_aod,
-                    keywords = listOf("aod", "always on display", "standby", "oled", "screen", "black", "idle", "timeout"),
-                    trailingValue = if (state.aodEnabled) "On" else "Off",
-                    onAction = onOpenAodSettings,
-                ),
-            ),
-        ),
         SettingsSection(
             id = "audio_engine_effects",
             title = context.getString(R.string.settings_audio_engine_sound_effects),
@@ -4353,8 +4338,8 @@ private fun buildSettingsSections(
             ),
         ),
     SettingsSection(
-        id = "content_settings",
-        title = "Lyrics & Languages",
+        id = "lyrics_translation",
+        title = "Lyrics & Translation",
         entries = listOf(
             SettingsEntry.Action(
                 id = "lyrics_providers",
@@ -4471,6 +4456,12 @@ private fun buildSettingsSections(
                 ),
                 onSelect = { onSelectString(SettingsStore.KEY_LYRICS_ANIMATION_STYLE, it) },
             ),
+        ),
+    ),
+    SettingsSection(
+        id = "content_settings",
+        title = "Content",
+        entries = listOf(
             SettingsEntry.Picker(
                 id = "content_language",
                 title = context.getString(R.string.settings_default_content_language),
@@ -5221,34 +5212,11 @@ private fun buildSettingsSections(
                 trailingValue = state.displayName,
                 onAction = onEditName,
             ),
-            SettingsEntry.Action(
-                id = "developer_news",
-                title = context.getString(R.string.settings_news_from_dev),
-                subtitle = context.getString(R.string.settings_announcements_releases_changelog),
-                iconRes = R.drawable.newspaper,
-                keywords = listOf("news", "developer", "dev", "updates", "changelog", "announcements", "release", "airbeats"),
-                trailingValue = null,
-                onAction = onOpenDeveloperNews,
-            ),
-            SettingsEntry.Action(
-                id = "about_itune",
-                title = context.getString(R.string.settings_general_about),
-                subtitle = when {
-                    updateVersion != null -> "iTune $updateVersion is ready to update • Build details & Liquid Glass"
-                    isCheckingForUpdate -> "Checking GitHub for updates • Build details & Liquid Glass"
-                    else -> "Build details, audio DSP & Liquid Glass"
-                },
-                iconRes = R.drawable.ic_settings_about,
-                keywords = listOf("version", "about", "general", "build", "info", "update"),
-                trailingValue = latestVersion?.let { "v$it" } ?: "v${AppUpdateManager.installedVersion}",
-                badgeCount = if (updateVersion != null) 1 else null,
-                onAction = onOpenAbout,
-            ),
         ),
     ),
     SettingsSection(
         id = "home_screen_widget",
-        title = context.getString(R.string.settings_home_screen_widget),
+        title = "Widget Customisation",
         entries = listOf(
             SettingsEntry.Action(
                 id = "widget_customization",
