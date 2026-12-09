@@ -33,9 +33,13 @@ import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
 import com.darkxvenom.itune.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 enum class AudioDeviceCategory {
     BLUETOOTH_BUDS,
@@ -381,8 +385,10 @@ object AudioOutputManager {
         _state.value = _state.value.copy(dualSecondaryVolume = volume.coerceIn(0f, 1f))
     }
 
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     fun updateBitPerfectStreamFormat(sampleRate: Int, channels: Int, bitDepth: Int) {
-        scope.launch {
+        ioScope.launch {
             usbBitPerfect?.setDesiredBitDepthAndRate(bitDepth, sampleRate, channels)
             refreshDevices()
         }
