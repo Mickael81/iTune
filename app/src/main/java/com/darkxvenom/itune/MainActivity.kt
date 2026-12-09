@@ -157,7 +157,7 @@ class MainActivity : ComponentActivity() {
             val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
             val radioState by OnlineRadioController.state.collectAsStateWithLifecycle()
             val hideSystemNavNow = settingsState.hideSystemNavInPlayer &&
-                (MusicPlayerState.expanded || radioState.isPlayerExpanded)
+                (MusicPlayerState.expanded || radioState.playerExpanded)
             LaunchedEffect(settingsState.hideStatusBar, hideSystemNavNow) {
                 val controller = WindowInsetsControllerCompat(window, window.decorView)
                 if (settingsState.hideStatusBar || hideSystemNavNow) {
@@ -562,7 +562,7 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) {
             val s = SettingsStore.state.value
             val hideNavNow = s.hideSystemNavInPlayer &&
-                (MusicPlayerState.expanded || OnlineRadioController.state.value.isPlayerExpanded)
+                (MusicPlayerState.expanded || OnlineRadioController.state.value.playerExpanded)
             if (s.hideStatusBar || hideNavNow) {
                 val controller = WindowInsetsControllerCompat(window, window.decorView)
                 controller.systemBarsBehavior =

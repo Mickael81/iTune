@@ -150,7 +150,7 @@ object AlwaysOnDisplayManager {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             val s = SettingsStore.state.value
             val hideNavNow = s.hideSystemNavInPlayer &&
-                (MusicPlayerState.expanded || OnlineRadioController.state.value.isPlayerExpanded)
+                (MusicPlayerState.expanded || OnlineRadioController.state.value.playerExpanded)
             if (s.hideStatusBar || hideNavNow) {
                 controller.systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
