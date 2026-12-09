@@ -2642,25 +2642,22 @@ private fun AppleDynamicSlidingSwitch(
         ),
         label = "dynamicSwitchThumb",
     )
-    val trackWidth = if (compact) 64.dp else 82.dp
-    val trackHeight = if (compact) 24.dp else 30.dp
-    val labelSize = if (compact) 10.sp else 12.sp
-    val trackColor by animateColorAsState(
-        targetValue = if (checked) SettingsAppleGreen.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.12f),
-        animationSpec = tween(durationMillis = 180),
-        label = "dynamicSwitchTrack",
-    )
+    val trackWidth = if (compact) 66.dp else 86.dp
+    val trackHeight = if (compact) 24.dp else 32.dp
+    val labelSize = if (compact) 10.sp else 12.5.sp
+    val trackShape = RoundedCornerShape(if (compact) 12.dp else 16.dp)
+    val thumbShape = RoundedCornerShape(if (compact) 10.dp else 14.dp)
 
     BoxWithConstraints(
         modifier = Modifier
             .size(width = trackWidth, height = trackHeight)
             .alpha(if (enabled) 1f else 0.45f)
-            .clip(CircleShape)
-            .background(trackColor)
+            .clip(trackShape)
+            .background(Color.White.copy(alpha = 0.12f))
             .border(
                 width = 0.5.dp,
-                color = if (checked) SettingsAppleGreen.copy(alpha = 0.55f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
-                shape = CircleShape,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
+                shape = trackShape,
             )
             .clickable(
                 enabled = enabled,
@@ -2679,11 +2676,11 @@ private fun AppleDynamicSlidingSwitch(
                 .fillMaxHeight()
                 .shadow(
                     elevation = 3.dp,
-                    shape = CircleShape,
+                    shape = thumbShape,
                     ambientColor = Color.Black.copy(alpha = 0.35f),
                     spotColor = Color.Black.copy(alpha = 0.35f),
                 )
-                .clip(CircleShape)
+                .clip(thumbShape)
                 .background(Color.White),
         )
         Row(
@@ -2708,7 +2705,7 @@ private fun AppleDynamicSlidingSwitch(
                         ),
                         maxLines = 1,
                         softWrap = false,
-                        color = if (isSelected) Color(0xFF1C1C1E) else Color.White.copy(alpha = 0.76f),
+                        color = if (isSelected) Color(0xFF1C1C1E) else Color.White.copy(alpha = 0.72f),
                     )
                 }
             }
