@@ -9,7 +9,7 @@
 - **Project site:** [iTune for Android](https://d0x-dev.github.io/iTune/)
 - **Downloads:** [GitHub Releases](https://github.com/d0x-dev/iTune/releases)
 - **Application ID:** `com.darkxvenom.itune`
-- **Minimum Android version:** Android 7.0 (API 24)
+- **Minimum Android version:** Android 5.0 (API 21)
 
 > Music sources, metadata, artwork, lyrics, and integrations depend on their upstream services and may change or be unavailable by region. Use the app and its download features only for content you are authorized to access and save.
 
@@ -34,6 +34,7 @@
 | Document | Purpose |
 | --- | --- |
 | [Feature catalog](FEATURES.md) | Detailed inventory of app features and platform limitations |
+| [Accessibility](ACCESSIBILITY.md) | Accessibility support and design notes |
 | [Contributing](CONTRIBUTING.md) | Development setup and pull request guidance |
 | [Translate on Crowdin](https://crowdin.com/project/itune) | Translate and proofread the Android app |
 | [Code of Conduct](CODE_OF_CONDUCT.md) | Community participation standards |
@@ -88,66 +89,86 @@ Feature availability depends on Android version, device hardware, selected provi
 
 ```text
 .
-├── app/                         Android application
+├── app/                              Android application module (:app)
+│   ├── build.gradle.kts              App config, NDK/CMake flags, dependencies, source sets
 │   └── src/
-│       ├── main/java/com/darkxvenom/itune/
-│       │   ├── audio/            Audio engine and output routing
-│       │   ├── backend/          Playback, search, downloads, cache, lyrics
-│       │   ├── data/             Account, library, settings, backup, integrations
-│       │   ├── ishare/           Listening-session support
-│       │   ├── island/           Floating playback surface and state
-│       │   ├── radio/            Online radio
-│       │   ├── recognition/      Music recognition flows
-│       │   ├── ui/               Compose screens and components
-│       │   └── widget/           Android home-screen player widget
-│       ├── test/                 JVM unit tests
-│       └── androidTest/          Instrumentation tests
-├── discordrpc/                   Kotlin/JVM Discord RPC client module
-├── gradle/                       Version catalog and Gradle wrapper
-├── assets/                       App artwork and bundled visual assets
-├── build.gradle.kts              Root Gradle configuration
-└── settings.gradle.kts            Included Gradle modules and repositories
+│       ├── main/
+│       │   ├── assets/               Bundled fonts, HRTF data, animations, and app assets
+│       │   ├── cpp/                  Native C++17 DSP & visual engines (CMake / NDK)
+│       │   │   ├── fx/               Audio FX and reverb kernels
+│       │   │   ├── stage/            3D Sims spatial room C++ engine
+│       │   │   ├── third_party/      EEL2 / JamesDSP third-party numeric & filter libs
+│       │   │   ├── bit_perfect_audio.cpp
+│       │   │   ├── dynamic_artwork.cpp
+│       │   │   ├── transition_dsp.cpp
+│       │   │   └── CMakeLists.txt
+│       │   ├── java/com/darkxvenom/itune/
+│       │   │   ├── audio/            Audio engine, DSP processors, mixer/, stage/, output routing
+│       │   │   ├── backend/          Player state, search/streams, downloads, cache, lyrics/, tagger/
+│       │   │   ├── crossmix/         AutoMix planning, track analysis, and beat-matched transitions
+│       │   │   ├── data/             Accounts, library, backups, remote (smb/webdav), sources & integrations
+│       │   │   ├── diagnostics/      Live playback and diagnostic logging
+│       │   │   ├── discordrpc/       Integrated Discord Gateway & Rich Presence client
+│       │   │   ├── ishare/           Synchronized listening-session coordinator
+│       │   │   ├── island/           Floating Dynamic Island playback surface and state
+│       │   │   ├── playback/         Media playback service and audio focus session handling
+│       │   │   ├── radio/            Online radio browser and player
+│       │   │   ├── recognition/      Music recognition workflows
+│       │   │   ├── share/            Lyrics/track/stats card sharing helpers
+│       │   │   ├── ui/               Compose screens (home, search, library, artist, player/flagship/studio, settings/audiolab, aod, etc.)
+│       │   │   └── widget/           Home-screen player widgets
+│       │   └── res/                  Android XML resources, drawables, and layouts
+│       ├── test/                     JVM unit tests
+│       └── androidTest/              Android instrumentation tests
+├── Television/
+│   └── src/                          Android TV source set included in :app main sources
+├── assets/                           Repository artwork and bundled visual assets
+├── docs/                             GitHub Pages site sources (HTML, CSS, JS, fonts, images)
+├── gradle/                           Version catalog and Gradle wrapper
+├── build.gradle.kts                  Root Gradle configuration
+└── settings.gradle.kts               Gradle settings (includes :app)
 ```
 
 ## How the app is structured
 
-The app uses a single Android application module and a small Kotlin/JVM module for Discord RPC. Compose renders the screens; state and platform integrations live in focused backend/data packages.
+The project compiles as a single Android application module (`:app`) wired with a `Television/src` source set for TV UI and a native C++17 CMake build (`app/src/main/cpp`) for real-time PCM DSP, spatialization, crossmix transitions, and dynamic artwork rendering. Compose drives the UI while state, Media3 playback, network sources, and Android platform integrations live in focused packages under `com.darkxvenom.itune`.
 
 ```mermaid
 flowchart TD
-    UI[Jetpack Compose screens] --> State[Player, settings, library state]
-    State --> Playback[Media3 playback and queue]
-    State --> Audio[Audio engine and output routing]
-    State --> Sources[Search, metadata, lyrics, radio]
-    State --> Storage[Downloads, cache, history, backups]
-    State --> Android[Media services, notifications, widget, overlays]
-    State --> Accounts[Google, Last.fm, Discord, iShare]
-    Accounts --> RPC[discordrpc Kotlin/JVM module]
+    UI[Jetpack Compose UI & Television/src] --> State[Player, Settings & Library State]
+    State --> Playback[Media3 Dual-Deck Playback & Service]
+    State --> Crossmix[Crossmix AutoMix & Transition Planner]
+    Playback --> Audio[Kotlin AudioEngine & Output Routing]
+    Audio --> NativeDSP[Native C++17 Engines · app/src/main/cpp]
+    State --> Sources[Streams, Search, Lyrics, Radio & Remote SMB/WebDAV]
+    State --> Storage[Downloads, Cache, History & Encrypted Backups]
+    State --> Platform[Notifications, Widgets, AOD & Floating Island]
+    State --> Accounts[Google, Last.fm, Spotify/Tidal/Saavn & iShare]
+    Accounts --> RPC[discordrpc package]
 ```
 
 Key areas:
 
-| Package or module | Responsibility |
+| Package or directory | Responsibility |
 | --- | --- |
-| `ui/` | Home, search, library, artist, player, lyrics, settings, account, and supporting Compose UI |
-| `backend/MusicPlayerState.kt` | Playback state, queue, repeat/shuffle, transitions, and player lifecycle coordination |
-| `backend/MusicBackend.kt` | Music search and audio-stream discovery |
-| `backend/lyrics/` | Lyrics provider selection, synchronized lyrics, and translation support |
-| `backend/AudioDownloader.kt` | Download work, notifications, and media-file saving |
-| `backend/MusicCacheManager.kt` | Offline song cache and storage policy |
-| `audio/` | Audio effects, output-device state, and USB/bit-perfect support |
-| `data/library/` | App settings, library state, search history, and listening profile |
-| `data/auth/`, `data/lastfm/`, `data/discord/` | Account/session handling and optional integrations |
-| `data/backup/` | Encrypted backup/restore and scheduled backup work |
-| `radio/`, `ishare/`, `island/`, `recognition/`, `widget/` | Independent platform-facing features |
-| `discordrpc/` | RPC transport and Discord presence client |
+| `ui/` | Home, search, library, artist pages, Flagship & style players, Flagship Studio editor, lyrics, Audio Lab, customization, AOD, and account screens |
+| `Television/src/` | Android TV source code and TV-adapted navigation/playback UI merged into `:app` |
+| `backend/MusicPlayerState.kt` | Dual-deck playback lifecycle, queue, repeat/shuffle, speed/pitch handoff, and session persistence |
+| `backend/` (`lyrics/`, `tagger/`) | Stream discovery (`MusicBackend`), downloads (`AudioDownloader`), offline cache (`MusicCacheManager`), lyrics providers/translation, and audio tagging |
+| `crossmix/` | Song analysis (`CrossmixAnalysisRepository`), beat-grid planning, transition styles, and AutoMix scheduling |
+| `audio/` (`mixer/`, `stage/`) | Parametric EQ, Spatial/8D/Dolby, Reverb, Loudness, Low-Pass, DJ Console, 3D Sims stage, Mixer, and USB/bit-perfect output management |
+| `cpp/` | Native C++17 JNI engines (`bit_perfect_audio.cpp`, `transition_dsp.cpp`, `dynamic_artwork.cpp`, `fx/`, `stage/`, `third_party/jamesdsp_eel2/`) |
+| `data/` | Account auth (`account/`, `auth/`), encrypted `.itune` backups (`backup/`), library & settings (`library/`), SMB/WebDAV (`remote/`), Last.fm, Discord, Spotify/Tidal/Saavn, Time Travel, Wrap, and updates |
+| `discordrpc/` | Discord Gateway WebSocket and Rich Presence payload/client implementation inside `:app` |
+| `playback/`, `radio/`, `ishare/`, `island/`, `recognition/`, `share/`, `diagnostics/`, `widget/` | Media notification service, internet radio, iShare sync sessions, floating playback island, song recognition, card sharing, live diagnostics, and home-screen widgets |
+| `docs/` | Static website (`index.html`, `docs.html`, `downloads.html`) and web assets for [d0x-dev.github.io/iTune](https://d0x-dev.github.io/iTune/) |
 
 ## Build requirements
 
 - Android Studio with support for the Android Gradle Plugin used by this project.
 - JDK 21.
-- Android SDK Platform 37.1 (the project compiles against API 37.1).
-- Android SDK Build Tools installed through Android Studio.
+- Android SDK Platform 37.1 (`compileSdk = 37`, `minorApiLevel = 1`) and `targetSdk = 36`.
+- Android SDK Build Tools, Android NDK `27.0.12077973`, and CMake (for `app/src/main/cpp` native C++17 builds).
 - Internet access for the initial Gradle dependency download.
 
 The repository includes a Gradle wrapper, so use `gradlew` rather than installing Gradle globally. Current wrapper and toolchain versions are defined in `gradle/wrapper/gradle-wrapper.properties`, `gradle/libs.versions.toml`, and `app/build.gradle.kts`.
@@ -158,7 +179,7 @@ The repository includes a Gradle wrapper, so use `gradlew` rather than installin
 
 1. Clone the repository and open its root directory in Android Studio.
 2. Allow Gradle to sync and install any requested Android SDK components.
-3. Select the `app` run configuration and a device running Android 7.0 or later.
+3. Select the `app` run configuration and a device running Android 5.0 (API 21) or later.
 4. Run the app.
 
 ### Command line
