@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -532,13 +533,14 @@ internal fun FlagshipLyricsScreen(
                 )
             }
 
-            // Main Lyrics body: shrinks above controls when shown, expands full height when hidden
+            // Main Lyrics body: shrinks above controls when shown, expands full height when hidden (respecting nav bar)
+            val navBottomPx = with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().roundToPx() }
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .layout { measurable, constraints ->
-                        val insetPx = (contentBottomInset * (1f - immersion)).roundToPx().coerceAtLeast(0)
+                        val insetPx = maxOf(navBottomPx, (contentBottomInset * (1f - immersion)).roundToPx().coerceAtLeast(0))
                         val h = (constraints.maxHeight - insetPx).coerceAtLeast(0)
                         val placeable = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
                         layout(placeable.width, constraints.maxHeight) {
@@ -546,7 +548,7 @@ internal fun FlagshipLyricsScreen(
                         }
                     }
                     .onGloballyPositioned { coords ->
-                        val insetPx = with(density) { (contentBottomInset * (1f - immersion)).roundToPx() }.coerceAtLeast(0)
+                        val insetPx = maxOf(navBottomPx, with(density) { (contentBottomInset * (1f - immersion)).roundToPx() }.coerceAtLeast(0))
                         listPadding.heightPx = (coords.size.height - insetPx).coerceAtLeast(0)
                         listPadding.densityValue = density.density
                         listCoords[0] = coords

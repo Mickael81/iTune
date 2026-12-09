@@ -35,7 +35,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -466,6 +469,7 @@ fun SearchScreen(
                 )
             }
 
+            val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 state = gridState,
@@ -473,7 +477,7 @@ fun SearchScreen(
                     .fillMaxWidth()
                     .weight(1f)
                     .springOverscroll(),
-                contentPadding = PaddingValues(top = 2.dp, bottom = 180.dp),
+                contentPadding = PaddingValues(top = 2.dp, bottom = 148.dp + navBottomDp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {

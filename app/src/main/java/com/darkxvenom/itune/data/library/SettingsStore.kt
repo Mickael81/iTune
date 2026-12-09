@@ -115,6 +115,7 @@ data class SettingsUiState(
     val topCardType: String = "Portrait",
     val liquidGlassNav: Boolean = false,
     val hideStatusBar: Boolean = false,
+    val hideSystemNavInPlayer: Boolean = false,
     val appFont: String = "system",
     /** Settings screen layout: false = Maximised (one long list), true = Minimised (grouped into separate screens). */
     val settingsMinimised: Boolean = false,
@@ -259,6 +260,7 @@ object SettingsStore {
     const val KEY_TOP_CARD_TYPE = "top_card_type"
     const val KEY_LIQUID_GLASS_NAV = "liquid_glass_nav"
     const val KEY_HIDE_STATUS_BAR = "hide_status_bar"
+    const val KEY_HIDE_SYSTEM_NAV_IN_PLAYER = "hide_system_nav_in_player"
     const val KEY_APP_FONT = "app_font"
     const val TOP_CARD_TYPE_PORTRAIT = "Portrait"
     const val TOP_CARD_TYPE_LANDSCAPE = "Landscape"
@@ -591,6 +593,7 @@ object SettingsStore {
             KEY_HIDE_VOLUME_BAR -> cur.copy(hideVolumeBar = value)
             KEY_LIQUID_GLASS_NAV -> cur.copy(liquidGlassNav = value)
             KEY_HIDE_STATUS_BAR -> cur.copy(hideStatusBar = value)
+            KEY_HIDE_SYSTEM_NAV_IN_PLAYER -> cur.copy(hideSystemNavInPlayer = value)
             KEY_TIME_SYNCED_LYRICS -> cur.copy(timeSyncedLyrics = value)
             KEY_LYRICS_TRANSLATION_ENABLED -> cur.copy(lyricsTranslationEnabled = value)
             KEY_LYRICS_REPLACE_ORIGINAL -> cur.copy(lyricsReplaceOriginal = value)
@@ -1170,6 +1173,7 @@ object SettingsStore {
             topCardType = p.getString(KEY_TOP_CARD_TYPE, "Portrait") ?: "Portrait",
             liquidGlassNav = p.getBoolean(KEY_LIQUID_GLASS_NAV, false),
             hideStatusBar = p.getBoolean(KEY_HIDE_STATUS_BAR, false),
+            hideSystemNavInPlayer = p.getBoolean(KEY_HIDE_SYSTEM_NAV_IN_PLAYER, false),
             appFont = p.getString(KEY_APP_FONT, "system") ?: "system",
             settingsMinimised = p.getBoolean(KEY_SETTINGS_MINIMISED, false),
             disableBlurEffects = p.getBoolean(KEY_DISABLE_BLUR_EFFECTS, defaultDisableBlurEffects()),

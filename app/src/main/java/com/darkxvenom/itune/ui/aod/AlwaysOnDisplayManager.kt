@@ -22,6 +22,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.data.library.SettingsStore
+import com.darkxvenom.itune.radio.OnlineRadioController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -147,11 +148,22 @@ object AlwaysOnDisplayManager {
             }
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            if (SettingsStore.state.value.hideStatusBar) {
-                controller.show(WindowInsetsCompat.Type.navigationBars())
+            val s = SettingsStore.state.value
+            val hideNavNow = s.hideSystemNavInPlayer &&
+                (MusicPlayerState.expanded || OnlineRadioController.state.value.isPlayerExpanded)
+            if (s.hideStatusBar || hideNavNow) {
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+            if (s.hideStatusBar) {
                 controller.hide(WindowInsetsCompat.Type.statusBars())
             } else {
-                controller.show(WindowInsetsCompat.Type.systemBars())
+                controller.show(WindowInsetsCompat.Type.statusBars())
+            }
+            if (hideNavNow) {
+                controller.hide(WindowInsetsCompat.Type.navigationBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.navigationBars())
             }
         }
     }

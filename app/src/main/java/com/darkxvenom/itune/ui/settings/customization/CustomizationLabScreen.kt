@@ -739,6 +739,25 @@ private fun CustomSectionBody(
                     )
                 }
             }
+            Spacer(Modifier.height(14.dp))
+            Box(Modifier.fillMaxWidth().padding(horizontal = CustomisePageMargin)) {
+                EffectVisualCard(
+                    title = "Hide System Navs in Player",
+                    checked = settings.hideSystemNavInPlayer,
+                    onCheckedChange = {
+                        SettingsStore.setBoolean(context, SettingsStore.KEY_HIDE_SYSTEM_NAV_IN_PLAYER, it)
+                    },
+                    preview = { SystemNavLivePreview(settings.hideSystemNavInPlayer) },
+                ) {
+                    Text(
+                        text = "Hides 3-button or gesture navigation bar inside expanded players so minimized controls & Canvas stay unobstructed.",
+                        fontFamily = fontFamily,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        color = Color.White.copy(alpha = 0.56f),
+                    )
+                }
+            }
         }
 
         CustomSectionId.GESTURES -> Column(

@@ -32,9 +32,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -804,9 +807,10 @@ fun ArtistScreenOverlayContent(
     val subscribedArtists by ArtistStateStore.subscribedArtists.collectAsStateWithLifecycle()
     val savedReleases by ArtistStateStore.savedReleases.collectAsStateWithLifecycle()
     val appleArtVersion by AppleArtistArtRepository.updates.collectAsStateWithLifecycle()
+    val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val contentPadding = PaddingValues(
         top = topBarContentPadding(),
-        bottom = if (hasMiniPlayer) 210.dp else 140.dp,
+        bottom = (if (hasMiniPlayer) 180.dp else 110.dp) + navBottomDp,
     )
     val currentArtistSong = MusicPlayerState.currentTrack?.toArtistSong()
     val isPlaying = MusicPlayerState.isPlaying

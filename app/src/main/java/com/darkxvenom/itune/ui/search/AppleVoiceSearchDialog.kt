@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -485,7 +486,9 @@ fun AppleVoiceSearchDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xF0050505)),
+                .background(Color(0xF0050505))
+                .statusBarsPadding()
+                .navigationBarsPadding(),
         ) {
             // Close button at top right
             Box(

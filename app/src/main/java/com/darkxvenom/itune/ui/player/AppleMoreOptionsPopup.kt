@@ -58,12 +58,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -349,29 +352,42 @@ internal fun AppleFrostedPopupOverlay(
         }
 
         // 3. Un-transformed Positioning Wrapper (keeps onGloballyPositioned stable during zoom animation)
+        val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val resolvedTopDp = statusBarTopDp + if (isTopAnchored) 98.dp else 16.dp
+        val resolvedBottomDp = when {
+            isTopAnchored -> navBottomDp + 20.dp
+            bottomClearanceDp != null -> if (hasInputFocusPage) {
+                navBottomDp + 20.dp
+            } else {
+                maxOf(bottomClearanceDp, navBottomDp + 16.dp)
+            }
+            else -> navBottomDp + 24.dp
+        }
+        val maxCardContentHeightDp = (maxHeightDp - resolvedTopDp - resolvedBottomDp - 12.dp)
+            .coerceAtLeast(220.dp)
         val placementModifier = when {
             isTopAnchored -> {
                 Modifier
                     .align(Alignment.TopCenter)
                     .then(if (hasInputFocusPage) Modifier.imePadding() else Modifier)
-                    .padding(top = statusBarTopDp + 98.dp, start = 16.dp, end = 16.dp, bottom = 20.dp)
+                    .padding(top = resolvedTopDp, start = 16.dp, end = 16.dp, bottom = resolvedBottomDp)
             }
             bottomClearanceDp != null -> {
                 Modifier
                     .align(Alignment.BottomCenter)
                     .then(if (hasInputFocusPage) Modifier.imePadding() else Modifier)
                     .padding(
-                        top = statusBarTopDp + 16.dp,
+                        top = resolvedTopDp,
                         start = 16.dp,
                         end = 16.dp,
-                        bottom = if (hasInputFocusPage) 20.dp else bottomClearanceDp
+                        bottom = resolvedBottomDp
                     )
             }
             else -> {
                 Modifier
                     .align(Alignment.Center)
                     .then(if (hasInputFocusPage) Modifier.imePadding() else Modifier)
-                    .padding(top = statusBarTopDp + 16.dp, start = 16.dp, end = 16.dp, bottom = 24.dp)
+                    .padding(top = resolvedTopDp, start = 16.dp, end = 16.dp, bottom = resolvedBottomDp)
             }
         }
 
@@ -527,7 +543,7 @@ internal fun AppleFrostedPopupOverlay(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = (maxHeightDp - statusBarTopDp - 110.dp).coerceAtLeast(280.dp))
+                        .heightIn(max = maxCardContentHeightDp)
                         .verticalScroll(rememberScrollState())
                 ) {
                     // Top Grabber Handle Pill
@@ -685,7 +701,7 @@ fun AppleMoreOptionsPopup(
 
     // Let the menu bloom to the full space above the navigation area. The old title-row-based
     // clearance capped the sheet around the middle of the screen and hid the last menu actions.
-    val bottomClearanceDp = if (isPanelOpen) 0.dp else 12.dp
+    val bottomClearanceDp = if (isPanelOpen) 0.dp else 16.dp
 
     AppleFrostedPopupOverlay(
         visible = visible,

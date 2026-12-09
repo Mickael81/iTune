@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -252,6 +253,7 @@ internal fun FlagshipQueueScreen(
 
             val topFadePx = with(density) { ListTopFade.toPx() }
             val bottomFadePx = with(density) { ListBottomFade.toPx() }
+            val navBottomPx = with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().roundToPx() }
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(top = 6.dp, bottom = 32.dp),
@@ -260,7 +262,7 @@ internal fun FlagshipQueueScreen(
                     .fillMaxWidth()
                     .nestedScroll(immersiveScrollConnection)
                     .layout { measurable, constraints ->
-                        val insetPx = (contentBottomInset * (1f - immersion)).roundToPx().coerceAtLeast(0)
+                        val insetPx = maxOf(navBottomPx, (contentBottomInset * (1f - immersion)).roundToPx().coerceAtLeast(0))
                         val h = (constraints.maxHeight - insetPx).coerceAtLeast(0)
                         val placeable = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
                         layout(placeable.width, constraints.maxHeight) {

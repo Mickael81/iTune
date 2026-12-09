@@ -40,7 +40,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -218,6 +221,7 @@ fun LibraryScreen(
         label = "LibraryTopShadeAlpha"
     )
 
+    val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -227,7 +231,7 @@ fun LibraryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .springOverscroll(overscrollState),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 190.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 156.dp + navBottomDp)
         ) {
             // Header: Large Title "Library" + Profile Avatar (NO 3-dot button)
             item(key = "library_header") {

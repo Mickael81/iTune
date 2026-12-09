@@ -155,14 +155,24 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
-            LaunchedEffect(settingsState.hideStatusBar) {
+            val radioState by OnlineRadioController.state.collectAsStateWithLifecycle()
+            val hideSystemNavNow = settingsState.hideSystemNavInPlayer &&
+                (MusicPlayerState.expanded || radioState.isPlayerExpanded)
+            LaunchedEffect(settingsState.hideStatusBar, hideSystemNavNow) {
                 val controller = WindowInsetsControllerCompat(window, window.decorView)
-                if (settingsState.hideStatusBar) {
+                if (settingsState.hideStatusBar || hideSystemNavNow) {
                     controller.systemBarsBehavior =
                         WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+                if (settingsState.hideStatusBar) {
                     controller.hide(WindowInsetsCompat.Type.statusBars())
                 } else {
                     controller.show(WindowInsetsCompat.Type.statusBars())
+                }
+                if (hideSystemNavNow) {
+                    controller.hide(WindowInsetsCompat.Type.navigationBars())
+                } else {
+                    controller.show(WindowInsetsCompat.Type.navigationBars())
                 }
                 ViewCompat.requestApplyInsets(contentRoot)
             }
@@ -549,11 +559,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && SettingsStore.state.value.hideStatusBar) {
-            val controller = WindowInsetsControllerCompat(window, window.decorView)
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.statusBars())
+        if (hasFocus) {
+            val s = SettingsStore.state.value
+            val hideNavNow = s.hideSystemNavInPlayer &&
+                (MusicPlayerState.expanded || OnlineRadioController.state.value.isPlayerExpanded)
+            if (s.hideStatusBar || hideNavNow) {
+                val controller = WindowInsetsControllerCompat(window, window.decorView)
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (s.hideStatusBar) {
+                    controller.hide(WindowInsetsCompat.Type.statusBars())
+                }
+                if (hideNavNow) {
+                    controller.hide(WindowInsetsCompat.Type.navigationBars())
+                }
+            }
         }
     }
 

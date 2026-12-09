@@ -45,9 +45,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1011,9 +1014,10 @@ fun HomeScreen(
                     )
                 }
 
-                // Generous bottom spacing so bottom content scrolls above floating nav & mini player
+                // Generous bottom spacing so bottom content scrolls above floating nav, mini player & 3-button system bar
                 item(key = "bottom_spacer") {
-                    Spacer(modifier = Modifier.height(if (hasMiniPlayer) 190.dp else 130.dp))
+                    val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    Spacer(modifier = Modifier.height((if (hasMiniPlayer) 154.dp else 96.dp) + navBottomDp))
                 }
             }
 
@@ -1705,9 +1709,10 @@ fun HomeScreen(
             }
 
             val isFlagshipPlayer = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP
+            val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val fallbackBottomDp = if (showFloatingNavBar) 66.dp + 2.dp else 8.dp
             val fallbackBarH = if (isFlagshipPlayer) FlagshipMiniHeight else 54.dp
-            val fallbackMiniTopPx = screenHeightPx - with(density) { (fallbackBottomDp + fallbackBarH).toPx() }
+            val fallbackMiniTopPx = screenHeightPx - with(density) { (navBottomDp + fallbackBottomDp + fallbackBarH).toPx() }
             val targetMiniTopPx = if (miniPlayerSlotTopPx > 0f) miniPlayerSlotTopPx else fallbackMiniTopPx
 
             if (isFlagshipPlayer) {

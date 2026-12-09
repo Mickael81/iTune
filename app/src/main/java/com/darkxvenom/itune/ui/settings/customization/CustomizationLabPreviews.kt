@@ -795,6 +795,37 @@ internal fun StatusBarLivePreview(hideStatusBar: Boolean) {
 }
 
 @Composable
+internal fun SystemNavLivePreview(hideSystemNav: Boolean) {
+    val navAlpha by animateFloatAsState(if (hideSystemNav) 0f else 1f, tween(260), label = "sysNavVis")
+    Column(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .padding(start = 10.dp, end = 10.dp, top = 8.dp)
+                .fillMaxWidth()
+                .weight(1f)
+                .background(VisualArtFill, RoundedCornerShape(8.dp)),
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(18.dp)
+                .padding(horizontal = 18.dp)
+                .graphicsLayer {
+                    alpha = navAlpha
+                    translationY = (1f - navAlpha) * 8.dp.toPx()
+                },
+        ) {
+            Box(Modifier.size(7.dp).background(VisualInk.copy(alpha = 0.72f), RoundedCornerShape(1.5.dp)))
+            Box(Modifier.size(7.5.dp).background(VisualInk.copy(alpha = 0.72f), CircleShape))
+            Box(Modifier.size(7.dp).background(VisualInk.copy(alpha = 0.72f), RoundedCornerShape(2.dp)))
+        }
+    }
+}
+
+@Composable
 internal fun AnimatedFontSpecimen(appFontKey: String) {
     val onScreen = rememberOnScreen()
     val families = remember { listOf(FontFamily.SansSerif, FontFamily.Serif, FontFamily.Monospace) }

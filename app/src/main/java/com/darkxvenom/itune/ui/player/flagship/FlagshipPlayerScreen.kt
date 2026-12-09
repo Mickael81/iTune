@@ -302,7 +302,7 @@ fun FlagshipPlayerScreen(
     val isPortraitCanvas = !isSpotifyCanvas && canvas != null && canvasAspect > 0f && canvasAspect < 0.92f
     val hasRenderedCanvas = canvas != null && canvasRendered
     val canvasPresentation = hasRenderedCanvas && !isPageOpen && spOver85
-    val canMinimizePlayer = !isPageOpen && spOver85 && !anyPopupOpen
+    val canMinimizePlayer = canvasPresentation && !isPageOpen && spOver85 && !anyPopupOpen && !expandMenuOpen && !flagshipEditorOpen
 
     // Extract live colorful ambient grid from Canvas video frames continuously
     LaunchedEffect(liveCanvasFrame, hasRenderedCanvas) {
@@ -324,17 +324,19 @@ fun FlagshipPlayerScreen(
         isPlaying,
         isPageOpen,
         anyPopupOpen,
+        expandMenuOpen,
+        flagshipEditorOpen,
     ) {
         if (!canvasPresentation || controlsMinimized ||
             !settingsState.spotifyCanvasAutoHide || !isPlaying ||
-            isPageOpen || anyPopupOpen
+            isPageOpen || anyPopupOpen || expandMenuOpen || flagshipEditorOpen
         ) return@LaunchedEffect
         delay(5_000L)
         controlsMinimized = true
     }
 
-    LaunchedEffect(isPageOpen, !spOver85) {
-        if (isPageOpen || !spOver85) {
+    LaunchedEffect(isPageOpen, !spOver85, canvasPresentation) {
+        if (isPageOpen || !spOver85 || !canvasPresentation) {
             controlsMinimized = false
         }
     }
@@ -648,13 +650,13 @@ fun FlagshipPlayerScreen(
                             onSkipNext = { MusicPlayerState.skipNext() },
                             onSkipPrevious = { MusicPlayerState.skipPrevious(forcePrevious = true) },
                         )
-                        .pointerInput(track.id, isPageOpen, anyPopupOpen) {
+                        .pointerInput(track.id, isPageOpen, anyPopupOpen, canMinimizePlayer) {
                             detectTapGestures(
                                 onTap = {
                                     if (isPageOpen) {
                                         MusicPlayerState.lyricsOpen = false
                                         MusicPlayerState.queueOpen = false
-                                    } else if (sheetProgressProvider() > 0.85f && !anyPopupOpen) {
+                                    } else if (canMinimizePlayer) {
                                         controlsMinimized = !controlsMinimized
                                     }
                                 },
@@ -1074,9 +1076,16 @@ fun FlagshipPlayerScreen(
             val pageButtonsAlpha = ((pageEased - 0.15f) / 0.70f).coerceIn(0f, 1f)
             val effectiveCanvasMin = canvasMinimizeProgress * (1f - pageEased)
             val canvasDeckFade = (1f - effectiveCanvasMin * 1.45f).coerceIn(0f, 1f)
+            val lowerDeckBottomReservePx = with(density) {
+                (navBottomDp + if (useCardDeck) 18.dp else 16.dp).toPx()
+            }
             val canvasSlideDownPx = (
-                if (lowerDeckHeightPx > 1f) lowerDeckHeightPx else with(density) { 120.dp.toPx() }
-                ) * effectiveCanvasMin
+                if (lowerDeckHeightPx > lowerDeckBottomReservePx) {
+                    lowerDeckHeightPx - lowerDeckBottomReservePx
+                } else {
+                    0f
+                }
+            ) * effectiveCanvasMin
 
             if (spOver35) {
                 if (pageEased > 0.004f) {

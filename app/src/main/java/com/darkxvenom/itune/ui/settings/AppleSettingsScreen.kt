@@ -4758,6 +4758,15 @@ private fun buildSettingsSections(
                 checked = state.hideStatusBar,
                 onToggle = { onToggleBool(SettingsStore.KEY_HIDE_STATUS_BAR, it) },
             ),
+            SettingsEntry.Toggle(
+                id = "hide_system_nav_in_player",
+                title = "Hide system navs in player",
+                subtitle = "Hide Android 3-button or gesture navigation bar inside the full player",
+                iconRes = R.drawable.ic_settings_liquid_glass,
+                keywords = listOf("navigation", "nav", "bar", "3 button", "gesture", "hide", "system", "player", "fullscreen", "minimise", "minimize"),
+                checked = state.hideSystemNavInPlayer,
+                onToggle = { onToggleBool(SettingsStore.KEY_HIDE_SYSTEM_NAV_IN_PLAYER, it) },
+            ),
             SettingsEntry.Picker(
                 id = "app_font",
                 title = context.getString(R.string.settings_app_font),
