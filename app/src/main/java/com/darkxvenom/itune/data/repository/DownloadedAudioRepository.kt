@@ -21,12 +21,18 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import androidx.documentfile.provider.DocumentFile
+import com.darkxvenom.itune.backend.AudioDownloader
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.model.Song
 import java.io.File
 
 /** Reads audio saved by iTune in the public Downloads/iTune folder or custom selected directory. */
 internal object DownloadedAudioRepository {
+    data class DownloadedAudioEntry(
+        val song: Song,
+        val fileName: String,
+    )
+
     private val audioExtensions = setOf("aac", "amr", "flac", "m4a", "mp3", "ogg", "opus", "wav", "webm")
 
     fun getDisplayPath(context: Context, treeUri: Uri): String {
@@ -45,19 +51,47 @@ internal object DownloadedAudioRepository {
         }
     }
 
-    fun load(context: Context): List<Song> {
-        val customSongs = loadFromCustomDirectory(context)
-        val defaultSongs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    fun load(context: Context): List<Song> = loadEntries(context).map { it.song }
+
+    fun loadEntries(context: Context): List<DownloadedAudioEntry> {
+        val customEntries = loadFromCustomDirectory(context)
+        val defaultEntries = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             loadFromMediaStore(context)
         } else {
             loadFromLegacyFolder(context)
         }
-        return (customSongs + defaultSongs)
-            .distinctBy { it.localUri ?: it.title }
-            .sortedByDescending { it.localDateAddedSeconds ?: 0L }
+        return (customEntries + defaultEntries)
+            .distinctBy { it.song.localUri ?: it.song.title }
+            .sortedByDescending { it.song.localDateAddedSeconds ?: 0L }
     }
 
-    private fun loadFromCustomDirectory(context: Context): List<Song> {
+    fun findMatchingEntry(
+        entries: List<DownloadedAudioEntry>,
+        title: String,
+        artists: String,
+        recordedFileName: String? = null,
+    ): DownloadedAudioEntry? {
+        if (!recordedFileName.isNullOrBlank()) {
+            entries.firstOrNull { it.fileName.equals(recordedFileName, ignoreCase = true) }?.let { return it }
+        }
+        entries.firstOrNull { AudioDownloader.matchesDownloadedFileName(title, artists, it.fileName) }?.let { return it }
+
+        val normTitle = normalizeMatchText(title)
+        if (normTitle.isBlank()) return null
+        val normArtist = normalizeMatchText(artists.substringBefore(",").trim().ifBlank { artists })
+        return entries.firstOrNull { entry ->
+            val entryTitle = normalizeMatchText(entry.song.title)
+            if (entryTitle != normTitle) return@firstOrNull false
+            if (normArtist.isBlank()) return@firstOrNull true
+            val entryArtist = normalizeMatchText(entry.song.artist)
+            entryArtist.isBlank() || entryArtist.contains(normArtist) || normArtist.contains(entryArtist)
+        }
+    }
+
+    private fun normalizeMatchText(raw: String): String =
+        raw.lowercase().replace(Regex("[^a-z0-9\\p{L}]"), "")
+
+    private fun loadFromCustomDirectory(context: Context): List<DownloadedAudioEntry> {
         val customUriStr = SettingsStore.state.value.downloadedSongsPathUri
         if (customUriStr.isBlank()) return emptyList()
         return runCatching {
@@ -69,14 +103,18 @@ internal object DownloadedAudioRepository {
                 .filter { it.isFile && isAudioFile(it.name.orEmpty(), it.type.orEmpty()) }
                 .sortedByDescending { it.lastModified() }
                 .map { doc ->
-                    createSong(
-                        context = context,
-                        id = "download_${doc.uri.hashCode()}",
-                        uri = doc.uri,
-                        displayName = doc.name.orEmpty(),
-                        title = "",
-                        fileSizeBytes = doc.length(),
-                        dateAddedSeconds = doc.lastModified() / 1000L,
+                    val name = doc.name.orEmpty()
+                    DownloadedAudioEntry(
+                        song = createSong(
+                            context = context,
+                            id = "download_${doc.uri.hashCode()}",
+                            uri = doc.uri,
+                            displayName = name,
+                            title = "",
+                            fileSizeBytes = doc.length(),
+                            dateAddedSeconds = doc.lastModified() / 1000L,
+                        ),
+                        fileName = name,
                     )
                 }
                 .toList()
@@ -84,7 +122,7 @@ internal object DownloadedAudioRepository {
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun loadFromMediaStore(context: Context): List<Song> {
+    private fun loadFromMediaStore(context: Context): List<DownloadedAudioEntry> {
         val projection = arrayOf(
             MediaStore.Downloads._ID,
             MediaStore.Downloads.DISPLAY_NAME,
@@ -94,7 +132,7 @@ internal object DownloadedAudioRepository {
             MediaStore.Downloads.DATE_ADDED,
         )
         val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/iTune/"
-        val songs = mutableListOf<Song>()
+        val entries = mutableListOf<DownloadedAudioEntry>()
 
         context.contentResolver.query(
             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
@@ -117,22 +155,25 @@ internal object DownloadedAudioRepository {
 
                 val id = cursor.getLong(idColumn)
                 val uri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id)
-                songs += createSong(
-                    context = context,
-                    id = "download_$id",
-                    uri = uri,
-                    displayName = name,
-                    title = cursor.getString(titleColumn).orEmpty(),
-                    fileSizeBytes = cursor.getLong(sizeColumn),
-                    dateAddedSeconds = cursor.getLong(dateColumn),
+                entries += DownloadedAudioEntry(
+                    song = createSong(
+                        context = context,
+                        id = "download_$id",
+                        uri = uri,
+                        displayName = name,
+                        title = cursor.getString(titleColumn).orEmpty(),
+                        fileSizeBytes = cursor.getLong(sizeColumn),
+                        dateAddedSeconds = cursor.getLong(dateColumn),
+                    ),
+                    fileName = name,
                 )
             }
         }
-        return songs
+        return entries
     }
 
     @Suppress("DEPRECATION")
-    private fun loadFromLegacyFolder(context: Context): List<Song> {
+    private fun loadFromLegacyFolder(context: Context): List<DownloadedAudioEntry> {
         val directory = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
             "iTune",
@@ -144,14 +185,17 @@ internal object DownloadedAudioRepository {
             .sortedByDescending(File::lastModified)
             .map { file ->
                 val modifiedSeconds = file.lastModified() / 1_000L
-                createSong(
-                    context = context,
-                    id = "download_${file.absolutePath.hashCode()}",
-                    uri = Uri.fromFile(file),
-                    displayName = file.name,
-                    title = "",
-                    fileSizeBytes = file.length(),
-                    dateAddedSeconds = modifiedSeconds,
+                DownloadedAudioEntry(
+                    song = createSong(
+                        context = context,
+                        id = "download_${file.absolutePath.hashCode()}",
+                        uri = Uri.fromFile(file),
+                        displayName = file.name,
+                        title = "",
+                        fileSizeBytes = file.length(),
+                        dateAddedSeconds = modifiedSeconds,
+                    ),
+                    fileName = file.name,
                 )
             }
             .toList()

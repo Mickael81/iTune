@@ -42,6 +42,7 @@ import com.darkxvenom.itune.MainActivity
 import com.darkxvenom.itune.R
 import com.darkxvenom.itune.backend.lyrics.LyricsHelper
 import com.darkxvenom.itune.backend.tagger.MediaTagger
+import com.darkxvenom.itune.data.library.DownloadedPlaylistStore
 import com.darkxvenom.itune.data.library.SettingsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -146,11 +147,33 @@ object AudioDownloader {
         return activeTask?.track?.id == trackId || downloadQueue.any { it.track.id == trackId }
     }
 
-    fun sanitizeDownloadPrefix(track: MusicTrack): String {
-        return "${track.title} - ${track.artists}"
+    fun sanitizeDownloadPrefix(title: String, artists: String): String {
+        return "$title - $artists"
             .replace(Regex("[\\\\/:*?\"<>|]"), "_")
             .trim()
             .take(90)
+    }
+
+    fun sanitizeDownloadPrefix(track: MusicTrack): String =
+        sanitizeDownloadPrefix(track.title, track.artists)
+
+    fun matchesDownloadedFileName(title: String, artists: String, fileName: String): Boolean {
+        if (title.isBlank() || fileName.isBlank()) return false
+        val prefix = sanitizeDownloadPrefix(title, artists).lowercase(Locale.ROOT)
+        if (prefix.isBlank()) return false
+        val titleOnly = title
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .trim()
+            .lowercase(Locale.ROOT)
+        val lower = fileName.lowercase(Locale.ROOT)
+        val isAudio = lower.endsWith(".m4a") || lower.endsWith(".ogg") || lower.endsWith(".opus") ||
+            lower.endsWith(".mp3") || lower.endsWith(".webm") || lower.endsWith(".flac") ||
+            lower.endsWith(".wav") || lower.endsWith(".aac")
+        return isAudio && (
+            lower.startsWith("$prefix [") ||
+                lower.startsWith("$prefix.") ||
+                (titleOnly.length >= 3 && lower.startsWith("$titleOnly - ") && lower.contains("kbps]"))
+            )
     }
 
     /**
@@ -160,25 +183,8 @@ object AudioDownloader {
      */
     fun isTrackDownloaded(context: Context, track: MusicTrack): Boolean {
         if (track.title.isBlank()) return false
-        val prefix = sanitizeDownloadPrefix(track).lowercase(Locale.ROOT)
-        if (prefix.isBlank()) return false
-        val titleOnly = track.title
-            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
-            .trim()
-            .lowercase(Locale.ROOT)
-
         val names = getDownloadedFileNames(context.applicationContext)
-        return names.any { rawName ->
-            val lower = rawName.lowercase(Locale.ROOT)
-            val isAudio = lower.endsWith(".m4a") || lower.endsWith(".ogg") || lower.endsWith(".opus") ||
-                lower.endsWith(".mp3") || lower.endsWith(".webm") || lower.endsWith(".flac") ||
-                lower.endsWith(".wav") || lower.endsWith(".aac")
-            isAudio && (
-                lower.startsWith("$prefix [") ||
-                    lower.startsWith("$prefix.") ||
-                    (titleOnly.length >= 3 && lower.startsWith("$titleOnly - ") && lower.contains("kbps]"))
-                )
-        }
+        return names.any { rawName -> matchesDownloadedFileName(track.title, track.artists, rawName) }
     }
 
     private fun getDownloadedFileNames(appContext: Context): Set<String> {
@@ -605,6 +611,7 @@ object AudioDownloader {
 
             saveToDownloads(context, sourceToSave, finalFileName, actualMime, task.track)
                 ?: throw IOException("Could not save audio to Downloads")
+            DownloadedPlaylistStore.recordTrackFileName(context, task.track.id, finalFileName)
             invalidateDownloadCache()
         } finally {
             runCatching { tempFile.delete() }

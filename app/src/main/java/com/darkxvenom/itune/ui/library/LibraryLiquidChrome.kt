@@ -119,6 +119,8 @@ import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.data.artist.ArtistRepository
 import com.darkxvenom.itune.data.artist.ArtistStateStore
 import com.darkxvenom.itune.data.auth.YouTubeLibrarySyncManager
+import com.darkxvenom.itune.data.library.DownloadedPlaylistItem
+import com.darkxvenom.itune.data.library.DownloadedPlaylistStore
 import com.darkxvenom.itune.data.library.LibraryDestination
 import com.darkxvenom.itune.data.library.LibraryStore
 import com.darkxvenom.itune.data.library.SavedCollectionEntry
@@ -183,6 +185,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class LibrarySongSort(val label: String) {
+    DEFAULT("Default"),
     RECENT("Recently Added"),
     TITLE_ASC("Title (A–Z)"),
     ARTIST_ASC("Artist (A–Z)"),
@@ -221,7 +224,7 @@ class LibraryHostController internal constructor(
     internal var searchOpen by mutableStateOf(false)
     internal var searchQuery by mutableStateOf("")
     internal var focusSearchNext by mutableStateOf(false)
-    internal var songSort by mutableStateOf(LibrarySongSort.RECENT)
+    internal var songSort by mutableStateOf(LibrarySongSort.DEFAULT)
 
     internal var songActions by mutableStateOf<Song?>(null)
     internal var songMenuOrigin by mutableStateOf<HeldItem?>(null)
@@ -232,6 +235,9 @@ class LibraryHostController internal constructor(
     internal var collectionMenuAnchor by mutableStateOf<Rect?>(null)
 
     internal var activeUserPlaylistId by mutableStateOf<String?>(null)
+    internal var activeDownloadedPlaylist by mutableStateOf<DownloadedPlaylistItem?>(null)
+    internal var cachedSongsSection by mutableStateOf(CachedSongsSection.CACHE)
+    internal var downloadsSubSection by mutableStateOf(DownloadsSubSection.SONGS)
     internal var userPlaylistActions by mutableStateOf<UserPlaylist?>(null)
     internal var userPlaylistMenuOrigin by mutableStateOf<HeldItem?>(null)
     internal var userPlaylistMenuAnchor by mutableStateOf<Rect?>(null)
@@ -288,6 +294,11 @@ class LibraryHostController internal constructor(
         openDestination(LibraryDestination.USER_PLAYLIST)
     }
 
+    internal fun openDownloadedPlaylist(playlist: DownloadedPlaylistItem) {
+        activeDownloadedPlaylist = playlist
+        openDestination(LibraryDestination.DOWNLOADED_PLAYLIST)
+    }
+
     fun pop(): Boolean {
         if (hasAnyPopupOpen()) {
             clearMenus()
@@ -302,6 +313,8 @@ class LibraryHostController internal constructor(
             val popped = stack.removeAt(stack.lastIndex)
             if (popped == LibraryDestination.USER_PLAYLIST) {
                 activeUserPlaylistId = null
+            } else if (popped == LibraryDestination.DOWNLOADED_PLAYLIST) {
+                activeDownloadedPlaylist = null
             }
             return true
         }
@@ -313,6 +326,7 @@ class LibraryHostController internal constructor(
         searchOpen = false
         searchQuery = ""
         activeUserPlaylistId = null
+        activeDownloadedPlaylist = null
         stack.clear()
     }
 
@@ -1381,6 +1395,16 @@ fun LibraryScreenOverlayPopups(
                     onDownloadAll = {
                         controller.clearMenus()
                         controller.withCollectionSongs(entry) { list ->
+                            if (entry.type == BrowseType.PLAYLIST && list.isNotEmpty()) {
+                                DownloadedPlaylistStore.recordWholePlaylistDownload(
+                                    context = controller.context,
+                                    id = entry.browseId,
+                                    name = entry.title,
+                                    subtitle = entry.subtitle,
+                                    thumbnailUrl = entry.thumbnailUrl,
+                                    songs = list,
+                                )
+                            }
                             controller.downloadSongs(list)
                         }
                     },
@@ -1493,6 +1517,22 @@ fun LibraryScreenOverlayPopups(
                             controller.clearMenus()
                             MusicPlayerState.addToQueue(pl.songs.map { it.toMusicTrack() })
                             controller.showToast("Added ${pl.name} to queue")
+                        },
+                        onDownloadAll = {
+                            controller.clearMenus()
+                            DownloadedPlaylistStore.recordWholePlaylistDownload(
+                                context = controller.context,
+                                id = pl.id,
+                                name = pl.name,
+                                subtitle = when {
+                                    pl.isSpotifyAccount -> "Spotify Playlist"
+                                    pl.isGoogleAccount -> "YouTube Music"
+                                    else -> "Local Playlist"
+                                },
+                                thumbnailUrl = pl.leadArtwork,
+                                songs = plSongs,
+                            )
+                            controller.downloadSongs(plSongs)
                         },
                         onOpen = {
                             controller.clearMenus()
@@ -1621,6 +1661,20 @@ fun LibraryScreenOverlayPopups(
                                 icon = SfIcons.Download,
                                 onClick = {
                                     controller.clearMenus()
+                                    req.userPlaylist?.let { pl ->
+                                        DownloadedPlaylistStore.recordWholePlaylistDownload(
+                                            context = controller.context,
+                                            id = pl.id,
+                                            name = pl.name,
+                                            subtitle = when {
+                                                pl.isSpotifyAccount -> "Spotify Playlist"
+                                                pl.isGoogleAccount -> "YouTube Music"
+                                                else -> "Local Playlist"
+                                            },
+                                            thumbnailUrl = pl.leadArtwork,
+                                            songs = req.songs,
+                                        )
+                                    }
                                     controller.downloadSongs(req.songs)
                                 },
                             )
@@ -1640,9 +1694,10 @@ fun LibraryScreenOverlayPopups(
                                 icon = Icons.AutoMirrored.Rounded.Sort,
                                 onClick = {
                                     val next = when (controller.songSort) {
+                                        LibrarySongSort.DEFAULT -> LibrarySongSort.RECENT
                                         LibrarySongSort.RECENT -> LibrarySongSort.TITLE_ASC
                                         LibrarySongSort.TITLE_ASC -> LibrarySongSort.ARTIST_ASC
-                                        LibrarySongSort.ARTIST_ASC -> LibrarySongSort.RECENT
+                                        LibrarySongSort.ARTIST_ASC -> LibrarySongSort.DEFAULT
                                     }
                                     controller.songSort = next
                                     controller.clearMenus()
@@ -1819,6 +1874,7 @@ private fun LibraryUserPlaylistActionsMenu(
     onShuffle: () -> Unit,
     onStartRadio: () -> Unit,
     onAddToQueue: () -> Unit,
+    onDownloadAll: () -> Unit,
     onOpen: () -> Unit,
     onShareLink: (() -> Unit)? = null,
     onCopyLink: (() -> Unit)? = null,
@@ -1859,6 +1915,11 @@ private fun LibraryUserPlaylistActionsMenu(
                     icon = SfIcons.PlayLast,
                     label = stringResource(R.string.add_to_queue),
                     onClick = onAddToQueue,
+                )
+                ActionRow(
+                    icon = SfIcons.Download,
+                    label = stringResource(R.string.download_all),
+                    onClick = onDownloadAll,
                 )
                 IosMenuSeparator()
             }

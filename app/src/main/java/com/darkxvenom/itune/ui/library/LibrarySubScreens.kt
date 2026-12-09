@@ -92,18 +92,24 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.darkxvenom.itune.R
+import com.darkxvenom.itune.backend.AudioDownloader
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.data.auth.GoogleAuthStore
 import com.darkxvenom.itune.data.auth.YouTubeLibrarySyncManager
+import com.darkxvenom.itune.data.library.DownloadedPlaylistItem
+import com.darkxvenom.itune.data.library.DownloadedPlaylistStore
 import com.darkxvenom.itune.data.library.LibraryDestination
 import com.darkxvenom.itune.data.library.LibraryStore
 import com.darkxvenom.itune.data.library.PlaylistStorageHelper
 import com.darkxvenom.itune.data.library.SavedCollectionEntry
 import com.darkxvenom.itune.data.library.SavedSongMetadata
 import com.darkxvenom.itune.data.library.UserPlaylist
+import com.darkxvenom.itune.data.repository.DownloadedAudioRepository
 import com.darkxvenom.itune.data.spotify.SpotifyLibrarySyncManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.darkxvenom.itune.data.model.BrowseType
 import com.darkxvenom.itune.data.model.CARD_ART_PX
 import com.darkxvenom.itune.data.model.DetailPage
@@ -204,6 +210,12 @@ fun LibraryScreenOverlayContent(
                     hasMiniPlayer = hasMiniPlayer,
                     onBack = { controller.pop() },
                     onExploreClick = onExploreClick,
+                )
+                LibraryDestination.DOWNLOADED_PLAYLIST -> DownloadedPlaylistDetailScreen(
+                    playlist = controller.activeDownloadedPlaylist,
+                    controller = controller,
+                    hasMiniPlayer = hasMiniPlayer,
+                    onBack = { controller.pop() },
                 )
                 LibraryDestination.TIME_TRAVEL -> com.darkxvenom.itune.ui.timetravel.TimeTravelScreen(
                     controller = controller,
@@ -1591,6 +1603,238 @@ private fun UserPlaylistGlassCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+@Composable
+private fun DownloadedPlaylistDetailScreen(
+    playlist: DownloadedPlaylistItem?,
+    controller: LibraryHostController,
+    hasMiniPlayer: Boolean,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val dlRev by AudioDownloader.downloadRevision.collectAsStateWithLifecycle()
+    val userPlaylists by LibraryStore.userPlaylists.collectAsStateWithLifecycle()
+    val savedPlaylists by LibraryStore.savedPlaylists.collectAsStateWithLifecycle()
+    val trackedPlaylists by DownloadedPlaylistStore.playlists.collectAsStateWithLifecycle()
+
+    var livePlaylist by remember(playlist) { mutableStateOf(playlist) }
+
+    LaunchedEffect(playlist?.id, dlRev, userPlaylists, savedPlaylists, trackedPlaylists) {
+        val target = playlist ?: return@LaunchedEffect
+        val refreshed = withContext(Dispatchers.IO) {
+            val entries = DownloadedAudioRepository.loadEntries(context)
+            DownloadedPlaylistStore.buildDownloadedPlaylists(
+                context = context,
+                entries = entries,
+                userPlaylists = userPlaylists,
+                savedPlaylists = savedPlaylists,
+            ).firstOrNull { it.id == target.id }
+        }
+        if (refreshed != null) {
+            livePlaylist = refreshed
+        }
+    }
+
+    val activePlaylist = livePlaylist ?: playlist
+    if (activePlaylist == null) {
+        LibraryFrostedScreenScaffold(
+            controller = controller,
+            artworkUrls = emptyList(),
+            scrolledTitle = "Playlist",
+            isScrolled = false,
+            hasMiniPlayer = hasMiniPlayer,
+            amoledDark = true,
+            onBack = onBack,
+        ) { pad ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(pad),
+                contentAlignment = Alignment.Center,
+            ) {
+                LibraryGlassEmptyCard(
+                    icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                    title = stringResource(R.string.playlist_removed),
+                    subtitle = stringResource(R.string.playlist_no_longer_available),
+                    actionLabel = "Back to Downloads",
+                    onAction = onBack,
+                )
+            }
+        }
+        return
+    }
+
+    val sort = controller.songSort
+    val sortedSongs = remember(activePlaylist.songs, sort) {
+        when (sort) {
+            LibrarySongSort.DEFAULT -> activePlaylist.songs
+            LibrarySongSort.RECENT -> activePlaylist.songs.sortedByDescending { it.localDateAddedSeconds ?: 0L }
+            LibrarySongSort.TITLE_ASC -> activePlaylist.songs.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+            LibrarySongSort.ARTIST_ASC -> activePlaylist.songs.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.artist })
+        }
+    }
+    val downloadedIds = remember(sortedSongs) { sortedSongs.mapTo(HashSet()) { it.videoId } }
+    val listState = controller.listStates.getOrPut(LibraryDestination.DOWNLOADED_PLAYLIST) { LazyListState() }
+    val isScrolled by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 380
+        }
+    }
+    val currentSong = MusicPlayerState.currentTrack?.toArtistSong()
+    val isPlaying = MusicPlayerState.isPlaying
+    val glassActive = isGlassSupported()
+    val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val contentPadding = PaddingValues(
+        top = topBarContentPadding(),
+        bottom = (if (hasMiniPlayer) 180.dp else 110.dp) + navBottomDp,
+    )
+
+    val subtitleText = buildString {
+        if (activePlaylist.subtitle.isNotBlank()) {
+            append(activePlaylist.subtitle)
+            append(" • ")
+        }
+        append("Downloaded")
+        if (activePlaylist.isWholePlaylistDownloaded) {
+            append(" • Full Playlist")
+        }
+    }
+
+    val detailPage = remember(activePlaylist, sortedSongs, subtitleText) {
+        DetailPage(
+            browseId = activePlaylist.id,
+            title = activePlaylist.name,
+            subtitle = subtitleText,
+            thumbnailUrl = activePlaylist.artworkUrls.firstOrNull(),
+            collageArtworkUrls = activePlaylist.artworkUrls,
+            songs = UiState.Success(sortedSongs),
+            type = BrowseType.PLAYLIST,
+            library = LibraryState(playlistId = activePlaylist.id, saved = true),
+        )
+    }
+
+    ITubeArtistTheme {
+        val detailPalette = rememberArtworkPalette(imageUrl = activePlaylist.artworkUrls.firstOrNull())
+        val pageColor = detailPalette.background
+
+        CompositionLocalProvider(
+            LocalAppBackdrop provides controller.appBackdrop,
+            LocalLiquidGlassEnabled provides glassActive,
+            LocalReduceDynamicBlur provides false,
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .snapshotBackdropSource(controller.pageBackdrop, floor = pageColor)
+                        .hazeSource(state = controller.hazeState),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(pageColor)
+                            .layerBackdrop(controller.appBackdrop),
+                    )
+                    ITubeDetailScreen(
+                        page = detailPage,
+                        currentSong = currentSong,
+                        isPlaying = isPlaying,
+                        onSongClick = { queue, index -> controller.playSongs(queue, index) },
+                        onSongLongPress = { song -> controller.openSongMenu(song) },
+                        onSongSwipe = { song ->
+                            MusicPlayerState.playNext(song.toMusicTrack())
+                            controller.showToast("Playing \"${song.title}\" next")
+                        },
+                        onShuffle = { queue -> controller.playSongs(queue, 0, shuffle = true) },
+                        onSectionItemClick = {},
+                        onArtistClick = { artistId, artistName ->
+                            controller.openDetail(
+                                browseId = artistId,
+                                title = artistName,
+                                subtitle = "Artist",
+                                thumbnailUrl = null,
+                                type = BrowseType.ARTIST,
+                            )
+                        },
+                        contentPadding = contentPadding,
+                        listState = listState,
+                        searching = controller.searchOpen,
+                        onSearchingChange = { open ->
+                            controller.searchOpen = open
+                            if (!open) controller.searchQuery = ""
+                        },
+                        downloadedIds = downloadedIds,
+                        emptyContent = {
+                            Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                                LibraryGlassEmptyCard(
+                                    icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                                    title = "No Downloaded Songs Yet",
+                                    subtitle = "Songs downloaded in \"${activePlaylist.name}\" will appear here for offline playback.",
+                                    actionLabel = null,
+                                    onAction = null,
+                                )
+                            }
+                        },
+                    )
+                }
+
+                TopFadeBlur(
+                    hazeState = controller.hazeState,
+                    pageColor = pageColor,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+
+                FrostedTopBar(
+                    transparentBackdrop = true,
+                    artworkPageChrome = true,
+                    backButtonHazeState = controller.hazeState,
+                    onBack = onBack,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    centerContent = {
+                        AnimatedVisibility(
+                            visible = isScrolled,
+                            enter = fadeIn(tween(180)),
+                            exit = fadeOut(tween(180)),
+                        ) {
+                            FrostedTopBarTitlePill(hazeState = controller.hazeState) {
+                                Text(
+                                    text = activePlaylist.name,
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        LibraryTopBarActionButtons(
+                            controller = controller,
+                            showSort = sortedSongs.isNotEmpty(),
+                            onMoreClick = {
+                                controller.openTopMenu(
+                                    LibraryTopMenuRequest(
+                                        destination = LibraryDestination.DOWNLOADED_PLAYLIST,
+                                        songs = sortedSongs,
+                                        stationLabel = activePlaylist.name,
+                                        showSort = sortedSongs.isNotEmpty(),
+                                    ),
+                                )
+                            },
+                        )
+                    },
+                )
+
+                BottomFadeScrim(
+                    withMiniPlayer = hasMiniPlayer,
+                    pageColor = pageColor,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
         }
     }
 }

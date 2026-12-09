@@ -95,6 +95,7 @@ import com.darkxvenom.itune.data.artist.AppleArtistArtRepository
 import com.darkxvenom.itune.data.artist.ArtistRepository
 import com.darkxvenom.itune.data.artist.ArtistStateStore
 import com.darkxvenom.itune.data.artist.keyColors
+import com.darkxvenom.itune.data.library.DownloadedPlaylistStore
 import com.darkxvenom.itune.data.library.LibraryStore
 import com.darkxvenom.itune.data.library.SavedSongMetadata
 import com.darkxvenom.itune.ui.library.IosInMenuPlaylistHost
@@ -501,6 +502,23 @@ class ArtistHostController internal constructor(
                             }
                             nextToken = nextPage.continuation
                         }
+                        if (resolvedType == BrowseType.PLAYLIST &&
+                            (ArtistStateStore.isReleaseSaved(browseId) || DownloadedPlaylistStore.hasRecord(context, browseId))
+                        ) {
+                            detailStack.lastOrNull { it.browseId == browseId }?.let { finalPage ->
+                                val finalSongs = (finalPage.songs as? UiState.Success)?.data.orEmpty()
+                                if (finalSongs.isNotEmpty()) {
+                                    DownloadedPlaylistStore.cachePlaylistMetadata(
+                                        context = context,
+                                        id = finalPage.browseId,
+                                        name = finalPage.title,
+                                        subtitle = finalPage.subtitle,
+                                        thumbnailUrl = finalPage.thumbnailUrl,
+                                        songs = finalSongs,
+                                    )
+                                }
+                            }
+                        }
                     },
                     onFailure = { err ->
                         replacePage(browseId) { existing ->
@@ -674,6 +692,18 @@ class ArtistHostController internal constructor(
 
     fun downloadSong(song: Song) {
         if (downloadingIds[song.videoId] == true) return
+        val topPlaylist = detailStack.lastOrNull()?.takeIf { it.type == BrowseType.PLAYLIST }
+        val topPlaylistSongs = (topPlaylist?.songs as? UiState.Success)?.data.orEmpty()
+        if (topPlaylist != null && topPlaylistSongs.isNotEmpty()) {
+            DownloadedPlaylistStore.cachePlaylistMetadata(
+                context = context,
+                id = topPlaylist.browseId,
+                name = topPlaylist.title,
+                subtitle = topPlaylist.subtitle,
+                thumbnailUrl = topPlaylist.thumbnailUrl,
+                songs = topPlaylistSongs,
+            )
+        }
         downloadingIds[song.videoId] = true
         showToast("Preparing download for ${song.title}...")
         scope.launch {
@@ -1397,6 +1427,16 @@ fun ArtistScreenOverlayPopups(
                     onDownloadAll = {
                         controller.clearMenus()
                         controller.withBrowseSongs(target) { list ->
+                            if (target.type == BrowseType.PLAYLIST && list.isNotEmpty()) {
+                                DownloadedPlaylistStore.recordWholePlaylistDownload(
+                                    context = controller.context,
+                                    id = target.browseId,
+                                    name = target.title,
+                                    subtitle = target.subtitle,
+                                    thumbnailUrl = target.thumbnailUrl,
+                                    songs = list,
+                                )
+                            }
                             controller.downloadSongs(list)
                         }
                     },

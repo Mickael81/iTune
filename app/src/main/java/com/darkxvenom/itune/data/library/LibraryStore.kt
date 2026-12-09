@@ -47,6 +47,7 @@ enum class LibraryDestination {
     USER_PLAYLIST,
     NEW_RELEASES,
     CACHED_SONGS,
+    DOWNLOADED_PLAYLIST,
     TIME_TRAVEL,
     WRAPPERS,
 }

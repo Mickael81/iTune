@@ -238,11 +238,19 @@ object YouTubeLibrarySyncManager {
     ) {
         if (!GoogleAuthStore.isSignedIn || expectedSessionKey == null) return
         val songs = mutableListOf<SavedSongMetadata>()
+        val syncBaseMs = System.currentTimeMillis()
         val firstPageResult = ArtistRepository.browseSongs("VLLM")
         val firstPage = firstPageResult.getOrNull()
         if (firstPage != null) {
             firstPage.songs.forEach { song ->
-                songs.add(SavedSongMetadata.fromSong(song, savedLocally = false, isYtmSynced = true))
+                songs.add(
+                    SavedSongMetadata.fromSong(
+                        song,
+                        addedAtMs = syncBaseMs - songs.size,
+                        savedLocally = false,
+                        isYtmSynced = true,
+                    ),
+                )
             }
             var token = firstPage.continuation
             var page = 1
@@ -252,7 +260,14 @@ object YouTubeLibrarySyncManager {
                     throw IllegalStateException("YouTube Music liked songs page $page failed: ${error.message}", error)
                 }
                 next.songs.forEach { song ->
-                    songs.add(SavedSongMetadata.fromSong(song, savedLocally = false, isYtmSynced = true))
+                    songs.add(
+                        SavedSongMetadata.fromSong(
+                            song,
+                            addedAtMs = syncBaseMs - songs.size,
+                            savedLocally = false,
+                            isYtmSynced = true,
+                        ),
+                    )
                 }
                 token = next.continuation
                 page++

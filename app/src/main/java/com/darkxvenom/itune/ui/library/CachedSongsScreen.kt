@@ -42,6 +42,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -74,10 +76,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.darkxvenom.itune.backend.AudioDownloader
 import com.darkxvenom.itune.backend.CachedMusicTrack
 import com.darkxvenom.itune.backend.MusicCacheManager
 import com.darkxvenom.itune.backend.MusicPlayerState
+import com.darkxvenom.itune.data.library.DownloadedPlaylistItem
+import com.darkxvenom.itune.data.library.DownloadedPlaylistStore
 import com.darkxvenom.itune.data.library.LibraryDestination
+import com.darkxvenom.itune.data.library.LibraryStore
 import com.darkxvenom.itune.data.model.ArtistRef
 import com.darkxvenom.itune.data.model.ROW_ART_PX
 import com.darkxvenom.itune.data.model.Song
@@ -96,9 +102,14 @@ import kotlinx.coroutines.withContext
 
 internal val LibraryIndigoAccent = Color(0xFF007AFF)
 
-private enum class CachedSongsSection(val label: String) {
+internal enum class CachedSongsSection(val label: String) {
     CACHE("Cache"),
     DOWNLOADS("Downloads"),
+}
+
+internal enum class DownloadsSubSection(val label: String) {
+    SONGS("Songs"),
+    PLAYLISTS("Playlists"),
 }
 
 private fun CachedMusicTrack.toSong(): Song {
@@ -141,27 +152,63 @@ fun CachedSongsScreen(
 ) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
+    LaunchedEffect(Unit) {
+        MusicCacheManager.ensureInit(context)
+        DownloadedPlaylistStore.ensureInit(context)
+    }
     val cachedTracks = MusicCacheManager.cachedTracks
     val totalBytes = MusicCacheManager.totalStorageBytes.longValue
     val maxLimitMB = MusicCacheManager.maxCacheLimitMB.longValue
     val query = controller.searchQuery
     val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
+    val dlRev by AudioDownloader.downloadRevision.collectAsStateWithLifecycle()
+    val userPlaylists by LibraryStore.userPlaylists.collectAsStateWithLifecycle()
+    val savedPlaylists by LibraryStore.savedPlaylists.collectAsStateWithLifecycle()
+    val trackedPlaylists by DownloadedPlaylistStore.playlists.collectAsStateWithLifecycle()
 
     var showClearDialog by remember { mutableStateOf(false) }
-    var selectedSection by remember { mutableStateOf(CachedSongsSection.CACHE) }
-    var downloadedSongs by remember { mutableStateOf(emptyList<Song>()) }
+    val selectedSection = controller.cachedSongsSection
+    val selectedDownloadsTab = controller.downloadsSubSection
+    var downloadedEntries by remember { mutableStateOf(emptyList<DownloadedAudioRepository.DownloadedAudioEntry>()) }
     var isLoadingDownloads by remember { mutableStateOf(false) }
     var downloadRefresh by remember { mutableStateOf(0) }
 
-    LaunchedEffect(selectedSection, downloadRefresh, settingsState.downloadedSongsPathUri) {
+    LaunchedEffect(selectedSection, downloadRefresh, dlRev, settingsState.downloadedSongsPathUri) {
         if (selectedSection == CachedSongsSection.DOWNLOADS) {
             isLoadingDownloads = true
             try {
-                downloadedSongs = withContext(Dispatchers.IO) {
-                    DownloadedAudioRepository.load(context)
+                downloadedEntries = withContext(Dispatchers.IO) {
+                    DownloadedAudioRepository.loadEntries(context)
                 }
             } finally {
                 isLoadingDownloads = false
+            }
+        }
+    }
+
+    val downloadedSongs = remember(downloadedEntries) {
+        downloadedEntries.map { it.song }
+    }
+    val downloadedPlaylists = remember(downloadedEntries, userPlaylists, savedPlaylists, trackedPlaylists) {
+        if (selectedSection == CachedSongsSection.DOWNLOADS) {
+            DownloadedPlaylistStore.buildDownloadedPlaylists(
+                context = context,
+                entries = downloadedEntries,
+                userPlaylists = userPlaylists,
+                savedPlaylists = savedPlaylists,
+            )
+        } else {
+            emptyList()
+        }
+    }
+    val visiblePlaylists = remember(downloadedPlaylists, query) {
+        if (query.isBlank()) {
+            downloadedPlaylists
+        } else {
+            downloadedPlaylists.filter { pl ->
+                pl.name.contains(query, ignoreCase = true) ||
+                    pl.subtitle.contains(query, ignoreCase = true) ||
+                    pl.songs.any { it.title.contains(query, ignoreCase = true) || it.artist.contains(query, ignoreCase = true) }
             }
         }
     }
@@ -170,7 +217,12 @@ fun CachedSongsScreen(
         cachedTracks.map { it.toSong() }
     }
 
-    val sectionSongs = if (selectedSection == CachedSongsSection.CACHE) allSongs else downloadedSongs
+    val isPlaylistsMode = selectedSection == CachedSongsSection.DOWNLOADS && selectedDownloadsTab == DownloadsSubSection.PLAYLISTS
+    val sectionSongs = when {
+        selectedSection == CachedSongsSection.CACHE -> allSongs
+        isPlaylistsMode -> downloadedPlaylists.flatMap { it.songs }.distinctBy { it.localUri ?: it.videoId }
+        else -> downloadedSongs
+    }
 
     val visibleSongs = remember(sectionSongs, query) {
         if (query.isBlank()) {
@@ -184,19 +236,29 @@ fun CachedSongsScreen(
         }
     }
 
-    val artworkUrls = if (selectedSection == CachedSongsSection.CACHE) {
-        remember(cachedTracks.toList()) {
+    val artworkUrls = when {
+        selectedSection == CachedSongsSection.CACHE -> remember(cachedTracks.toList()) {
             cachedTracks.mapNotNull { it.resolvedArtworkUri()?.takeIf(String::isNotBlank) }.distinct().take(4)
         }
-    } else {
-        emptyList()
+        isPlaylistsMode -> remember(downloadedPlaylists) {
+            downloadedPlaylists.flatMap { it.artworkUrls }.filter { it.isNotBlank() }.distinct().take(4)
+        }
+        else -> remember(downloadedSongs) {
+            downloadedSongs.mapNotNull { it.thumbnailUrl?.takeIf(String::isNotBlank) }.distinct().take(4)
+        }
     }
-    val sectionStorageSize = if (selectedSection == CachedSongsSection.CACHE) {
-        MusicCacheManager.formatStorageSize(totalBytes)
-    } else {
-        MusicCacheManager.formatStorageSize(downloadedSongs.sumOf { it.localFileSizeBytes ?: 0L })
+    val sectionStorageSize = when {
+        selectedSection == CachedSongsSection.CACHE -> MusicCacheManager.formatStorageSize(totalBytes)
+        isPlaylistsMode -> MusicCacheManager.formatStorageSize(
+            downloadedPlaylists.flatMap { it.songs }.distinctBy { it.localUri ?: it.videoId }.sumOf { it.localFileSizeBytes ?: 0L },
+        )
+        else -> MusicCacheManager.formatStorageSize(downloadedSongs.sumOf { it.localFileSizeBytes ?: 0L })
     }
-    val sectionTitle = if (selectedSection == CachedSongsSection.CACHE) "Downloaded & Cached" else "Downloads"
+    val sectionTitle = when {
+        selectedSection == CachedSongsSection.CACHE -> "Downloaded & Cached"
+        isPlaylistsMode -> "Downloaded Playlists"
+        else -> "Downloads"
+    }
 
     val listState = controller.listStates.getOrPut(LibraryDestination.CACHED_SONGS) { LazyListState() }
     val isScrolled by remember {
@@ -248,10 +310,23 @@ fun CachedSongsScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "cached_sections") {
-                CachedSongsSectionPicker(
+                SegmentedSectionPicker(
+                    options = CachedSongsSection.entries,
                     selected = selectedSection,
-                    onSelect = { selectedSection = it },
+                    labelOf = { it.label },
+                    onSelect = { controller.cachedSongsSection = it },
                 )
+            }
+
+            if (selectedSection == CachedSongsSection.DOWNLOADS) {
+                item(key = "downloads_sub_sections") {
+                    SegmentedSectionPicker(
+                        options = DownloadsSubSection.entries,
+                        selected = selectedDownloadsTab,
+                        labelOf = { it.label },
+                        onSelect = { controller.downloadsSubSection = it },
+                    )
+                }
             }
 
             item(key = "cached_hero") {
@@ -263,7 +338,7 @@ fun CachedSongsScreen(
                     limitText = if (selectedSection == CachedSongsSection.CACHE) {
                         if (maxLimitMB > 0) "Limit: ${maxLimitMB}MB" else "Unlimited"
                     } else {
-                        "Downloads/iTune"
+                        if (settingsState.downloadedSongsPath.isBlank()) "Downloads/iTune" else settingsState.downloadedSongsPath
                     },
                     hasSongs = visibleSongs.isNotEmpty(),
                     onPlay = { controller.playSongs(visibleSongs, 0) },
@@ -279,10 +354,10 @@ fun CachedSongsScreen(
                     onClose = controller::toggleSearch,
                     autoFocus = controller.focusSearchNext,
                     onFocused = { controller.focusSearchNext = false },
-                    placeholder = if (selectedSection == CachedSongsSection.CACHE) {
-                        "Filter cached songs, artists..."
-                    } else {
-                        "Filter downloads, artists..."
+                    placeholder = when {
+                        selectedSection == CachedSongsSection.CACHE -> "Filter cached songs, artists..."
+                        isPlaylistsMode -> "Filter downloaded playlists..."
+                        else -> "Filter downloads, artists..."
                     },
                 )
             }
@@ -300,6 +375,71 @@ fun CachedSongsScreen(
                             modifier = Modifier.size(26.dp),
                             strokeWidth = 2.5.dp,
                         )
+                    }
+                }
+            } else if (isPlaylistsMode) {
+                if (downloadedPlaylists.isEmpty()) {
+                    item(key = "downloaded_playlists_empty") {
+                        Spacer(Modifier.height(14.dp))
+                        LibraryGlassEmptyCard(
+                            icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                            title = "No Downloaded Playlists Yet",
+                            subtitle = "Download songs from any playlist or download a whole playlist to access those offline tracks grouped by playlist here.",
+                            accent = LibraryIndigoAccent,
+                            actionLabel = null,
+                            onAction = null,
+                        )
+                    }
+                } else if (visiblePlaylists.isEmpty()) {
+                    item(key = "downloaded_playlists_no_matches") {
+                        Spacer(Modifier.height(14.dp))
+                        LibraryGlassEmptyCard(
+                            icon = ITubeIcons.Search,
+                            title = "No Matches",
+                            subtitle = "No downloaded playlists matched \"$query\".",
+                            accent = LibraryIndigoAccent,
+                            actionLabel = "Clear Filter",
+                            onAction = { controller.searchQuery = "" },
+                        )
+                    }
+                } else {
+                    item(key = "downloaded_playlists_header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = if (query.isBlank()) "Playlists" else "Matches (${visiblePlaylists.size})",
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "${visiblePlaylists.size} ${if (visiblePlaylists.size == 1) "playlist" else "playlists"}",
+                                color = Color.White.copy(alpha = 0.52f),
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+
+                    itemsIndexed(
+                        items = visiblePlaylists,
+                        key = { _, playlist -> playlist.id },
+                    ) { index, playlist ->
+                        DownloadedPlaylistRow(
+                            playlist = playlist,
+                            onClick = { controller.openDownloadedPlaylist(playlist) },
+                        )
+                        if (index < visiblePlaylists.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 88.dp, end = 20.dp),
+                                color = Color.White.copy(alpha = 0.08f),
+                                thickness = 0.5.dp,
+                            )
+                        }
                     }
                 }
             } else if (sectionSongs.isEmpty()) {
@@ -408,14 +548,16 @@ fun CachedSongsScreen(
     }
 }
 @Composable
-private fun CachedSongsSectionPicker(
-    selected: CachedSongsSection,
-    onSelect: (CachedSongsSection) -> Unit,
+private fun <T> SegmentedSectionPicker(
+    options: List<T>,
+    selected: T,
+    labelOf: (T) -> String,
+    onSelect: (T) -> Unit,
 ) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .padding(horizontal = 20.dp, vertical = 6.dp)
             .height(36.dp)
             .clip(RoundedCornerShape(9.dp))
             .background(Color(0xFF1C1C1E))
@@ -426,8 +568,8 @@ private fun CachedSongsSectionPicker(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CachedSongsSection.entries.forEach { section ->
-                val isSelected = section == selected
+            options.forEach { option ->
+                val isSelected = option == selected
                 val backgroundColor by animateColorAsState(
                     targetValue = if (isSelected) Color(0xFF38383A) else Color.Transparent,
                     animationSpec = tween(durationMillis = 160),
@@ -448,11 +590,11 @@ private fun CachedSongsSectionPicker(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                        ) { onSelect(section) },
+                        ) { onSelect(option) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = section.label,
+                        text = labelOf(option),
                         color = textColor,
                         fontSize = 13.sp,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
@@ -463,6 +605,56 @@ private fun CachedSongsSectionPicker(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DownloadedPlaylistRow(
+    playlist: DownloadedPlaylistItem,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PlaylistCollageAvatar(
+            artworkUrls = playlist.artworkUrls,
+            size = 56.dp,
+            cornerRadius = 10.dp,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = playlist.name,
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            val downloadedCount = playlist.songs.size
+            val countText = if (downloadedCount == 1) "1 downloaded song" else "$downloadedCount downloaded songs"
+            val sizeText = if (playlist.totalBytes > 0L) " • ${MusicCacheManager.formatStorageSize(playlist.totalBytes)}" else ""
+            val fullTag = if (playlist.isWholePlaylistDownloaded) " • Full Playlist" else ""
+            Text(
+                text = "$countText$sizeText$fullTag",
+                color = Color.White.copy(alpha = 0.62f),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.45f),
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

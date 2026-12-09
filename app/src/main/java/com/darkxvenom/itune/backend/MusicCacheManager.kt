@@ -100,7 +100,7 @@ internal fun shouldCacheAfterFullPlayback(
 
 /**
  * Dedicated offline audio caching engine for iTune.
- * - Stores complete tracks for offline playback after natural playback completion or an explicit download.
+ * - Live-caches audio while streaming so songs play 100% offline with zero buffering.
  * - Stores complete metadata (title, artists, artistId, album, albumId, high-res thumbnail, duration).
  * - Manages storage limits (LRU eviction) and user storage settings.
  * - Saves high-quality album art locally so cached songs render album covers even in airplane mode.
@@ -144,9 +144,9 @@ object MusicCacheManager {
     private const val PARALLEL_WORKERS = 3 // 3 concurrent streams for maximum bandwidth
 
     fun ensureInit(context: Context) {
-        if (appContext != null) return
+        if (::appContext.isInitialized) return
         synchronized(this) {
-            if (appContext != null) return
+            if (::appContext.isInitialized) return
             init(context)
         }
     }
@@ -340,11 +340,30 @@ object MusicCacheManager {
                         tmp.copyTo(finalFile, overwrite = true); true
                     }.getOrDefault(false)
                     if (moved && finalFile.length() > 0) {
-                        val thumb = File(thumbsDir, "${track.id}.jpg").takeIf { it.exists() && it.length() > 0 }?.absolutePath
+                        val hqThumbUrl = track.thumbnailUrl?.highQualityThumbnail() ?: track.thumbnailUrl
+                        val thumbFile = File(thumbsDir, "${track.id}.jpg")
+                        if (!hqThumbUrl.isNullOrBlank() && (!thumbFile.exists() || thumbFile.length() <= 0)) {
+                            runCatching {
+                                val thumbReq = Request.Builder()
+                                    .url(hqThumbUrl)
+                                    .header("User-Agent", Net.USER_AGENT)
+                                    .build()
+                                Net.client.newCall(thumbReq).execute().use { resp ->
+                                    if (resp.isSuccessful) {
+                                        resp.body?.byteStream()?.use { input ->
+                                            FileOutputStream(thumbFile).use { output ->
+                                                input.copyTo(output)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        val thumb = thumbFile.takeIf { it.exists() && it.length() > 0 }?.absolutePath
                         val entry = CachedMusicTrack(
                             id = track.id, title = track.title, artists = track.artists,
                             artistId = track.artistId, album = track.album, albumId = track.albumId,
-                            thumbnailUrl = existing?.thumbnailUrl ?: track.thumbnailUrl?.highQualityThumbnail() ?: track.thumbnailUrl,
+                            thumbnailUrl = existing?.thumbnailUrl ?: hqThumbUrl,
                             localThumbnailPath = existing?.localThumbnailPath ?: thumb,
                             durationSec = track.durationSec, audioFilePath = finalFile.absolutePath,
                             fileSizeBytes = finalFile.length(),
@@ -498,17 +517,16 @@ object MusicCacheManager {
                     Log.w(TAG, "Range probe failed for ${track.id}: ${e.message}")
                 }
 
-                // 2. High-speed chunked ranged download
+                // 2. High-speed chunked ranged download (falls back cleanly to direct stream on failure)
                 if (supportsRange && totalBytes > 0) {
-                    val chunkCount = ((totalBytes + CHUNK_SIZE - 1) / CHUNK_SIZE).toInt()
-                    val nextChunkIndex = AtomicInteger(0)
-                    val activeCalls = ConcurrentHashMap<Call, Boolean>()
-
                     val raf = RandomAccessFile(tmpFile, "rw")
-                    raf.setLength(totalBytes)
                     val fileChannel = raf.channel
-
+                    val activeCalls = ConcurrentHashMap<Call, Boolean>()
                     try {
+                        raf.setLength(totalBytes)
+                        val chunkCount = ((totalBytes + CHUNK_SIZE - 1) / CHUNK_SIZE).toInt()
+                        val nextChunkIndex = AtomicInteger(0)
+
                         coroutineScope {
                             val workers = (0 until minOf(PARALLEL_WORKERS, chunkCount)).map {
                                 launch {
@@ -571,6 +589,12 @@ object MusicCacheManager {
                             }
                             workers.forEach { it.join() }
                         }
+                    } catch (e: Exception) {
+                        if (!isActive) throw e
+                        Log.w(TAG, "Chunked caching failed for ${track.id}, falling back to direct stream: ${e.message}")
+                        runCatching { fileChannel.close() }
+                        runCatching { raf.close() }
+                        tmpFile.delete()
                     } finally {
                         activeCalls.keys.forEach { runCatching { it.cancel() } }
                         activeCalls.clear()
@@ -746,10 +770,24 @@ object MusicCacheManager {
         val maxBytes = limitMB * 1024L * 1024L
 
         scope.launch {
-            while (totalStorageBytes.longValue > maxBytes && cachedTracks.isNotEmpty()) {
-                val oldest = cachedTracks.minByOrNull { it.lastPlayedMs } ?: break
-                Log.d(TAG, "Cache limit exceeded (${formatStorageSize(totalStorageBytes.longValue)} > ${limitMB}MB). Evicting LRU: ${oldest.title}")
-                removeCachedTrack(oldest.id)
+            val toEvict = withContext(Dispatchers.Main) {
+                var currentBytes = cachedTracks.sumOf { it.fileSizeBytes }
+                if (currentBytes <= maxBytes) return@withContext emptyList<CachedMusicTrack>()
+                val sortedOldest = cachedTracks.sortedBy { it.lastPlayedMs }
+                val victims = mutableListOf<CachedMusicTrack>()
+                for (candidate in sortedOldest) {
+                    if (currentBytes <= maxBytes) break
+                    victims.add(candidate)
+                    currentBytes -= candidate.fileSizeBytes
+                }
+                victims
+            }
+            if (toEvict.isEmpty()) return@launch
+            withContext(Dispatchers.Main) {
+                toEvict.forEach { oldest ->
+                    Log.d(TAG, "Cache limit exceeded (${formatStorageSize(totalStorageBytes.longValue)} > ${limitMB}MB). Evicting LRU: ${oldest.title}")
+                    removeCachedTrack(oldest.id)
+                }
             }
         }
     }

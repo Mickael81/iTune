@@ -74,8 +74,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val CACHE_FROM_BEGINNING_TOLERANCE_MS = 1_000L
-
 /**
  * Dedicated music playback controller and state machine for iTune.
  * Manages ExoPlayer lifecycle, stream extraction, background progress, queue, and lyrics.
@@ -109,8 +107,6 @@ object MusicPlayerState : Player.Listener {
     private var isApplyingRemoteSync = false
     private var lastPlaybackFailureTrackId: String? = null
     private var lastPlaybackFailureAtMs: Long = 0L
-    /** Track must begin near zero and reach natural completion before auto-cache can start. */
-    private var cacheOnNaturalCompletionTrackId: String? = null
     private val autoSkipFailedTrackIds = mutableSetOf<String>()
     private var streamRetryAttemptCount = 0
     private var lastFailedStreamUrl: String? = null
@@ -648,13 +644,6 @@ object MusicPlayerState : Player.Listener {
             return
         }
 
-        cacheOnNaturalCompletionTrackId = track.id.takeIf {
-            startPositionMs <= CACHE_FROM_BEGINNING_TOLERANCE_MS &&
-                track.localPlaybackUri == null &&
-                MusicCacheManager.cachingEnabled.value &&
-                !MusicCacheManager.isTrackCached(track.id)
-        }
-
         if (com.darkxvenom.itune.data.library.SettingsStore.isPermanentShuffleEnabled()) {
             shuffleEnabled = true
             exoPlayer?.shuffleModeEnabled = true
@@ -820,6 +809,21 @@ object MusicPlayerState : Player.Listener {
                     return@launch
                 }
 
+                // Restore 1.0 live background caching while streaming
+                if (cachedFile != null) {
+                    MusicCacheManager.markTrackPlayed(safeTrack.id)
+                } else if (
+                    autoPlay &&
+                    track.localPlaybackUri == null &&
+                    MusicCacheManager.cachingEnabled.value &&
+                    !SettingsStore.state.value.offlineMode
+                ) {
+                    val traceSource = com.darkxvenom.itune.audio.StreamTraceStore.traces.value[safeTrack.id]?.source
+                        ?.takeUnless { it.startsWith("Local cache", ignoreCase = true) || it == "None" }
+                        ?: "YouTube Music"
+                    MusicCacheManager.startLiveCaching(safeTrack, streamUrl, source = traceSource)
+                }
+
                 exoPlayer?.let { player ->
                     val mediaItem = MediaItem.Builder()
                         .setMediaId(track.id)
@@ -962,7 +966,6 @@ object MusicPlayerState : Player.Listener {
     fun stop() {
         TransitionEngine.cancel()
         TransportTransitions.cancel()
-        cacheOnNaturalCompletionTrackId = null
         progressJob?.cancel()
         loadJob?.cancel()
         runCatching {
@@ -976,7 +979,6 @@ object MusicPlayerState : Player.Listener {
 
     fun resetForAccountSwitch() {
         stop()
-        cacheOnNaturalCompletionTrackId = null
         currentTrack = null
         queue.clear()
         queueIndex = 0
@@ -1556,7 +1558,6 @@ object MusicPlayerState : Player.Listener {
 
     fun seekTo(positionMs: Long) {
         val safePos = positionMs.coerceAtLeast(0L)
-        updateCacheEligibilityAfterSeek(safePos)
         this.positionMs = safePos
         if (!restoredPendingStream) {
             exoPlayer?.seekTo(safePos)
@@ -1564,38 +1565,6 @@ object MusicPlayerState : Player.Listener {
         TransitionEngine.onUserSeek()
         savePlaybackSession(sync = false)
         if (!isApplyingRemoteSync) IShareSyncManager.onLocalPlaybackEvent()
-    }
-
-    private fun updateCacheEligibilityAfterSeek(positionMs: Long) {
-        val track = currentTrack
-        cacheOnNaturalCompletionTrackId = track?.id?.takeIf {
-            positionMs <= CACHE_FROM_BEGINNING_TOLERANCE_MS &&
-                MusicCacheManager.cachingEnabled.value &&
-                !MusicCacheManager.isTrackCached(it)
-        }
-    }
-
-    private fun cacheCompletedTrackIfEligible() {
-        val track = currentTrack ?: run {
-            cacheOnNaturalCompletionTrackId = null
-            return
-        }
-        val player = exoPlayer
-        val finalPositionMs = maxOf(player?.currentPosition?.coerceAtLeast(0L) ?: 0L, positionMs)
-        val finalDurationMs = player?.duration?.takeIf { it > 0L } ?: durationMs
-        val shouldCache = shouldCacheAfterFullPlayback(
-            activeTrackId = track.id,
-            eligibleTrackId = cacheOnNaturalCompletionTrackId,
-            cachingEnabled = MusicCacheManager.cachingEnabled.value,
-            alreadyCached = MusicCacheManager.isTrackCached(track.id),
-            positionMs = finalPositionMs,
-            durationMs = finalDurationMs,
-        )
-        cacheOnNaturalCompletionTrackId = null
-        if (shouldCache) {
-            Log.i(TAG, "Track completed from its beginning. Adding '${track.title}' to offline cache")
-            MusicCacheManager.cacheTrackOnDemand(track)
-        }
     }
 
     fun adjustVolume(vol: Float) {
@@ -2021,7 +1990,6 @@ object MusicPlayerState : Player.Listener {
             }
             Player.STATE_ENDED -> {
                 com.darkxvenom.itune.data.timetravel.TimeTravelPlaybackTracker.onTrackCompleted()
-                cacheCompletedTrackIfEligible()
                 if (sleepTimerEndOfTrack) {
                     sleepTimerEndOfTrack = false
                     exoPlayer?.pause()
@@ -2045,9 +2013,6 @@ object MusicPlayerState : Player.Listener {
         newPosition: Player.PositionInfo,
         reason: Int
     ) {
-        if (reason == Player.DISCONTINUITY_REASON_SEEK) {
-            updateCacheEligibilityAfterSeek(newPosition.positionMs)
-        }
         val loopedToBeginning = newPosition.positionMs < 2_000L && oldPosition.positionMs > 5_000L
         if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION || loopedToBeginning) {
             com.darkxvenom.itune.audio.LowPassFilterController.onPlaybackStarted(
@@ -2061,7 +2026,6 @@ object MusicPlayerState : Player.Listener {
         Log.e(TAG, "ExoPlayer error: ${error.errorCodeName} - ${error.message}", error)
         val track = currentTrack
         val trackId = track?.id
-        cacheOnNaturalCompletionTrackId = null
         val currentPos = exoPlayer?.currentPosition?.coerceAtLeast(0L) ?: positionMs
         val wasActivelyPlaying = currentPos > 3000L
 
