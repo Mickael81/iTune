@@ -223,6 +223,11 @@ private fun lerpFloat(start: Float, stop: Float, fraction: Float): Float {
     return start + (stop - start) * f
 }
 
+private fun smoothstepSheet(t: Float): Float {
+    val x = t.coerceIn(0f, 1f)
+    return x * x * (3f - 2f * x)
+}
+
 private fun formatTime(ms: Long): String {
     val totalSec = (ms / 1000).coerceAtLeast(0)
     val minutes = totalSec / 60
@@ -511,7 +516,7 @@ fun ITuneMusicPlayer(
     val isSecondaryStyle = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_SECONDARY
     val isFlagshipStyle = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP
     val sp = if (isFlagshipStyle) 1f else liveProgressProvider().coerceIn(0f, 1f)
-    val isSecondaryExpanded = isSecondaryStyle && sp >= 0.5f
+    val isSecondaryExpanded = isSecondaryStyle
     val isAlternateStyle = settingsState.playerStyle != SettingsStore.PLAYER_STYLE_PRIMARY &&
         settingsState.playerStyle != SettingsStore.PLAYER_STYLE_SECONDARY &&
         !isFlagshipStyle
@@ -823,14 +828,18 @@ fun ITuneMusicPlayer(
                 .then(with(AppBackdropRecede) { Modifier.backdropRecedeLayer() })
                 .studioSheetLayer(studioController)
         ) {
-        val universalPanelVisible = !isFlagshipStyle && (!isAlternateStyle || sp < 0.45f || panelProgress > 0.001f)
+        val universalPanelVisible = !isFlagshipStyle && (!isAlternateStyle || sp < 0.85f || panelProgress > 0.001f)
         val headerMorph = if (isAlternateStyle && sp >= 0.45f) 1f else panelProgress
         if (universalPanelVisible) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val baseCollapseAlpha = if (!isAlternateStyle) 1f else (1f - ((sp - 0.16f) / 0.24f).coerceIn(0f, 1f))
+                    val baseCollapseAlpha = if (!isAlternateStyle) {
+                        1f
+                    } else {
+                        1f - ((sp - 0.50f) / 0.32f).coerceIn(0f, 1f)
+                    }
                     alpha = maxOf(baseCollapseAlpha, panelProgress).coerceIn(0f, 1f)
                 }
         ) {
@@ -1145,43 +1154,88 @@ fun ITuneMusicPlayer(
         val fullArtHeight = lerpDp(restingArtHeight, 58.dp, headerMorph).coerceAtLeast(1.dp)
         val fullArtRadius = lerpDp(restingArtRadius, 6.dp, progressClamped).coerceAtLeast(0.dp)
 
-        val miniArtStart = 10.dp
-        val miniArtTop = 10.dp
-        val miniArtWidth = 38.dp
-        val miniArtHeight = 38.dp
-        val miniArtRadius = 4.dp
+        // Exact FloatingMiniPlayer thumbnail geometry in screen/window space
+        val miniPillLeftPx = miniPlayerRectPx?.left ?: with(density) { 14.dp.toPx() }
+        val miniPillWidthPx = miniPlayerRectPx?.width?.takeIf { it > 1f }
+            ?: with(density) { (boxMaxWidth - 28.dp).toPx() }.coerceAtLeast(1f)
+        val miniPillHeightPx = miniPlayerRectPx?.height?.takeIf { it > 1f }
+            ?: with(density) { 54.dp.toPx() }
+        val miniPillTopPx = miniPlayerRectPx?.top
+            ?: (with(density) { (boxMaxHeight - navBottomDp - 68.dp).toPx() } - miniPillHeightPx)
+        val miniArtSizePx = with(density) { 36.dp.toPx() }
+        val miniArtStartPx = miniPillLeftPx + with(density) { 10.dp.toPx() }
+        val miniArtTopPx = miniPillTopPx + (miniPillHeightPx - miniArtSizePx) * 0.5f
+        val miniArtRadiusPx = with(density) { 10.dp.toPx() }
 
-        val artStart = lerpDp(miniArtStart, fullArtStart, sp)
-        val artTop = lerpDp(miniArtTop, fullArtTop, sp)
-        val artWidth = lerpDp(miniArtWidth, fullArtWidth, sp)
-        val artHeight = lerpDp(miniArtHeight, fullArtHeight, sp)
-        val artRadius = lerpDp(miniArtRadius, fullArtRadius, sp).coerceAtLeast(0.dp)
+        val fullArtStartPx = with(density) { fullArtStart.toPx() }
+        val fullArtTopPx = with(density) { fullArtTop.toPx() }
+        val fullArtWidthPx = with(density) { fullArtWidth.toPx() }.coerceAtLeast(1f)
+        val fullArtHeightPx = with(density) { fullArtHeight.toPx() }.coerceAtLeast(1f)
+        val fullArtRadiusPx = with(density) { fullArtRadius.toPx() }
 
+        val easedSp = smoothstepSheet(sp)
+        val cornerNorm = (sp / 0.85f).coerceIn(0f, 1f)
         val effectiveScale = if (coverZoomProgress < 0.5f) squarePlayPauseScale else 1.0f
 
+        val coverWindowShape = remember {
+            object : androidx.compose.ui.graphics.Shape {
+                var width = 1f
+                var height = 1f
+                var cornerPx = 0f
+                override fun createOutline(
+                    size: androidx.compose.ui.geometry.Size,
+                    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                    density: androidx.compose.ui.unit.Density,
+                ): androidx.compose.ui.graphics.Outline {
+                    val w = width.coerceAtLeast(1f)
+                    val h = height.coerceAtLeast(1f)
+                    val c = cornerPx.coerceAtLeast(0f)
+                    val rect = androidx.compose.ui.geometry.Rect(0f, 0f, w, h)
+                    return if (c <= 0.5f) {
+                        androidx.compose.ui.graphics.Outline.Rectangle(rect)
+                    } else {
+                        androidx.compose.ui.graphics.Outline.Rounded(
+                            androidx.compose.ui.geometry.RoundRect(rect, androidx.compose.ui.geometry.CornerRadius(c, c)),
+                        )
+                    }
+                }
+            }
+        }
+
         val isCanvasActive = !isAlternateStyle && (canvas != null && (canvasRendered || canvasCover.floatValue > 0.05f)) && headerMorph < 0.85f
+        val altArtFade = if (!isAlternateStyle || isPanelOpen) 1f else (1f - ((sp - 0.48f) / 0.30f).coerceIn(0f, 1f))
+        val artCornerNowDp = with(density) {
+            lerpFloat(miniArtRadiusPx, fullArtRadiusPx, smoothstepSheet(cornerNorm)).toDp()
+        }
         Box(
             modifier = Modifier
                 .zIndex(if (isCanvasActive) 1f else 35f)
-                .offset { IntOffset(artStart.roundToPx(), artTop.roundToPx()) }
-                .size(width = artWidth, height = artHeight)
+                .size(width = fullArtWidth, height = fullArtHeight)
                 .graphicsLayer {
+                    val aL = lerpFloat(miniArtStartPx, fullArtStartPx, easedSp)
+                    val aT = lerpFloat(miniArtTopPx, fullArtTopPx, easedSp)
+                    val aW = lerpFloat(miniArtSizePx, fullArtWidthPx, easedSp).coerceAtLeast(1f)
+                    val aH = lerpFloat(miniArtSizePx, fullArtHeightPx, easedSp).coerceAtLeast(1f)
+                    val sx = (aW / fullArtWidthPx).coerceAtLeast(0.01f)
+                    val cornerPx = lerpFloat(miniArtRadiusPx, fullArtRadiusPx, smoothstepSheet(cornerNorm)).coerceAtLeast(0f)
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                    translationX = aL
+                    translationY = aT
+                    scaleX = sx * effectiveScale
+                    scaleY = sx * effectiveScale
+                    coverWindowShape.width = fullArtWidthPx
+                    coverWindowShape.height = (aH / sx).coerceIn(1f, fullArtHeightPx)
+                    coverWindowShape.cornerPx = cornerPx / sx
+                    shape = coverWindowShape
+                    clip = true
                     val handoff = if (isCanvasActive) 1.0f else (canvasCover.floatValue * (1f - headerMorph * 2f).coerceIn(0f, 1f) *
                         ((sp - 0.35f) / 0.65f).coerceIn(0f, 1f))
-                    alpha = if (isCanvasActive && headerMorph < 0.1f) 0f else (1f - handoff).coerceIn(0f, 1f)
-                    scaleX = effectiveScale
-                    scaleY = effectiveScale
+                    alpha = if (isCanvasActive && headerMorph < 0.1f) 0f else ((1f - handoff) * altArtFade).coerceIn(0f, 1f)
                 }
-                .shadow(
-                    elevation = lerpDp(16.dp, 0.dp, coverZoomProgress) * (1f - headerMorph) * sp,
-                    shape = RoundedCornerShape(artRadius),
-                    clip = false
-                )
-                .clip(RoundedCornerShape(artRadius))
                 .border(
                     width = 0.8.dp,
                     color = Color.White.copy(alpha = (0.24f * (1f - coverZoomProgress) * (1f - headerMorph) * sp).coerceIn(0f, 1f)),
-                    shape = RoundedCornerShape(artRadius)
+                    shape = RoundedCornerShape(artCornerNowDp),
                 )
                 .then(
                     if (headerMorph > 0.85f) {
@@ -1189,7 +1243,7 @@ fun ITuneMusicPlayer(
                             .border(
                                 width = 1.dp,
                                 color = Color.White.copy(alpha = (0.22f * headerMorph).coerceIn(0f, 1f)),
-                                shape = RoundedCornerShape(artRadius),
+                                shape = RoundedCornerShape(artCornerNowDp),
                             )
                             .clickable {
                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -1321,6 +1375,9 @@ fun ITuneMusicPlayer(
             }
         }
 
+        val fullElementsAlpha = smoothstepSheet(((sp - 0.34f) / 0.56f).coerceIn(0f, 1f))
+        val fullElementsTransY = 0f
+
         val fullTitleStartPx = lerpFloat(with(density) { 24.dp.toPx() }, with(density) { 96.dp.toPx() }, headerMorph)
         // Center Title + Artist vertically against the 58dp header avatar (centerY = statusBarTopDp + 63dp)
         val fullTitleTopPx = lerpFloat(startTitleTopPx, with(density) { (statusBarTopDp + 43.dp).toPx() }, headerMorph)
@@ -1330,21 +1387,15 @@ fun ITuneMusicPlayer(
         val fullArtistFontSize = lerpSp(15.sp, 13.5.sp, progressClamped)
         val fullArtistTargetLineHeight = lerpSp(19.sp, 17.sp, progressClamped)
 
-        val miniTitleStartPx = with(density) { 58.dp.toPx() }
-        val miniTitleTopPx = with(density) { 10.dp.toPx() }
-        val miniTitleEndPx = with(density) { 86.dp.toPx() }
-        val miniTitleFontSize = 14.sp
-        val miniArtistFontSize = 12.sp
+        val curTitleTopPx = fullTitleTopPx
+        val curTitleLeftPx = fullTitleStartPx
+        val curTitleEndPx = fullTitleEndPx
 
-        val curTitleTopPx = lerpFloat(miniTitleTopPx, fullTitleTopPx, sp)
-        val curTitleLeftPx = lerpFloat(miniTitleStartPx, fullTitleStartPx, sp)
-        val curTitleEndPx = lerpFloat(miniTitleEndPx, fullTitleEndPx, sp)
-
-        val curTitleFontSize = lerpSp(miniTitleFontSize, fullTitleFontSize, sp)
-        val curTitleLineHeight = lerpSp(18.sp, fullTitleTargetLineHeight, sp)
-        val curArtistFontSize = lerpSp(miniArtistFontSize, fullArtistFontSize, sp)
-        val curArtistLineHeight = lerpSp(15.sp, fullArtistTargetLineHeight, sp)
-        val curArtistAlpha = lerpFloat(0.65f, 0.72f, sp).coerceIn(0f, 1f)
+        val curTitleFontSize = fullTitleFontSize
+        val curTitleLineHeight = fullTitleTargetLineHeight
+        val curArtistFontSize = fullArtistFontSize
+        val curArtistLineHeight = fullArtistTargetLineHeight
+        val curArtistAlpha = 0.72f
         val curTitleWidthDp = with(density) { (boxMaxWidth.toPx() - curTitleLeftPx - curTitleEndPx).coerceAtLeast(0f).toDp() }
 
         Box(
@@ -1352,12 +1403,12 @@ fun ITuneMusicPlayer(
                 .zIndex(45f)
                 .offset { IntOffset(curTitleLeftPx.roundToInt(), curTitleTopPx.roundToInt()) }
                 .graphicsLayer {
+                    alpha = fullElementsAlpha
                     translationY = (canvasSlideDownPx + compactTitleNudgePx) * (1f - headerMorph) * sp
                 }
                 .width(curTitleWidthDp)
                 .height(
                     when {
-                        sp < 0.5f -> 38.dp
                         headerMorph >= 0.80f -> 48.dp
                         isSecondaryExpanded -> 84.dp
                         else -> 96.dp
@@ -1460,7 +1511,7 @@ fun ITuneMusicPlayer(
                 )
 
                 AnimatedVisibility(
-                    visible = !isSecondaryExpanded && sp >= 0.5f && headerMorph < 0.80f && canvasMinimizeProgress < 0.85f,
+                    visible = !isSecondaryExpanded && headerMorph < 0.80f && canvasMinimizeProgress < 0.85f,
                     enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 3 },
                     exit = fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it / 3 }
                 ) {
@@ -1581,100 +1632,73 @@ fun ITuneMusicPlayer(
         }
         }
 
-        // ── 5c. Continuous Morphing Play/Pause & Next Buttons ──
-        // Smoothly glides and scales between top-right mini player position and center full player playback row
+        // ── 5c. Stationary MiniPlayer Chrome Crossfade (0..0.45 sheetProgress) ──
+        // Matches Flagship's clean MiniPlayer crossfade: controls inside full player stay locked in one line
+        // and never fly diagonally while thumbnail morphs straight into MiniPlayer.
+        if (sp < 0.45f) {
+            val miniTextLeftPx = miniArtStartPx + miniArtSizePx + with(density) { 12.dp.toPx() }
+            val miniTrailPx = with(density) { 8.dp.toPx() }
+            val miniRowWidthDp = with(density) {
+                ((miniPillLeftPx + miniPillWidthPx) - miniTextLeftPx - miniTrailPx).coerceAtLeast(40f).toDp()
+            }
+            val miniRowHeightDp = with(density) { miniPillHeightPx.toDp() }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .zIndex(42f)
+                    .size(width = miniRowWidthDp, height = miniRowHeightDp)
+                    .graphicsLayer {
+                        translationX = miniTextLeftPx
+                        translationY = miniPillTopPx
+                        alpha = (1f - sp / 0.36f).coerceIn(0f, 1f)
+                    },
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = track.title.ifBlank { "No Title" },
+                        color = Color.White,
+                        fontFamily = SFProDisplay,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (displayArtists.isNotBlank()) {
+                        Text(
+                            text = displayArtists,
+                            color = Color.White.copy(alpha = 0.66f),
+                            fontFamily = SFProDisplay,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(6.dp))
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp)) {
+                    Image(
+                        painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(Color.White),
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp)) {
+                    Image(
+                        painter = painterResource(R.drawable.skip_next),
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(Color.White.copy(alpha = if (MusicPlayerState.hasNextTrack()) 1f else 0.38f)),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+
         val panelControlsTransY = if (isPanelOpen) controlsTranslationY else 0f
         val panelControlsAlpha = if (isPanelOpen) controlsAlpha else 1f
         val canSkipPrevious = MusicPlayerState.hasPreviousTrack()
         val canSkipNext = MusicPlayerState.hasNextTrack()
-
-        val fallbackPlayTopPx = with(density) { (boxMaxHeight - 210.dp - navBottomDp).toPx() }
-        val fullPlayTopPx = if (playerControlsVisualTopPx > 0f) playerControlsVisualTopPx else fallbackPlayTopPx
-
-        val miniPlayLeftPx = with(density) { (boxMaxWidth - 84.dp).toPx() }
-        val miniPlayTopPx = with(density) { 11.dp.toPx() }
-        val fullPlayLeftPx = with(density) { (boxMaxWidth / 2 - 36.dp).toPx() }
-
-        val miniNextLeftPx = with(density) { (boxMaxWidth - 44.dp).toPx() }
-        val miniNextTopPx = with(density) { 11.dp.toPx() }
-        val fallbackNextLeftPx = with(density) { (boxMaxWidth / 2 + 76.dp).toPx() }
-        val fullNextLeftPx = if (playerNextVisualLeftPx > 0f) playerNextVisualLeftPx else fallbackNextLeftPx
-        val fullNextTopPx = if (playerNextVisualTopPx > 0f) playerNextVisualTopPx else fullPlayTopPx
-
-        val curPlayLeftPx = lerpFloat(miniPlayLeftPx, fullPlayLeftPx, sp)
-        val curPlayTopPx = lerpFloat(miniPlayTopPx, fullPlayTopPx + panelControlsTransY, sp)
-        val curPlaySizeDp = lerpDp(36.dp, 72.dp, sp)
-        val curPlayIconSizeDp = lerpDp(24.dp, 48.dp, sp)
-
-        val curNextLeftPx = lerpFloat(miniNextLeftPx, fullNextLeftPx, sp)
-        val curNextTopPx = lerpFloat(miniNextTopPx, fullNextTopPx + panelControlsTransY, sp)
-        val curNextSizeDp = lerpDp(36.dp, 72.dp, sp)
-        val curNextIconSizeDp = lerpDp(22.dp, 52.dp, sp)
-
-        // Morphing Play/Pause Button
-        Box(
-            modifier = Modifier
-                .zIndex(40f)
-                .offset { IntOffset(curPlayLeftPx.roundToInt(), curPlayTopPx.roundToInt()) }
-                .size(curPlaySizeDp)
-                .graphicsLayer {
-                    alpha = panelControlsAlpha
-                    translationY = canvasSlideDownPx * (1f - panelProgress) * sp
-                }
-                .clip(CircleShape)
-                .clickable {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    onLyricsInteraction()
-                    MusicPlayerState.togglePlayPause()
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            if (isLoading && !isPlaying) {
-                CircularProgressIndicator(
-                    color = Color.White,
-                    strokeWidth = lerpDp(2.dp, 3.dp, sp),
-                    modifier = Modifier.size(curPlayIconSizeDp * 0.85f)
-                )
-            } else {
-                Image(
-                    painter = painterResource(
-                        if (isPlaying) R.drawable.pause else R.drawable.play
-                    ),
-                    contentDescription = if (isPlaying) "Pause" else "Play",
-                    colorFilter = ColorFilter.tint(Color.White),
-                    modifier = Modifier.size(curPlayIconSizeDp)
-                )
-            }
-        }
-
-        // Morphing Next Button
-        Box(
-            modifier = Modifier
-                .zIndex(40f)
-                .offset { IntOffset(curNextLeftPx.roundToInt(), curNextTopPx.roundToInt()) }
-                .size(curNextSizeDp)
-                .graphicsLayer {
-                    alpha = panelControlsAlpha * if (canSkipNext) 1f else 0.38f
-                    translationY = canvasSlideDownPx * (1f - panelProgress) * sp
-                }
-                .clip(CircleShape)
-                .clickable(enabled = canSkipNext) {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    onLyricsInteraction()
-                    MusicPlayerState.skipNext()
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = painterResource(R.drawable.skip_next),
-                contentDescription = stringResource(R.string.ui_next),
-                colorFilter = ColorFilter.tint(Color.White),
-                modifier = Modifier.size(curNextIconSizeDp)
-            )
-        }
-
-        val fullElementsAlpha = ((sp - 0.22f) / 0.78f).coerceIn(0f, 1f)
-        val fullElementsTransY = (1f - sp) * with(density) { 50.dp.toPx() }
 
         val isFavorite = MusicPlayerState.isFavorite(track.id)
 
@@ -2053,13 +2077,46 @@ fun ITuneMusicPlayer(
                     )
                 }
 
-                // Layout Placeholder for Morphing Play / Pause
-                Spacer(modifier = Modifier.size(72.dp))
-
-                // Layout Placeholder for Morphing Next
-                Spacer(
+                // Play / Pause (72dp touch target, 48dp icon — locked inline with Previous & Next)
+                Box(
                     modifier = Modifier
                         .size(72.dp)
+                        .graphicsLayer { alpha = panelControlsAlpha }
+                        .clip(CircleShape)
+                        .clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onLyricsInteraction()
+                            MusicPlayerState.togglePlayPause()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isLoading && !isPlaying) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(40.dp),
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            colorFilter = ColorFilter.tint(Color.White),
+                            modifier = Modifier.size(48.dp),
+                        )
+                    }
+                }
+
+                // Next (72dp touch target, 52dp icon — locked inline with Previous & Play/Pause)
+                IconButton(
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onLyricsInteraction()
+                        MusicPlayerState.skipNext()
+                    },
+                    enabled = canSkipNext,
+                    modifier = Modifier
+                        .size(72.dp)
+                        .graphicsLayer { alpha = panelControlsAlpha * if (canSkipNext) 1f else 0.38f }
                         .onGloballyPositioned { coords ->
                             val root = rootBoxCoords
                             if (canvasMinimizeProgress < 0.01f && root != null && root.isAttached && coords.isAttached) {
@@ -2071,8 +2128,15 @@ fun ITuneMusicPlayer(
                                     playerNextVisualTopPx = pos.y
                                 }
                             }
-                        }
-                )
+                        },
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.skip_next),
+                        contentDescription = stringResource(R.string.ui_next),
+                        colorFilter = ColorFilter.tint(Color.White),
+                        modifier = Modifier.size(52.dp),
+                    )
+                }
             }
 
             // Collapsible Lower Deck (Volume + Bottom Actions + Output label) — slides away cleanly in minimized Canvas mode
@@ -2339,13 +2403,13 @@ fun ITuneMusicPlayer(
                     .zIndex(68f),
             )
         }
-        if (isAlternateStyle && sp >= 0.30f && panelProgress < 0.999f) {
+        if (isAlternateStyle && sp >= 0.36f && panelProgress < 0.999f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(68f)
                     .graphicsLayer {
-                        alpha = ((sp - 0.30f) / 0.25f).coerceIn(0f, 1f) * (1f - panelProgress)
+                        alpha = smoothstepSheet(((sp - 0.36f) / 0.46f).coerceIn(0f, 1f)) * (1f - panelProgress)
                     }
             ) {
                 CompositionLocalProvider(

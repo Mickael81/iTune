@@ -676,12 +676,10 @@ fun HomeScreen(
         val screenWidthPx = with(density) { screenWidthDp.toPx() }
         val screenHeightPx = with(density) { screenHeightDp.toPx() }
 
-        val sheetMorph = rememberSheetMorph(
-            gentleSpring = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP || !settingsState.animationsEnabled,
-        ) { expanded ->
+        val sheetMorph = rememberSheetMorph(gentleSpring = true) { expanded ->
             MusicPlayerState.expanded = expanded
         }
-        val radioSheetMorph = rememberSheetMorph { expanded ->
+        val radioSheetMorph = rememberSheetMorph(gentleSpring = true) { expanded ->
             OnlineRadioController.setPlayerExpanded(expanded)
         }
 
@@ -1787,10 +1785,18 @@ fun HomeScreen(
                     derivedStateOf { sheetMorph.progress.value > 0.001f }
                 }
                 if (pVisible) {
-                    val miniLeftPx = with(density) { 14.dp.toPx() }
-                    val miniWidthPx = with(density) { (screenWidthDp - 28.dp).toPx() }
-                    val miniHeightPx = with(density) { 54.dp.toPx() }
-                    val miniRadiusPx = with(density) { 27.dp.toPx() }
+                    val fallbackLeftPx = with(density) { 14.dp.toPx() }
+                    val fallbackWidthPx = with(density) { (screenWidthDp - 28.dp).toPx() }.coerceAtLeast(1f)
+                    val miniLeftPx = if (miniPlayerSlotWidthPx > 0f) miniPlayerSlotLeftPx + fallbackLeftPx else fallbackLeftPx
+                    val miniWidthPx = if (miniPlayerSlotWidthPx > 0f) (miniPlayerSlotWidthPx - fallbackLeftPx * 2f).coerceAtLeast(1f) else fallbackWidthPx
+                    val miniHeightPx = if (miniPlayerSlotHeightPx > 0f) miniPlayerSlotHeightPx else with(density) { 54.dp.toPx() }
+                    val miniRadiusPx = miniHeightPx * 0.5f
+                    val nonFlagshipMiniRect = androidx.compose.ui.geometry.Rect(
+                        left = miniLeftPx,
+                        top = targetMiniTopPx,
+                        right = miniLeftPx + miniWidthPx,
+                        bottom = targetMiniTopPx + miniHeightPx,
+                    )
                     val sheetWindowShape = remember {
                         object : Shape {
                             var left = 0f
@@ -1819,13 +1825,15 @@ fun HomeScreen(
                             .fillMaxSize()
                             .graphicsLayer {
                                 val p = sheetMorph.progress.value.coerceIn(0f, 1f)
+                                val cornerNorm = (p / 0.85f).coerceIn(0f, 1f)
+                                val cornerEased = cornerNorm * cornerNorm * (3f - 2f * cornerNorm)
                                 sheetWindowShape.left = lerpFloat(miniLeftPx, 0f, p)
                                 sheetWindowShape.top = lerpFloat(targetMiniTopPx, 0f, p)
                                 sheetWindowShape.width = lerpFloat(miniWidthPx, screenWidthPx, p)
                                 sheetWindowShape.height = lerpFloat(miniHeightPx, screenHeightPx, p)
-                                sheetWindowShape.radiusPx = lerpFloat(miniRadiusPx, 0f, p)
+                                sheetWindowShape.radiusPx = lerpFloat(miniRadiusPx, 0f, cornerEased)
                                 shape = sheetWindowShape
-                                clip = true
+                                clip = p < 0.999f || sheetWindowShape.radiusPx > 0.5f
                                 shadowElevation = lerpFloat(16.dp.toPx(), 0f, p)
                             }
                             .background(Color.Black)
@@ -1841,6 +1849,7 @@ fun HomeScreen(
                         ITuneMusicPlayer(
                             sheetProgress = 1f,
                             sheetProgressProvider = { sheetMorph.progress.value },
+                            miniPlayerRectPx = nonFlagshipMiniRect,
                             onCollapse = {
                                 MusicPlayerState.expanded = false
                             },
