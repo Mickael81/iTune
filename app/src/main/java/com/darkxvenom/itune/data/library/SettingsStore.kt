@@ -277,6 +277,71 @@ object SettingsStore {
     const val KEY_LYRICS_ANIMATION_STYLE = "lyrics_animation_style"
     const val LYRICS_ANIM_CLASSIC = "Classic"
     const val LYRICS_ANIM_APPLE = "Apple"
+    const val LYRICS_ANIM_WAVE = "Wave"
+    const val LYRICS_ANIM_RISE = "Rise"
+    const val LYRICS_ANIM_PLAIN = "Plain"
+
+    data class LyricsMotionSpec(
+        val styleKey: String,
+        val risesWords: Boolean,
+        val usesWaveShader: Boolean,
+        val shaded: Boolean,
+        val isKaraokeSweep: Boolean,
+    )
+
+    fun lyricsMotionSpec(style: String): LyricsMotionSpec = when (normalizeLyricsAnimationStyle(style)) {
+        LYRICS_ANIM_APPLE -> LyricsMotionSpec(
+            styleKey = LYRICS_ANIM_APPLE,
+            risesWords = true,
+            usesWaveShader = false,
+            shaded = true,
+            isKaraokeSweep = true,
+        )
+        LYRICS_ANIM_WAVE -> LyricsMotionSpec(
+            styleKey = LYRICS_ANIM_WAVE,
+            risesWords = false,
+            usesWaveShader = true,
+            shaded = true,
+            isKaraokeSweep = true,
+        )
+        LYRICS_ANIM_RISE -> LyricsMotionSpec(
+            styleKey = LYRICS_ANIM_RISE,
+            risesWords = true,
+            usesWaveShader = false,
+            shaded = false,
+            isKaraokeSweep = true,
+        )
+        LYRICS_ANIM_PLAIN -> LyricsMotionSpec(
+            styleKey = LYRICS_ANIM_PLAIN,
+            risesWords = false,
+            usesWaveShader = false,
+            shaded = false,
+            isKaraokeSweep = true,
+        )
+        else -> LyricsMotionSpec(
+            styleKey = LYRICS_ANIM_CLASSIC,
+            risesWords = false,
+            usesWaveShader = false,
+            shaded = false,
+            isKaraokeSweep = false,
+        )
+    }
+
+    fun lyricsAnimationLabel(style: String): String = when (normalizeLyricsAnimationStyle(style)) {
+        LYRICS_ANIM_APPLE -> "Word Glow"
+        LYRICS_ANIM_WAVE -> "Fluid Wave"
+        LYRICS_ANIM_RISE -> "Crisp Rise"
+        LYRICS_ANIM_PLAIN -> "Plain Sweep"
+        else -> "Classic Flow"
+    }
+
+    fun lyricsAnimationSummary(style: String): String = when (normalizeLyricsAnimationStyle(style)) {
+        LYRICS_ANIM_APPLE -> "Words rise as sung, held notes swell & glow, lines cascade"
+        LYRICS_ANIM_WAVE -> "Traveling wave & bloom glide across sung letters"
+        LYRICS_ANIM_RISE -> "Word rise, note swell & cascade without bloom shader"
+        LYRICS_ANIM_PLAIN -> "Clean word-by-word karaoke color sweep without glow or wave"
+        else -> "Classic line-by-line highlight and gentle scaling"
+    }
     const val KEY_STANDBY_CLOCK_FACE = "standby_clock_face"
     const val STANDBY_CLOCK_BIG = "Big"
     const val STANDBY_CLOCK_STACKED = "Stacked"
@@ -858,8 +923,18 @@ object SettingsStore {
         else -> PLAYER_STYLE_PRIMARY
     }
 
-    private fun normalizeLyricsAnimationStyle(value: String): String =
-        if (value.equals(LYRICS_ANIM_APPLE, ignoreCase = true)) LYRICS_ANIM_APPLE else LYRICS_ANIM_CLASSIC
+    fun normalizeLyricsAnimationStyle(value: String): String = when {
+        value.equals(LYRICS_ANIM_APPLE, ignoreCase = true) ||
+            value.equals("Motion", ignoreCase = true) ||
+            value.equals("Style 1", ignoreCase = true) -> LYRICS_ANIM_APPLE
+        value.equals(LYRICS_ANIM_WAVE, ignoreCase = true) ||
+            value.equals("Legacy", ignoreCase = true) ||
+            value.equals("Style 2", ignoreCase = true) -> LYRICS_ANIM_WAVE
+        value.equals(LYRICS_ANIM_RISE, ignoreCase = true) ||
+            value.equals("Boring", ignoreCase = true) -> LYRICS_ANIM_RISE
+        value.equals(LYRICS_ANIM_PLAIN, ignoreCase = true) -> LYRICS_ANIM_PLAIN
+        else -> LYRICS_ANIM_CLASSIC
+    }
 
     private fun normalizeStandbyClockFace(value: String): String = when {
         value.equals(STANDBY_CLOCK_STACKED, ignoreCase = true) -> STANDBY_CLOCK_STACKED

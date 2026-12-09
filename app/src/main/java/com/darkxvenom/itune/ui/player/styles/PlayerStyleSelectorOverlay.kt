@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -1322,8 +1323,15 @@ private fun PlayerStyleCustomizeSheet(
             Spacer(Modifier.height(12.dp))
             CustomizeChipsRow(
                 label = "Lyrics Animation Style",
-                options = listOf(SettingsStore.LYRICS_ANIM_CLASSIC, SettingsStore.LYRICS_ANIM_APPLE),
+                options = listOf(
+                    SettingsStore.LYRICS_ANIM_APPLE,
+                    SettingsStore.LYRICS_ANIM_WAVE,
+                    SettingsStore.LYRICS_ANIM_RISE,
+                    SettingsStore.LYRICS_ANIM_PLAIN,
+                    SettingsStore.LYRICS_ANIM_CLASSIC,
+                ),
                 selected = state.lyricsAnimationStyle,
+                displayOf = { SettingsStore.lyricsAnimationLabel(it) },
                 onSelect = { SettingsStore.setString(context, SettingsStore.KEY_LYRICS_ANIMATION_STYLE, it) },
             )
 
@@ -1363,6 +1371,7 @@ private fun CustomizeChipsRow(
     label: String,
     options: List<String>,
     selected: String,
+    displayOf: (String) -> String = { it },
     onSelect: (String) -> Unit,
 ) {
     Column {
@@ -1374,20 +1383,27 @@ private fun CustomizeChipsRow(
             fontSize = 13.sp,
         )
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        val scrollable = options.size > 3
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (scrollable) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+        ) {
             options.forEach { option ->
                 val active = option.equals(selected, ignoreCase = true)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .weight(1f)
+                        .then(if (scrollable) Modifier else Modifier.weight(1f))
                         .height(36.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (active) Color.White else Color.White.copy(alpha = 0.10f))
-                        .clickable { onSelect(option) },
+                        .clickable { onSelect(option) }
+                        .padding(horizontal = if (scrollable) 14.dp else 4.dp),
                 ) {
                     Text(
-                        text = option,
+                        text = displayOf(option),
                         color = if (active) Color.Black else Color.White,
                         fontFamily = SFProDisplay,
                         fontWeight = FontWeight.SemiBold,

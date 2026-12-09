@@ -1597,6 +1597,9 @@ private fun StandbyLyricsTilePage(
     modifier: Modifier,
 ) {
     val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
+    val motionSpec = remember(settingsState.lyricsAnimationStyle) {
+        SettingsStore.lyricsMotionSpec(settingsState.lyricsAnimationStyle)
+    }
     val entries = rememberStyleLyricsEntries()
     val pos = rememberLyricsPosition(rememberLivePosition(animated = live, active = live))
     val activeIdx by remember(entries, pos) {
@@ -1623,14 +1626,16 @@ private fun StandbyLyricsTilePage(
     val initialRow = remember(entries) { activeIdx.coerceIn(0, (entries.size - 1).coerceAtLeast(0)) }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialRow)
     val stagger = remember(entries) { AppleLyricsStagger(entries.size + 1) }
-    LaunchedEffect(stagger) { stagger.run() }
+    LaunchedEffect(stagger, motionSpec.risesWords) {
+        if (motionSpec.risesWords) stagger.run()
+    }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val restingOffset = maxHeight * 0.30f
         val bottomPadding = maxHeight * 0.60f
         val restingPx = with(density) { restingOffset.roundToPx() }
 
-        LaunchedEffect(entries, listState, restingPx) {
+        LaunchedEffect(entries, listState, restingPx, motionSpec.risesWords) {
             snapshotFlow { activeIdx }.collectLatest { target ->
                 if (target !in entries.indices) return@collectLatest
                 snapshotFlow { listState.layoutInfo.viewportSize.height }.first { it > 0 }
@@ -1648,7 +1653,9 @@ private fun StandbyLyricsTilePage(
                 val current = visible.offset - layoutInfo.viewportStartOffset
                 val distance = (current - restingPx).toFloat()
                 if (abs(distance) <= 1f) return@collectLatest
-                stagger.anchorRow = target
+                if (motionSpec.risesWords) {
+                    stagger.anchorRow = target
+                }
                 listState.scroll {
                     var previous = 0f
                     animate(
@@ -1658,7 +1665,7 @@ private fun StandbyLyricsTilePage(
                     ) { value, _ ->
                         val consumed = scrollBy(value - previous)
                         previous += consumed
-                        if (consumed != 0f) {
+                        if (consumed != 0f && motionSpec.risesWords) {
                             for (item in listState.layoutInfo.visibleItemsInfo) {
                                 if (item.index > target) stagger.holdBack(item.index, consumed * 0.35f)
                             }
@@ -1718,7 +1725,8 @@ private fun StandbyLyricsTilePage(
                         replaceOriginal = settingsState.lyricsReplaceOriginal && !entry.translatedText.isNullOrBlank(),
                         fontSize = 32.sp,
                         lineHeight = 40.sp,
-                        staggerLagProvider = { stagger.lagOf(idx) },
+                        animationStyle = motionSpec.styleKey,
+                        staggerLagProvider = { if (motionSpec.risesWords) stagger.lagOf(idx) else 0f },
                         onClick = { if (live) MusicPlayerState.seekTo(entry.time) },
                         onLongClick = {},
                         modifier = Modifier.padding(start = 4.dp, end = 22.dp, top = 8.dp, bottom = 8.dp),

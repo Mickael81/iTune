@@ -227,10 +227,89 @@ private const val GlowAttackFraction = 0.35f
 private const val GlowReleaseFraction = 0.30f
 private const val BackingLeadInSec = 0.35
 private const val BackingTailSec = 0.60
+private const val WaveCutoff = 0.02f
 private const val WaveHeadStepPx = 0.5f
 private const val WaveAmpStep = 0.02f
+private const val WaveCharsBehind = 4f
+private const val WaveCharsAhead = 3f
+private const val LegacyWaveLiftPx = 4.5f
+private const val LegacyWaveZoom = 0.09f
 private const val WordBoxPadPx = 3f
 private val WhitespaceRun = Regex("\\s{2,}")
+
+private const val LegacyWaveAgsl = """
+uniform shader content;
+uniform float headX;
+uniform float spanBehind;
+uniform float spanAhead;
+uniform float liftPx;
+uniform float zoomAmt;
+uniform float baseY;
+uniform float lineTop;
+uniform float lineBottom;
+uniform float bloom;
+uniform float bloomR;
+uniform float bloomLag;
+uniform float bloomSpan;
+uniform float highQuality;
+uniform float prevTop;
+uniform float prevBottom;
+uniform float prevEnd;
+uniform float prevBaseY;
+uniform float hasPrev;
+uniform float lineStart;
+uniform float flowDir;
+uniform float2 layerSize;
+
+half4 sampleIn(float2 p) {
+    if (p.x < 0.0 || p.y < 0.0 || p.x > layerSize.x || p.y > layerSize.y) return half4(0.0);
+    return content.eval(p);
+}
+
+half4 main(float2 coord) {
+    float onCur  = (coord.y < lineTop || coord.y > lineBottom) ? 0.0 : 1.0;
+    float onPrev = (hasPrev < 0.5 || coord.y < prevTop || coord.y > prevBottom) ? 0.0 : 1.0;
+    float onLine = max(onCur, onPrev);
+
+    float dxCur  = (coord.x - headX) * flowDir;
+    float dxPrev = -((prevEnd - coord.x) + (headX - lineStart)) * flowDir;
+    float dx = onPrev > 0.5 ? dxPrev : dxCur;
+    float bY = onPrev > 0.5 ? prevBaseY : baseY;
+
+    float span = dx < 0.0 ? spanBehind : spanAhead;
+    float a = min(1.0, abs(dx) / max(span, 1.0));
+    float w = 1.0 - a;
+    float bell = w * w * (3.0 - 2.0 * w) * onLine;
+
+    float2 p = coord;
+    p.y += liftPx * bell;
+    p.y = bY + (p.y - bY) / (1.0 + zoomAmt * bell);
+
+    half4 c = sampleIn(p);
+
+    if (bloom > 0.0 && onLine > 0.0) {
+        float bdx = dx + bloomLag;
+        float ba = min(1.0, abs(bdx) / max(bloomSpan, 1.0));
+        float bw = 1.0 - ba;
+        float bbell = bw * bw * (3.0 - 2.0 * bw) * onLine;
+
+        half4 b = sampleIn(p + float2(bloomR, bloomR))
+                + sampleIn(p + float2(bloomR, -bloomR))
+                + sampleIn(p + float2(-bloomR, bloomR))
+                + sampleIn(p + float2(-bloomR, -bloomR));
+        half weight = 0.25;
+        if (highQuality > 0.5) {
+            b += sampleIn(p + float2(bloomR, 0.0))
+               + sampleIn(p - float2(bloomR, 0.0))
+               + sampleIn(p + float2(0.0, bloomR))
+               + sampleIn(p - float2(0.0, bloomR));
+            weight = 0.125;
+        }
+        c += b * (bloom * bbell * weight);
+    }
+    return c;
+}
+"""
 
 private const val BloomAgsl = """
 uniform shader content;
@@ -339,6 +418,7 @@ private fun TextLayoutResult.lineEndX(line: Int, rtl: Boolean): Float =
     if (rtl) getLineLeft(line) else getLineRight(line)
 
 private var sharedBloomShader: Any? = null
+private var sharedLegacyWaveShader: Any? = null
 
 private class BloomEffectCache {
     private var lastHead = Int.MIN_VALUE
@@ -917,6 +997,112 @@ private fun rememberBloomModifier(
 }
 
 @Composable
+private fun rememberLegacyWaveModifier(
+    layoutHolder: Array<TextLayoutResult?>,
+    head: KaraokeHead,
+    textLength: Int,
+    amplitudeProvider: () -> Float,
+    highBloom: Boolean = true,
+    bleed: Dp = AppleMotionBleed,
+    pixelScale: Float = 1f,
+): Modifier {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        return Modifier.drawWithContent {
+            val layout = layoutHolder[0]
+            val h = head.offset.floatValue
+            val amp = amplitudeProvider().coerceIn(0f, 1f)
+            if (layout != null && textLength > 0 && h > 0f && amp > WaveCutoff) {
+                val headOffset = h.toInt().coerceIn(0, textLength)
+                val headLine = layout.shownLineFor(headOffset.coerceAtMost(textLength - 1))
+                val rtl = layout.isRtlLine(headLine)
+                val headX = layout.sweepHeadX(h, headOffset, headLine, textLength, rtl)
+                val o = bleed.toPx()
+                val top = layout.getLineTop(headLine) + o
+                val bottom = layout.getLineBottom(headLine) + o
+                val cy = (top + bottom) * 0.5f
+                val r = (fontPx(layout) * 1.4f).coerceAtLeast(18f)
+                val glowAlpha = (FakeGlowAlpha * (0.65f + 0.55f * head.glow.floatValue) * amp).coerceIn(0f, 0.32f)
+                if (glowAlpha > 0.01f) {
+                    drawOval(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color.White.copy(alpha = glowAlpha), Color.Transparent),
+                            center = Offset(headX + o, cy),
+                            radius = r,
+                        ),
+                        topLeft = Offset(headX + o - r, cy - r * 0.65f),
+                        size = Size(r * 2f, r * 1.3f),
+                    )
+                }
+            }
+            drawContent()
+        }
+    }
+
+    val shader = remember {
+        (sharedLegacyWaveShader as? RuntimeShader) ?: Api33ShaderHelper.create(LegacyWaveAgsl).also {
+            sharedLegacyWaveShader = it
+        }
+    }
+    val cache = remember(highBloom, pixelScale) { BloomEffectCache() }
+
+    return Modifier.graphicsLayer {
+        val layout = layoutHolder[0]
+        val h = head.offset.floatValue
+        val amp = amplitudeProvider().coerceIn(0f, 1f)
+        if (layout == null || textLength == 0 || h <= 0f || amp <= WaveCutoff) {
+            renderEffect = null
+            return@graphicsLayer
+        }
+
+        val headOffset = h.toInt().coerceIn(0, textLength)
+        val headLine = layout.shownLineFor(headOffset.coerceAtMost(textLength - 1))
+        val rtl = layout.isRtlLine(headLine)
+        val headX = layout.sweepHeadX(h, headOffset, headLine, textLength, rtl)
+        val lineStart = layout.getLineStart(headLine)
+        val lineEnd = layout.getLineEnd(headLine, visibleEnd = true)
+        val charWidth = if (lineEnd > lineStart) {
+            ((layout.getLineRight(headLine) - layout.getLineLeft(headLine)) / (lineEnd - lineStart))
+                .coerceAtMost(fontPx(layout) * LatinLetterEm)
+        } else {
+            AppleLyricsFontSize.toPx() * 0.5f
+        }
+
+        val o = bleed.roundToPx().toFloat()
+        Api33ShaderHelper.setUniform2(shader, "layerSize", size.width, size.height)
+        Api33ShaderHelper.setUniform(shader, "headX", headX + o)
+        Api33ShaderHelper.setUniform(shader, "spanBehind", charWidth * WaveCharsBehind)
+        Api33ShaderHelper.setUniform(shader, "spanAhead", charWidth * WaveCharsAhead)
+        Api33ShaderHelper.setUniform(shader, "liftPx", LegacyWaveLiftPx * amp * pixelScale)
+        Api33ShaderHelper.setUniform(shader, "zoomAmt", LegacyWaveZoom * amp)
+        Api33ShaderHelper.setUniform(shader, "baseY", layout.getLineBaseline(headLine) + o)
+        Api33ShaderHelper.setUniform(shader, "lineTop", layout.getLineTop(headLine) + o)
+        Api33ShaderHelper.setUniform(shader, "lineBottom", layout.getLineBottom(headLine) + o)
+        Api33ShaderHelper.setUniform(shader, "bloom", BloomStrength * head.glow.floatValue * amp)
+        Api33ShaderHelper.setUniform(shader, "bloomR", BloomRadiusPx * pixelScale)
+        Api33ShaderHelper.setUniform(shader, "bloomLag", charWidth * BloomLagChars)
+        Api33ShaderHelper.setUniform(shader, "bloomSpan", charWidth * BloomSpanChars)
+        Api33ShaderHelper.setUniform(shader, "highQuality", if (highBloom) 1f else 0f)
+        Api33ShaderHelper.setUniform(shader, "lineStart", layout.lineStartX(headLine, rtl) + o)
+        Api33ShaderHelper.setUniform(shader, "flowDir", if (rtl) -1f else 1f)
+        if (headLine > 0) {
+            Api33ShaderHelper.setUniform(shader, "hasPrev", 1f)
+            Api33ShaderHelper.setUniform(shader, "prevTop", layout.getLineTop(headLine - 1) + o)
+            Api33ShaderHelper.setUniform(shader, "prevBottom", layout.getLineBottom(headLine - 1) + o)
+            Api33ShaderHelper.setUniform(shader, "prevEnd", layout.lineEndX(headLine - 1, rtl) + o)
+            Api33ShaderHelper.setUniform(shader, "prevBaseY", layout.getLineBaseline(headLine - 1) + o)
+        } else {
+            Api33ShaderHelper.setUniform(shader, "hasPrev", 0f)
+            Api33ShaderHelper.setUniform(shader, "prevTop", 0f)
+            Api33ShaderHelper.setUniform(shader, "prevBottom", 0f)
+            Api33ShaderHelper.setUniform(shader, "prevEnd", 0f)
+            Api33ShaderHelper.setUniform(shader, "prevBaseY", 0f)
+        }
+
+        renderEffect = cache.effectFor(shader, headX, amp, head.glow.floatValue, headLine, size.width, size.height)
+    }
+}
+
+@Composable
 private fun rememberWordMotionModifier(
     layoutHolder: Array<TextLayoutResult?>,
     head: KaraokeHead,
@@ -1130,28 +1316,51 @@ fun AppleKaraokeSweepText(
     singleLine: Boolean = false,
     motionScale: Float = 1f,
     fontWeight: FontWeight = LyricsSungWeight,
+    wordMotion: Boolean = true,
+    waveShader: Boolean = false,
+    glowEnabled: Boolean = true,
 ) {
-    val head = rememberKaraokeHead(text, words, positionProvider, wordMotion = true)
+    val head = rememberKaraokeHead(text, words, positionProvider, wordMotion = wordMotion)
     val style = MaterialTheme.typography.headlineSmall.copy(
         fontFamily = fontFamily,
         fontSize = fontSize,
         lineHeight = lineHeight,
         letterSpacing = (-0.5).sp,
-    ).withLetterMotionFeatures(true)
+    ).withLetterMotionFeatures(wordMotion)
 
     val layoutHolder = remember(text) { arrayOfNulls<TextLayoutResult>(1) }
     val sung = remember(text) { Path() }
     val reached by remember(head) { derivedStateOf { head.offset.floatValue > 0f } }
 
-    val effect = rememberBloomModifier(layoutHolder, head, text.length, waveAmplitudeProvider, highBloom)
-    val fakeGlow = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
-    val motion = rememberWordMotionModifier(
-        layoutHolder = layoutHolder,
-        head = head,
-        riseAmplitudeProvider = riseAmplitudeProvider,
-        fakeGlowProvider = { if (fakeGlow) waveAmplitudeProvider() else 0f },
-        motionScale = motionScale,
-    )
+    val effect: Modifier = when {
+        waveShader && glowEnabled -> rememberLegacyWaveModifier(
+            layoutHolder = layoutHolder,
+            head = head,
+            textLength = text.length,
+            amplitudeProvider = waveAmplitudeProvider,
+            highBloom = highBloom,
+        )
+        wordMotion && glowEnabled -> rememberBloomModifier(
+            layoutHolder = layoutHolder,
+            head = head,
+            textLength = text.length,
+            amplitudeProvider = waveAmplitudeProvider,
+            highBloom = highBloom,
+        )
+        else -> Modifier
+    }
+    val motion: Modifier = if (wordMotion) {
+        val fakeGlow = glowEnabled && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+        rememberWordMotionModifier(
+            layoutHolder = layoutHolder,
+            head = head,
+            riseAmplitudeProvider = riseAmplitudeProvider,
+            fakeGlowProvider = { if (fakeGlow) waveAmplitudeProvider() else 0f },
+            motionScale = motionScale,
+        )
+    } else {
+        Modifier
+    }
 
     Box(
         modifier = Modifier
@@ -1310,6 +1519,9 @@ private fun AppleBackingVocalLine(
     expandProvider: () -> Float,
     fontFamily: FontFamily = SFProDisplay,
     textAlign: TextAlign = TextAlign.Start,
+    wordMotion: Boolean = true,
+    waveShader: Boolean = false,
+    glowEnabled: Boolean = true,
 ) {
     val expand = rememberBackingExpand(words, positionProvider, expandProvider)
     val visible by remember(expand) { derivedStateOf { expand.floatValue > 0.01f } }
@@ -1354,6 +1566,9 @@ private fun AppleBackingVocalLine(
                 fontFamily = fontFamily,
                 textAlign = textAlign,
                 riseAmplitudeProvider = waveAmplitudeProvider,
+                wordMotion = wordMotion,
+                waveShader = waveShader,
+                glowEnabled = glowEnabled,
             )
         } else {
             BasicText(
@@ -1364,7 +1579,7 @@ private fun AppleBackingVocalLine(
                     lineHeight = BackingVocalLineHeight,
                     fontWeight = FontWeight.Bold,
                     textAlign = textAlign,
-                ).withLetterMotionFeatures(true),
+                ).withLetterMotionFeatures(wordMotion),
                 color = color,
                 overflow = TextOverflow.Clip,
             )
@@ -1388,11 +1603,16 @@ fun AppleLyricsGlowLine(
     lineHeight: TextUnit = AppleLyricsLineHeight,
     fontFamily: FontFamily = SFProDisplay,
     textAlign: TextAlign = TextAlign.Start,
+    animationStyle: String = com.darkxvenom.itune.data.library.SettingsStore.LYRICS_ANIM_APPLE,
     staggerLagProvider: (() -> Float)? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val motionSpec = remember(animationStyle) {
+        com.darkxvenom.itune.data.library.SettingsStore.lyricsMotionSpec(animationStyle)
+    }
+    val wordMotion = motionSpec.risesWords
     val animSpec: AnimationSpec<Float> = tween(durationMillis = 520)
     val targetAlpha = when {
         state == AppleLyricsLineState.ACTIVE -> 1f
@@ -1423,7 +1643,7 @@ fun AppleLyricsGlowLine(
     val parts = remember(text, words) {
         splitAppleBackingVocal(text, words)
     }
-    val wholeLineRise = parts.leadWords.isNullOrEmpty()
+    val wholeLineRise = wordMotion && parts.leadWords.isNullOrEmpty()
     val dropState = animateFloatAsState(
         targetValue = if (state == AppleLyricsLineState.ACTIVE || !wholeLineRise) 0f else 1f,
         animationSpec = spring(
@@ -1462,7 +1682,7 @@ fun AppleLyricsGlowLine(
     val leadText = if (replaceOriginal && !translatedLine.isNullOrBlank()) translatedLine else parts.lead
     val leadWords = if (replaceOriginal && !translatedLine.isNullOrBlank()) null else parts.leadWords
     val waveLingers by remember(waveAmplitudeState) { derivedStateOf { waveAmplitudeState.value > 0.01f } }
-    val sweepActive = !leadWords.isNullOrEmpty() && (state == AppleLyricsLineState.ACTIVE || waveLingers)
+    val sweepActive = motionSpec.isKaraokeSweep && !leadWords.isNullOrEmpty() && (state == AppleLyricsLineState.ACTIVE || waveLingers)
     val karaokeActive = sweepActive && leadText.isNotEmpty()
 
     val leadStyle = MaterialTheme.typography.headlineSmall.copy(
@@ -1471,7 +1691,7 @@ fun AppleLyricsGlowLine(
         lineHeight = lineHeight,
         letterSpacing = (-0.5).sp,
         textAlign = textAlign,
-    ).withLetterMotionFeatures(true)
+    ).withLetterMotionFeatures(wordMotion)
 
     Column(
         horizontalAlignment = columnAlign,
@@ -1522,6 +1742,9 @@ fun AppleLyricsGlowLine(
                         textAlign = textAlign,
                         riseAmplitudeProvider = { waveAmplitudeState.value },
                         fontWeight = LyricsSungWeight,
+                        wordMotion = wordMotion,
+                        waveShader = motionSpec.usesWaveShader,
+                        glowEnabled = motionSpec.shaded,
                     )
                 } else if (leadText.isNotEmpty()) {
                     BasicText(
@@ -1547,6 +1770,9 @@ fun AppleLyricsGlowLine(
                             expandProvider = { waveAmplitudeState.value },
                             fontFamily = fontFamily,
                             textAlign = textAlign,
+                            wordMotion = wordMotion,
+                            waveShader = motionSpec.usesWaveShader,
+                            glowEnabled = motionSpec.shaded,
                         )
                     }
 

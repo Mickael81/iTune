@@ -18,6 +18,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -114,6 +115,8 @@ import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.ui.player.AirBeatsWordTimestamp
 import com.darkxvenom.itune.ui.player.SFProDisplay
 import com.darkxvenom.itune.ui.player.styles.AppleKaraokeSweepText
+import com.darkxvenom.itune.ui.player.styles.AppleLyricsStagger
+import com.darkxvenom.itune.ui.player.styles.withLetterMotionFeatures
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
@@ -295,7 +298,9 @@ internal fun FlagshipLyricsScreen(
     val view = LocalView.current
     val density = LocalDensity.current
     val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
-    val useAppleAnim = true
+    val motionSpec = remember(settingsState.lyricsAnimationStyle) {
+        SettingsStore.lyricsMotionSpec(settingsState.lyricsAnimationStyle)
+    }
     val lines = MusicPlayerState.lyrics.toList()
     val isLoading = MusicPlayerState.lyricsLoading
     val offsetMs = MusicPlayerState.lyricsOffsetMs
@@ -439,9 +444,13 @@ internal fun FlagshipLyricsScreen(
     }
 
     val listPadding = remember { FlagshipLyricsPadding() }
+    val stagger = remember(rows) { AppleLyricsStagger(rows.size + 1) }
+    LaunchedEffect(stagger, motionSpec.risesWords) {
+        if (motionSpec.risesWords) stagger.run()
+    }
 
     // Smooth 950ms inertial recenter placing active line right near the top viewport band
-    LaunchedEffect(activeIndex, activeInterlude, followPlayback, rows.size) {
+    LaunchedEffect(activeIndex, activeInterlude, followPlayback, rows.size, motionSpec.risesWords) {
         if (!followPlayback || rows.isEmpty()) return@LaunchedEffect
         val targetRow = when {
             activeInterlude != Int.MIN_VALUE ->
@@ -457,10 +466,32 @@ internal fun FlagshipLyricsScreen(
         if (visibleItem != null) {
             val delta = visibleItem.offset - topPadPx
             if (abs(delta) > 6f) {
-                listState.animateScrollBy(
-                    value = delta,
-                    animationSpec = tween(durationMillis = RecenterDurationMs, easing = SmoothRecenterEasing),
-                )
+                if (motionSpec.risesWords) {
+                    stagger.anchorRow = targetRow
+                    listState.scroll {
+                        var prev = 0f
+                        animate(
+                            initialValue = 0f,
+                            targetValue = delta,
+                            animationSpec = tween(durationMillis = RecenterDurationMs, easing = SmoothRecenterEasing),
+                        ) { value, _ ->
+                            val consumed = scrollBy(value - prev)
+                            prev += consumed
+                            if (consumed != 0f) {
+                                for (item in listState.layoutInfo.visibleItemsInfo) {
+                                    if (item.index > targetRow) {
+                                        stagger.holdBack(item.index, consumed * 0.35f)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    listState.animateScrollBy(
+                        value = delta,
+                        animationSpec = tween(durationMillis = RecenterDurationMs, easing = SmoothRecenterEasing),
+                    )
+                }
             }
         } else {
             listState.animateScrollToItem(index = targetRow, scrollOffset = (-topPadPx).roundToInt())
@@ -605,7 +636,7 @@ internal fun FlagshipLyricsScreen(
                             itemsIndexed(
                                 items = rows,
                                 key = { _, row -> row.key },
-                            ) { _, row ->
+                            ) { rowIndex, row ->
                                 when (row) {
                                     is FlagshipLyricRow.Interlude -> {
                                         val active = activeInterlude == row.afterIndex
@@ -665,7 +696,8 @@ internal fun FlagshipLyricsScreen(
                                             replaceOriginal = settingsState.lyricsReplaceOriginal && !transText.isNullOrBlank(),
                                             isCurrent = isCurrent,
                                             isUnsynced = isUnsynced,
-                                            useAppleAnim = useAppleAnim,
+                                            motionSpec = motionSpec,
+                                            staggerLagProvider = { if (motionSpec.risesWords) stagger.lagOf(rowIndex) else 0f },
                                             positionProvider = { effectivePos },
                                             softLight = softLightEnabled,
                                             bottomFadeStart = bottomFadeStart,
@@ -716,7 +748,8 @@ private fun FlagshipLyricLineItem(
     replaceOriginal: Boolean,
     isCurrent: Boolean,
     isUnsynced: Boolean,
-    useAppleAnim: Boolean,
+    motionSpec: SettingsStore.LyricsMotionSpec,
+    staggerLagProvider: () -> Float,
     positionProvider: () -> Long,
     softLight: Boolean,
     bottomFadeStart: Float,
@@ -736,7 +769,7 @@ private fun FlagshipLyricLineItem(
         lineHeight = LyricsLineHeight,
         letterSpacing = (-0.5).sp,
         textAlign = textAlign,
-    )
+    ).withLetterMotionFeatures(motionSpec.risesWords)
 
     val rowCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val softLayer = if (softLight) rememberGraphicsLayer() else null
@@ -749,6 +782,7 @@ private fun FlagshipLyricLineItem(
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
+            translationY = staggerLagProvider()
             transformOrigin = TransformOrigin(originX, 0.5f)
             if (!softLight) {
                 this.alpha = alpha
@@ -798,7 +832,7 @@ private fun FlagshipLyricLineItem(
         horizontalAlignment = if (duetSide == DuetSide.END) Alignment.End else Alignment.Start,
         modifier = lineModifier,
     ) {
-        if (isCurrent && !isUnsynced && useAppleAnim) {
+        if (isCurrent && !isUnsynced && motionSpec.isKaraokeSweep) {
             val words = remember(entry, displayText, endMs, replaceOriginal) {
                 val baseEntry = if (replaceOriginal) entry.copy(words = emptyList()) else entry
                 buildFlagshipWordTimings(baseEntry, displayText, endMs)
@@ -815,9 +849,12 @@ private fun FlagshipLyricLineItem(
                 fontSize = LyricsFontSize,
                 lineHeight = LyricsLineHeight,
                 fontFamily = SFProDisplay,
-                highBloom = true,
+                highBloom = motionSpec.shaded,
                 textAlign = textAlign,
                 fontWeight = FontWeight.Bold,
+                wordMotion = motionSpec.risesWords,
+                waveShader = motionSpec.usesWaveShader,
+                glowEnabled = motionSpec.shaded,
             )
         } else {
             Text(

@@ -314,14 +314,17 @@ internal fun AirBeatsLyricsV2Content(
         }
     }
 
-    val useAppleLyrics = settingsState.lyricsAnimationStyle == SettingsStore.LYRICS_ANIM_APPLE
+    val motionSpec = remember(settingsState.lyricsAnimationStyle) {
+        SettingsStore.lyricsMotionSpec(settingsState.lyricsAnimationStyle)
+    }
+    val useAppleLyrics = motionSpec.styleKey != SettingsStore.LYRICS_ANIM_CLASSIC
     val listState = rememberLazyListState()
     var isManualScrolling by remember { mutableStateOf(false) }
     var lastManualScrollTime by remember { mutableLongStateOf(0L) }
     var hasPlacedInitialLine by remember(entriesWithWords) { mutableStateOf(false) }
     val appleStagger = remember(entriesWithWords) { AppleLyricsStagger(entriesWithWords.size) }
-    LaunchedEffect(appleStagger, useAppleLyrics) {
-        if (useAppleLyrics) appleStagger.run()
+    LaunchedEffect(appleStagger, useAppleLyrics, motionSpec.risesWords) {
+        if (useAppleLyrics && motionSpec.risesWords) appleStagger.run()
     }
 
     // Single shared handover clock driving staggered row catch-up inside graphicsLayer with zero recompositions
@@ -375,7 +378,7 @@ internal fun AirBeatsLyricsV2Content(
                 val span = computeScrollLeadMs(entriesWithWords, currentPositionMs).toInt()
                 val distance = visible.offset.toFloat()
                 if (abs(distance) > 1f) {
-                    if (useAppleLyrics) {
+                    if (useAppleLyrics && motionSpec.risesWords) {
                         appleStagger.anchorRow = scrollFocusIndex
                         val maxRow = minOf(entriesWithWords.lastIndex, scrollFocusIndex + 9)
                         for (row in (scrollFocusIndex + 1)..maxRow) {
@@ -555,7 +558,8 @@ internal fun AirBeatsLyricsV2Content(
                         translatedLine = translatedLine,
                         replaceOriginal = replaceOriginal,
                         textAlign = textAlign,
-                        staggerLagProvider = { appleStagger.lagOf(index) },
+                        animationStyle = motionSpec.styleKey,
+                        staggerLagProvider = { if (motionSpec.risesWords) appleStagger.lagOf(index) else 0f },
                         onClick = {
                             onUserInteraction()
                             if (isSelectionModeActive) {

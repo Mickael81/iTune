@@ -53,6 +53,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextMotion
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.darkxvenom.itune.data.library.SettingsStore
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -246,6 +248,10 @@ fun ExpressiveLyrics(
     dimAlpha: Float = 0.36f,
     replaceOriginal: Boolean = false,
 ) {
+    val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
+    val motionSpec = remember(settingsState.lyricsAnimationStyle) {
+        SettingsStore.lyricsMotionSpec(settingsState.lyricsAnimationStyle)
+    }
     val activeIdx by remember(lines, position) {
         derivedStateOf {
             val t = position.positionMs()
@@ -319,7 +325,7 @@ fun ExpressiveLyrics(
                         }
                         val lineHeight = (fittedBase.value * 1.06f).sp
                         Column(horizontalAlignment = Alignment.Start) {
-                            if (!words.isNullOrEmpty() && lineText.isNotBlank()) {
+                            if (motionSpec.isKaraokeSweep && !words.isNullOrEmpty() && lineText.isNotBlank()) {
                                 AppleKaraokeSweepText(
                                     text = lineText,
                                     words = words,
@@ -330,10 +336,14 @@ fun ExpressiveLyrics(
                                     fontSize = fittedBase,
                                     lineHeight = lineHeight,
                                     fontFamily = SFProDisplay,
+                                    highBloom = motionSpec.shaded,
                                     textAlign = TextAlign.Start,
                                     riseAmplitudeProvider = { 1f },
                                     motionScale = 0.9f,
                                     fontWeight = FontWeight.ExtraBold,
+                                    wordMotion = motionSpec.risesWords,
+                                    waveShader = motionSpec.usesWaveShader,
+                                    glowEnabled = motionSpec.shaded,
                                 )
                             } else {
                                 Text(

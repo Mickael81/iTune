@@ -4442,23 +4442,31 @@ private fun buildSettingsSections(
             SettingsEntry.Picker(
                 id = "lyrics_animation_style",
                 title = "Lyrics animation style",
-                subtitle = if (state.lyricsAnimationStyle == SettingsStore.LYRICS_ANIM_APPLE) {
-                    "Apple • Spring-driven word rise, held-note glow & karaoke sweep"
-                } else {
-                    "Classic • Smooth karaoke highlight & word scaling"
-                },
+                subtitle = "${SettingsStore.lyricsAnimationLabel(state.lyricsAnimationStyle)} • ${SettingsStore.lyricsAnimationSummary(state.lyricsAnimationStyle)}",
                 iconRes = R.drawable.ic_settings_lyrics,
-                keywords = listOf("lyrics", "animation", "style", "classic", "apple", "karaoke", "spring", "glow", "sing"),
+                keywords = listOf("lyrics", "animation", "style", "classic", "apple", "wave", "rise", "plain", "karaoke", "spring", "glow", "sing"),
                 currentValue = state.lyricsAnimationStyle,
                 description = "Choose how time-synced lyrics animate word by word during playback",
                 options = listOf(
                     SettingsOptionChoice(
-                        SettingsStore.LYRICS_ANIM_CLASSIC,
-                        "Smooth karaoke highlight and subtle word elevation (default)"
+                        SettingsStore.LYRICS_ANIM_APPLE,
+                        SettingsStore.lyricsAnimationSummary(SettingsStore.LYRICS_ANIM_APPLE),
                     ),
                     SettingsOptionChoice(
-                        SettingsStore.LYRICS_ANIM_APPLE,
-                        "Spring-driven word rise, held-note bloom glow, and live sweep"
+                        SettingsStore.LYRICS_ANIM_WAVE,
+                        SettingsStore.lyricsAnimationSummary(SettingsStore.LYRICS_ANIM_WAVE),
+                    ),
+                    SettingsOptionChoice(
+                        SettingsStore.LYRICS_ANIM_RISE,
+                        SettingsStore.lyricsAnimationSummary(SettingsStore.LYRICS_ANIM_RISE),
+                    ),
+                    SettingsOptionChoice(
+                        SettingsStore.LYRICS_ANIM_PLAIN,
+                        SettingsStore.lyricsAnimationSummary(SettingsStore.LYRICS_ANIM_PLAIN),
+                    ),
+                    SettingsOptionChoice(
+                        SettingsStore.LYRICS_ANIM_CLASSIC,
+                        SettingsStore.lyricsAnimationSummary(SettingsStore.LYRICS_ANIM_CLASSIC),
                     ),
                 ),
                 onSelect = { onSelectString(SettingsStore.KEY_LYRICS_ANIMATION_STYLE, it) },

@@ -151,6 +151,9 @@ private val TopCardOptions = listOf(
 
 private val LyricsStyleOptions = listOf(
     SettingsStore.LYRICS_ANIM_APPLE,
+    SettingsStore.LYRICS_ANIM_WAVE,
+    SettingsStore.LYRICS_ANIM_RISE,
+    SettingsStore.LYRICS_ANIM_PLAIN,
     SettingsStore.LYRICS_ANIM_CLASSIC,
 )
 
@@ -643,9 +646,9 @@ private fun CustomSectionBody(
                 category = "Lyrics Motion",
                 styles = LyricsStyleOptions,
                 selected = settings.lyricsAnimationStyle,
-                nameOf = { if (it == SettingsStore.LYRICS_ANIM_APPLE) "Apple Spring" else "Classic Flow" },
+                nameOf = { SettingsStore.lyricsAnimationLabel(it) },
                 onSelect = { style -> SettingsStore.setString(context, SettingsStore.KEY_LYRICS_ANIMATION_STYLE, style) },
-                caption = "Swipe to preview singing highlight styles · Tap a card to select",
+                caption = SettingsStore.lyricsAnimationSummary(settings.lyricsAnimationStyle),
             ) { styleKey ->
                 LyricsStyleLivePreview(
                     styleKey = styleKey,

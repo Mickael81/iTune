@@ -659,10 +659,13 @@ internal fun LyricsStyleLivePreview(styleKey: String, timeSynced: Boolean, appFo
     val onScreen = rememberOnScreen()
     val held = remember(onScreen) { derivedStateOf { !onScreen.value } }
     val time = rememberLabTime(held) { timeSynced }
-    val isApple = styleKey == SettingsStore.LYRICS_ANIM_APPLE
+    val spec = remember(styleKey) { SettingsStore.lyricsMotionSpec(styleKey) }
     val loopSec = 4.8f
+    val phase = if (timeSynced) (time.value % loopSec) else 0.55f
+    val lineWindow = loopSec / 3f
+    val activeIdx = if (timeSynced) (phase / lineWindow).toInt().coerceIn(0, 2) else 0
+    val lineProgress = if (timeSynced) ((phase % lineWindow) / lineWindow).coerceIn(0f, 1f) else 0.65f
     val lines = remember { listOf("if i am a stone", "would you still love me?", "always and forever") }
-    val activeIdx = if (timeSynced) ((time.value % loopSec) / (loopSec / lines.size)).toInt().coerceIn(0, 2) else 0
     val fontFamily = when (AppFont.fromKey(appFontKey)) {
         AppFont.SERIF -> FontFamily.Serif
         AppFont.MONOSPACE -> FontFamily.Monospace
@@ -676,18 +679,31 @@ internal fun LyricsStyleLivePreview(styleKey: String, timeSynced: Boolean, appFo
         lines.forEachIndexed { i, line ->
             val active = i == activeIdx
             val scale by animateFloatAsState(
-                targetValue = if (active && isApple) 1.07f else 1f,
+                targetValue = when {
+                    !active -> 1f
+                    spec.usesWaveShader -> 1.05f + 0.03f * sin(time.value * 4.5f)
+                    spec.risesWords -> 1.08f
+                    else -> 1.03f
+                },
                 animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f),
                 label = "lyricPrevScale",
             )
             val yLift by animateFloatAsState(
-                targetValue = if (active && isApple) -2f else 0f,
+                targetValue = when {
+                    !active -> 0f
+                    spec.risesWords -> -3f
+                    spec.usesWaveShader -> sin(lineProgress * Math.PI.toFloat() * 2f) * 2.5f
+                    else -> 0f
+                },
                 animationSpec = tween(220),
                 label = "lyricPrevLift",
             )
             val color by animateColorAsState(
                 targetValue = when {
-                    active && isApple -> Color(0xFFFFD866)
+                    active && spec.risesWords && spec.shaded -> Color(0xFFFFD866)
+                    active && spec.usesWaveShader -> Color(0xFF9BE7FF)
+                    active && spec.risesWords -> Color.White
+                    active && spec.isKaraokeSweep -> Color(0xFFEAEAEA)
                     active -> Color.White
                     else -> Color.White.copy(alpha = 0.34f)
                 },

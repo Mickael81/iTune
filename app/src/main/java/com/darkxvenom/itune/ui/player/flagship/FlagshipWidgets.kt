@@ -2438,6 +2438,10 @@ private fun FlagshipMiniLyricsTicker(
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val settingsState by com.darkxvenom.itune.data.library.SettingsStore.state.collectAsStateWithLifecycle()
+                val motionSpec = remember(settingsState.lyricsAnimationStyle) {
+                    com.darkxvenom.itune.data.library.SettingsStore.lyricsMotionSpec(settingsState.lyricsAnimationStyle)
+                }
                 val words = remember(entry, text) {
                     if (entry != null && entry.words.isNotEmpty() && text == entry.text) {
                         entry.words.map { w ->
@@ -2449,7 +2453,7 @@ private fun FlagshipMiniLyricsTicker(
                         }
                     } else null
                 }
-                if (words != null && words.isNotEmpty()) {
+                if (motionSpec.isKaraokeSweep && words != null && words.isNotEmpty()) {
                     val activeAmp = remember { { 1f } }
                     val baseColor = remember { ColorProducer { Color.White.copy(alpha = 0.45f) } }
                     Box(
@@ -2467,10 +2471,13 @@ private fun FlagshipMiniLyricsTicker(
                             fontSize = if (showSubTranslation) 13.5.sp else FlagshipTickerFontSize,
                             lineHeight = if (showSubTranslation) 16.sp else FlagshipTickerLineHeight,
                             fontFamily = SFProDisplay,
-                            highBloom = true,
+                            highBloom = motionSpec.shaded,
                             singleLine = true,
                             textAlign = TextAlign.Start,
                             fontWeight = FontWeight.Bold,
+                            wordMotion = motionSpec.risesWords,
+                            waveShader = motionSpec.usesWaveShader,
+                            glowEnabled = motionSpec.shaded,
                         )
                     }
                 } else {
