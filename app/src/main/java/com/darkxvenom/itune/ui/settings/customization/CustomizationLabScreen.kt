@@ -114,6 +114,7 @@ private enum class CustomSectionId(val label: String, val keywords: String) {
     NOW_PLAYING_CHROME("Now Playing & Backdrop", "dynamic static color artwork full screen quality badge volume bar splash"),
     COVER_ROUNDING("Cover Rounding", "cover rounding corner radius square rounded art"),
     LIQUID_GLASS("Liquid Glass & Blur", "liquid glass blur frosted progressive strength quality nav mini player bar"),
+    SWITCH_STYLE("Switch Style", "switch toggle on off apple green dynamic pill button"),
     MOTION("Animations & Haptics", "animation speed motion faster slower splash screen tactile haptics"),
     CANVAS("Animated Cover Art", "animated artwork canvas spotify auto hide synced lyrics cellular motion video"),
     LYRICS("Lyrics & Typography", "lyrics animation classic apple time synced providers font typeface"),
@@ -147,6 +148,11 @@ private val TopCardOptions = listOf(
     SettingsStore.TOP_CARD_TYPE_PORTRAIT,
     SettingsStore.TOP_CARD_TYPE_APPLE,
     SettingsStore.TOP_CARD_TYPE_LANDSCAPE,
+)
+
+private val SwitchStyleOptions = listOf(
+    SettingsStore.SWITCH_STYLE_APPLE,
+    SettingsStore.SWITCH_STYLE_DYNAMIC,
 )
 
 private val LyricsStyleOptions = listOf(
@@ -535,6 +541,17 @@ private fun CustomSectionBody(
                     color = Color.White.copy(alpha = 0.56f),
                 )
             }
+        }
+
+        CustomSectionId.SWITCH_STYLE -> StylePagerVisualSection(
+            category = "On / Off Switches",
+            styles = SwitchStyleOptions,
+            selected = settings.switchStyle,
+            nameOf = { SettingsStore.switchStyleLabel(it) },
+            onSelect = { style -> SettingsStore.setString(context, SettingsStore.KEY_SWITCH_STYLE, style) },
+            caption = SettingsStore.switchStyleSummary(settings.switchStyle),
+        ) { styleKey ->
+            SwitchStyleLivePreview(styleKey = styleKey)
         }
 
         CustomSectionId.MOTION -> Column(

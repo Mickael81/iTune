@@ -57,6 +57,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -89,6 +90,7 @@ import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.library.SettingsUiState
 import com.darkxvenom.itune.data.library.SongSwipeAction
 import com.darkxvenom.itune.ui.player.flagship.FlagshipBlurCache
+import com.darkxvenom.itune.ui.settings.AppleGlassSwitch
 import com.darkxvenom.itune.ui.settings.audiolab.rememberLabTime
 import com.darkxvenom.itune.ui.settings.audiolab.rememberOnScreen
 import com.darkxvenom.itune.ui.settings.audiolab.trackOnScreen
@@ -821,6 +823,51 @@ internal fun SystemNavLivePreview(hideSystemNav: Boolean) {
             Box(Modifier.size(7.dp).background(VisualInk.copy(alpha = 0.72f), RoundedCornerShape(1.5.dp)))
             Box(Modifier.size(7.5.dp).background(VisualInk.copy(alpha = 0.72f), CircleShape))
             Box(Modifier.size(7.dp).background(VisualInk.copy(alpha = 0.72f), RoundedCornerShape(2.dp)))
+        }
+    }
+}
+
+@Composable
+internal fun SwitchStyleLivePreview(styleKey: String) {
+    val onScreen = rememberOnScreen()
+    var topChecked by remember(styleKey) { mutableStateOf(true) }
+    LaunchedEffect(onScreen.value, styleKey) {
+        if (!onScreen.value) return@LaunchedEffect
+        while (true) {
+            delay(1350L)
+            topChecked = !topChecked
+        }
+    }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .trackOnScreen(onScreen)
+            .padding(horizontal = 10.dp, vertical = 14.dp),
+    ) {
+        listOf(true to 34.dp, false to 26.dp).forEach { (primary, barW) ->
+            val rowChecked = if (primary) topChecked else !topChecked
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PreviewBar(barW, 4.5.dp)
+                    PreviewBar(barW * 0.65f, 3.dp, VisualBone)
+                }
+                AppleGlassSwitch(
+                    checked = rowChecked,
+                    onCheckedChange = {},
+                    enabled = true,
+                    compact = true,
+                    styleOverride = styleKey,
+                )
+            }
         }
     }
 }

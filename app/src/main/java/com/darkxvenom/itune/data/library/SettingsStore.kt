@@ -116,6 +116,7 @@ data class SettingsUiState(
     val liquidGlassNav: Boolean = false,
     val hideStatusBar: Boolean = false,
     val hideSystemNavInPlayer: Boolean = false,
+    val switchStyle: String = SettingsStore.SWITCH_STYLE_APPLE,
     val appFont: String = "system",
     /** Settings screen layout: false = Maximised (one long list), true = Minimised (grouped into separate screens). */
     val settingsMinimised: Boolean = false,
@@ -261,6 +262,24 @@ object SettingsStore {
     const val KEY_LIQUID_GLASS_NAV = "liquid_glass_nav"
     const val KEY_HIDE_STATUS_BAR = "hide_status_bar"
     const val KEY_HIDE_SYSTEM_NAV_IN_PLAYER = "hide_system_nav_in_player"
+    const val KEY_SWITCH_STYLE = "switch_style"
+    const val SWITCH_STYLE_APPLE = "Apple"
+    const val SWITCH_STYLE_DYNAMIC = "Dynamic"
+
+    fun normalizeSwitchStyle(value: String): String = when {
+        value.contains("dynamic", ignoreCase = true) || value.contains("text", ignoreCase = true) -> SWITCH_STYLE_DYNAMIC
+        else -> SWITCH_STYLE_APPLE
+    }
+
+    fun switchStyleLabel(style: String): String = when (normalizeSwitchStyle(style)) {
+        SWITCH_STYLE_DYNAMIC -> "Dynamic On/Off"
+        else -> "Apple Styled"
+    }
+
+    fun switchStyleSummary(style: String): String = when (normalizeSwitchStyle(style)) {
+        SWITCH_STYLE_DYNAMIC -> "Sliding capsule thumb with crisp On / Off text"
+        else -> "Classic Apple-styled green toggle switch"
+    }
     const val KEY_APP_FONT = "app_font"
     const val TOP_CARD_TYPE_PORTRAIT = "Portrait"
     const val TOP_CARD_TYPE_LANDSCAPE = "Landscape"
@@ -674,6 +693,7 @@ object SettingsStore {
             KEY_CONTENT_LANGUAGE -> ContentLocaleCatalog.normalizeLanguageChoice(trimmed)
             KEY_CONTENT_COUNTRY -> ContentLocaleCatalog.normalizeCountryChoice(trimmed)
             KEY_APP_LANGUAGE -> AppLocaleManager.normalizeLanguageChoice(trimmed)
+            KEY_SWITCH_STYLE -> normalizeSwitchStyle(trimmed)
             KEY_PLAYER_STYLE -> normalizePlayerStyle(trimmed)
             KEY_LYRICS_ANIMATION_STYLE -> normalizeLyricsAnimationStyle(trimmed)
             KEY_STANDBY_CLOCK_FACE -> normalizeStandbyClockFace(trimmed)
@@ -694,6 +714,7 @@ object SettingsStore {
         _state.value = when (key) {
             KEY_DISPLAY_NAME -> cur.copy(displayName = normalized)
             KEY_PLAYER_TYPE -> cur.copy(playerType = if (normalized.equals("Static", ignoreCase = true)) "Static" else "Dynamic")
+            KEY_SWITCH_STYLE -> cur.copy(switchStyle = normalized)
             KEY_PLAYER_STYLE -> cur.copy(playerStyle = normalized)
             KEY_LYRICS_ANIMATION_STYLE -> cur.copy(lyricsAnimationStyle = normalized)
             KEY_LYRICS_TRANSLATE_LANGUAGE -> cur.copy(lyricsTranslateLanguage = normalized)
@@ -1174,6 +1195,7 @@ object SettingsStore {
             liquidGlassNav = p.getBoolean(KEY_LIQUID_GLASS_NAV, false),
             hideStatusBar = p.getBoolean(KEY_HIDE_STATUS_BAR, false),
             hideSystemNavInPlayer = p.getBoolean(KEY_HIDE_SYSTEM_NAV_IN_PLAYER, false),
+            switchStyle = normalizeSwitchStyle(p.getString(KEY_SWITCH_STYLE, SWITCH_STYLE_APPLE) ?: SWITCH_STYLE_APPLE),
             appFont = p.getString(KEY_APP_FONT, "system") ?: "system",
             settingsMinimised = p.getBoolean(KEY_SETTINGS_MINIMISED, false),
             disableBlurEffects = p.getBoolean(KEY_DISABLE_BLUR_EFFECTS, defaultDisableBlurEffects()),

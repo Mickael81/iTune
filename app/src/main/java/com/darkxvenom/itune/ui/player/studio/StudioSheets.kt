@@ -41,8 +41,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +64,7 @@ import com.darkxvenom.itune.R
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.library.SettingsUiState
 import com.darkxvenom.itune.ui.player.SFProDisplay
+import com.darkxvenom.itune.ui.settings.AppleGlassSwitch
 import kotlinx.coroutines.launch
 
 @Composable
@@ -598,18 +597,12 @@ private fun StudioSwitchOptionRow(
             Text(title, color = Color.White, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp)
             Text(description, color = Color.White.copy(alpha = 0.55f), fontFamily = SFProDisplay, fontSize = 12.sp)
         }
-        Switch(
+        AppleGlassSwitch(
             checked = checked,
             onCheckedChange = {
                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 onCheckedChange(it)
             },
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.Black,
-                checkedTrackColor = Color.White,
-                uncheckedThumbColor = Color.White,
-                uncheckedTrackColor = Color.White.copy(alpha = 0.22f),
-            ),
         )
     }
 }

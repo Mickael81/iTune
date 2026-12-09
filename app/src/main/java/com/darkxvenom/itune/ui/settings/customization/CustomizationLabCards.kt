@@ -53,8 +53,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -68,7 +66,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -91,6 +88,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.darkxvenom.itune.ui.settings.AppleGlassSwitch
 import com.darkxvenom.itune.ui.settings.audiolab.LabColors
 import com.darkxvenom.itune.ui.settings.audiolab.pressBounce
 import com.darkxvenom.itune.ui.theme.LocalAppFontFamily
@@ -594,24 +592,19 @@ internal fun EffectVisualCard(
             title = title,
             canReset = canReset,
             onReset = onReset,
-            endPadding = 74.dp,
+            endPadding = 104.dp,
         )
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = switchEnabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.Black,
-                checkedTrackColor = Color.White,
-                uncheckedThumbColor = Color.White.copy(alpha = 0.7f),
-                uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
-                uncheckedBorderColor = Color.Transparent,
-            ),
+        Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 10.dp, end = 14.dp)
-                .scale(0.86f),
-        )
+                .padding(top = 16.dp, end = 16.dp),
+        ) {
+            AppleGlassSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                enabled = switchEnabled,
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -650,21 +643,6 @@ internal fun MiniPillSwitchRow(
     enabled: Boolean = true,
 ) {
     val fontFamily = LocalAppFontFamily.current
-    val trackColor by animateColorAsState(
-        targetValue = if (checked) Color.White else Color.White.copy(alpha = 0.16f),
-        animationSpec = tween(180),
-        label = "miniSwitchTrack",
-    )
-    val thumbColor by animateColorAsState(
-        targetValue = if (checked) Color.Black else Color.White.copy(alpha = 0.78f),
-        animationSpec = tween(180),
-        label = "miniSwitchThumb",
-    )
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 18.dp else 2.dp,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 560f),
-        label = "miniSwitchOffset",
-    )
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -672,7 +650,7 @@ internal fun MiniPillSwitchRow(
             .clip(VisualPillShape)
             .background(LabColors.Row)
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
-            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 12.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
     ) {
         Text(
             text = title,
@@ -685,21 +663,12 @@ internal fun MiniPillSwitchRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(end = 6.dp),
         )
-        Box(
-            modifier = Modifier
-                .size(width = 36.dp, height = 20.dp)
-                .clip(CircleShape)
-                .background(trackColor),
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .offset(x = thumbOffset)
-                    .size(16.dp)
-                    .clip(CircleShape)
-                    .background(thumbColor),
-            )
-        }
+        AppleGlassSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            compact = true,
+        )
     }
 }
 

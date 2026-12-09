@@ -2460,8 +2460,9 @@ internal fun SettingsEntryRow(
 
         when (entry) {
             is SettingsEntry.Toggle -> {
-                AppleSettingsSlidingSwitch(
+                AppleGlassSwitch(
                     checked = entry.checked,
+                    enabled = entry.enabled,
                     onCheckedChange = { checked ->
                         if (entry.enabled) {
                             haptics.play(if (checked) Haptic.ToggleOn else Haptic.ToggleOff)
@@ -2483,17 +2484,16 @@ internal fun SettingsEntryRow(
                 }
             }
             is SettingsEntry.EffectToggleAction -> {
-                Box(modifier = Modifier.alpha(if (entry.switchEnabled) 1f else 0.42f)) {
-                    AppleSettingsSlidingSwitch(
-                        checked = entry.checked,
-                        onCheckedChange = { checked ->
-                            if (entry.switchEnabled) {
-                                haptics.play(if (checked) Haptic.ToggleOn else Haptic.ToggleOff)
-                                entry.onToggle(checked)
-                            }
-                        },
-                    )
-                }
+                AppleGlassSwitch(
+                    checked = entry.checked,
+                    enabled = entry.switchEnabled,
+                    onCheckedChange = { checked ->
+                        if (entry.switchEnabled) {
+                            haptics.play(if (checked) Haptic.ToggleOn else Haptic.ToggleOff)
+                            entry.onToggle(checked)
+                        }
+                    },
+                )
             }
             is SettingsEntry.Picker -> {
                 Text(
@@ -2569,21 +2569,39 @@ fun AppleGlassSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
+    compact: Boolean = false,
+    styleOverride: String? = null,
 ) {
+    val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
+    val effectiveStyle = SettingsStore.normalizeSwitchStyle(styleOverride ?: settingsState.switchStyle)
+    if (effectiveStyle == SettingsStore.SWITCH_STYLE_DYNAMIC) {
+        AppleDynamicSlidingSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            compact = compact,
+        )
+        return
+    }
+    val trackW = if (compact) 40.dp else 50.dp
+    val trackH = if (compact) 23.dp else 30.dp
+    val thumbSize = if (compact) 19.dp else 26.dp
+    val travelDist = if (compact) 17.dp else 20.dp
     val trackColor by animateColorAsState(
         targetValue = if (checked) SettingsAppleGreen else Color.White.copy(alpha = 0.22f),
         animationSpec = tween(durationMillis = 180),
         label = "appleSwitchTrack",
     )
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 20.dp else 0.dp,
+        targetValue = if (checked) travelDist else 0.dp,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
         label = "appleSwitchThumb",
     )
 
     Box(
         modifier = Modifier
-            .size(width = 50.dp, height = 30.dp)
+            .size(width = trackW, height = trackH)
+            .alpha(if (enabled) 1f else 0.45f)
             .clip(CircleShape)
             .background(trackColor)
             .border(0.6.dp, Color.White.copy(alpha = if (checked) 0.14f else 0.18f), CircleShape)
@@ -2600,7 +2618,7 @@ fun AppleGlassSwitch(
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
-                .size(26.dp)
+                .size(thumbSize)
                 .shadow(4.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(CircleShape)
                 .background(Color.White),
@@ -2609,13 +2627,98 @@ fun AppleGlassSwitch(
 }
 
 @Composable
-private fun AppleSettingsSlidingSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    AppleSegmentedSwitch(
-        options = listOf("Off", "On"),
-        selectedOption = if (checked) "On" else "Off",
-        onSelect = { onCheckedChange(it == "On") },
-        modifier = Modifier.width(86.dp),
+private fun AppleDynamicSlidingSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    compact: Boolean = false,
+) {
+    val selectedIndex = if (checked) 1 else 0
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = spring(
+            dampingRatio = 0.76f,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "dynamicSwitchThumb",
     )
+    val trackWidth = if (compact) 64.dp else 82.dp
+    val trackHeight = if (compact) 24.dp else 30.dp
+    val labelSize = if (compact) 10.sp else 12.sp
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) SettingsAppleGreen.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.12f),
+        animationSpec = tween(durationMillis = 180),
+        label = "dynamicSwitchTrack",
+    )
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .size(width = trackWidth, height = trackHeight)
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(CircleShape)
+            .background(trackColor)
+            .border(
+                width = 0.5.dp,
+                color = if (checked) SettingsAppleGreen.copy(alpha = 0.55f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
+                shape = CircleShape,
+            )
+            .clickable(
+                enabled = enabled,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) {
+                onCheckedChange(!checked)
+            }
+            .padding(2.dp),
+    ) {
+        val segmentWidth = maxWidth / 2f
+        Box(
+            modifier = Modifier
+                .offset(x = segmentWidth * animatedIndex)
+                .width(segmentWidth)
+                .fillMaxHeight()
+                .shadow(
+                    elevation = 3.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = 0.35f),
+                    spotColor = Color.Black.copy(alpha = 0.35f),
+                )
+                .clip(CircleShape)
+                .background(Color.White),
+        )
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            listOf("Off", "On").forEachIndexed { idx, label ->
+                val isSelected = idx == selectedIndex
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = TextStyle(
+                            fontFamily = LocalAppFontFamily.current,
+                            fontSize = labelSize,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            letterSpacing = (-0.2).sp,
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                        color = if (isSelected) Color(0xFF1C1C1E) else Color.White.copy(alpha = 0.76f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppleSettingsSlidingSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    AppleGlassSwitch(checked = checked, onCheckedChange = onCheckedChange)
 }
 
 @Composable
@@ -4766,6 +4869,26 @@ private fun buildSettingsSections(
                 keywords = listOf("navigation", "nav", "bar", "3 button", "gesture", "hide", "system", "player", "fullscreen", "minimise", "minimize"),
                 checked = state.hideSystemNavInPlayer,
                 onToggle = { onToggleBool(SettingsStore.KEY_HIDE_SYSTEM_NAV_IN_PLAYER, it) },
+            ),
+            SettingsEntry.Picker(
+                id = "switch_style",
+                title = "Switch style",
+                subtitle = SettingsStore.switchStyleSummary(state.switchStyle),
+                iconRes = R.drawable.ic_settings_liquid_glass,
+                keywords = listOf("switch", "toggle", "on", "off", "apple", "green", "dynamic", "pill", "style"),
+                currentValue = SettingsStore.switchStyleLabel(state.switchStyle),
+                description = "Choose the on/off switch style used across all screens, settings & popups",
+                options = listOf(
+                    SettingsOptionChoice(
+                        SettingsStore.SWITCH_STYLE_APPLE,
+                        SettingsStore.switchStyleSummary(SettingsStore.SWITCH_STYLE_APPLE),
+                    ),
+                    SettingsOptionChoice(
+                        SettingsStore.SWITCH_STYLE_DYNAMIC,
+                        SettingsStore.switchStyleSummary(SettingsStore.SWITCH_STYLE_DYNAMIC),
+                    ),
+                ),
+                onSelect = { chosen -> onSelectString(SettingsStore.KEY_SWITCH_STYLE, chosen) },
             ),
             SettingsEntry.Picker(
                 id = "app_font",

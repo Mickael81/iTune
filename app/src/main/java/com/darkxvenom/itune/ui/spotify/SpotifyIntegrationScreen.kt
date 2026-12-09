@@ -53,9 +53,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import com.darkxvenom.itune.ui.settings.AppleGlassSwitch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -1214,16 +1213,9 @@ private fun CanvasToggleRow(
                 lineHeight = 17.sp,
             )
         }
-        Switch(
+        AppleGlassSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = SpotifyGreen,
-                uncheckedThumbColor = Color.White,
-                uncheckedTrackColor = Color(0xFF39393D),
-                uncheckedBorderColor = Color.Transparent,
-            ),
         )
     }
 }
