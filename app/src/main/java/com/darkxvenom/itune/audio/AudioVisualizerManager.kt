@@ -72,25 +72,31 @@ class AudioVisualizerManager(
         currentSessionId = audioSessionId
 
         if (audioSessionId > 0) {
-            runCatching {
-                val vis = Visualizer(audioSessionId).apply {
-                    captureSize = Visualizer.getCaptureSizeRange()[1]
-                    setDataCaptureListener(
-                        object : Visualizer.OnDataCaptureListener {
-                            override fun onWaveFormDataCapture(v: Visualizer?, waveform: ByteArray?, sr: Int) = Unit
-                            override fun onFftDataCapture(v: Visualizer?, fft: ByteArray?, sr: Int) {
-                                if (fft != null && isPlaying) processFft(fft) else decay()
-                            }
-                        },
-                        Visualizer.getMaxCaptureRate() / 2,
-                        false,
-                        true,
-                    )
-                    enabled = true
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    val vis = Visualizer(audioSessionId).apply {
+                        captureSize = Visualizer.getCaptureSizeRange()[1]
+                        setDataCaptureListener(
+                            object : Visualizer.OnDataCaptureListener {
+                                override fun onWaveFormDataCapture(v: Visualizer?, waveform: ByteArray?, sr: Int) = Unit
+                                override fun onFftDataCapture(v: Visualizer?, fft: ByteArray?, sr: Int) {
+                                    if (fft != null && isPlaying) processFft(fft) else decay()
+                                }
+                            },
+                            Visualizer.getMaxCaptureRate() / 2,
+                            false,
+                            true,
+                        )
+                        enabled = true
+                    }
+                    if (currentSessionId == audioSessionId) {
+                        visualizer = vis
+                    } else {
+                        runCatching { vis.enabled = false; vis.release() }
+                    }
+                }.onFailure {
+                    if (currentSessionId == audioSessionId) startFallbackLoop()
                 }
-                visualizer = vis
-            }.onFailure {
-                startFallbackLoop()
             }
         } else {
             startFallbackLoop()

@@ -41,8 +41,9 @@ import kotlin.math.min
 object TransportTransitions {
     private const val FrameMs = 16L
     private const val SkipOutMaxMs = 1_500f
+    private const val PlainFadeMaxPauseMs = 550f
     private const val TailFadeFrom = 0.8f
-    private const val TailSettleMs = 80L
+    private const val TailSettleMs = 120L
     private const val DefaultBeatMs = 500.0
 
     interface Host {
@@ -66,6 +67,7 @@ object TransportTransitions {
     private var armed: CrossmixTransitionAudioProcessor? = null
     private var level = 1f
     private var heard = 1f
+    private var pendingIncomingAfterSkip = false
 
     private val _playIntent = MutableStateFlow<Boolean?>(null)
     val playIntent: StateFlow<Boolean?> = _playIntent.asStateFlow()
@@ -78,11 +80,12 @@ object TransportTransitions {
 
     fun release() {
         cancel()
+        pendingIncomingAfterSkip = false
         host = null
     }
 
     private fun currentEnabled(): Boolean = SettingsStore.state.value.transportFadeEnabled
-    private fun currentLengthMs(): Float = SettingsStore.state.value.transportFadeMs.toFloat().coerceIn(500f, 4_000f)
+    private fun currentLengthMs(): Float = SettingsStore.state.value.transportFadeMs.toFloat().coerceIn(300f, 4_000f)
     private fun currentEffect(): TransportEffect = TransportEffect.fromLabel(SettingsStore.state.value.transportEffect)
 
     fun togglePlayPause() {
@@ -114,10 +117,12 @@ object TransportTransitions {
         stopFade(keepVolume = true)
         val anchor = player.currentPosition
         val songId = player.currentMediaItem?.mediaId
-        val lengthMs = currentLengthMs()
+        val effect = currentEffect()
+        val lengthMs = if (effect == TransportEffect.OFF) min(currentLengthMs(), PlainFadeMaxPauseMs) else currentLengthMs()
         val processor = armOut(player, lengthMs)
         phase = Phase.Pausing
         _playIntent.value = false
+        h.onPausedCleanly()
         job = scope.launch {
             val done = runFade(player, lengthMs) { p ->
                 if (player.currentMediaItem?.mediaId != songId) return@runFade false
@@ -130,7 +135,7 @@ object TransportTransitions {
                 return@launch
             }
             settleTails(processor)
-            finishPause(player, rewindTo = anchor)
+            finishPause(player, rewindTo = anchor.takeIf { lengthMs >= 700f })
             h.onPausedCleanly()
         }
     }
@@ -152,17 +157,33 @@ object TransportTransitions {
             return
         }
         stopFade(keepVolume = true)
-        val lengthMs = currentLengthMs()
-        val length = if (resumingFrom > 0f) max(lengthMs * (1f - resumingFrom), 200f) else lengthMs
-        level = resumingFrom
-        heard = resumingFrom
-        applyLevel(player)
+        val effect = currentEffect()
+        val configuredMs = if (effect == TransportEffect.OFF) min(currentLengthMs(), PlainFadeMaxPauseMs) else currentLengthMs()
+        val length = if (resumingFrom > 0f) max(configuredMs * (1f - resumingFrom), 200f) else configuredMs
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
-        if (resumingFrom == 0f) armIn(player, length)
+        val inProc = if (resumingFrom == 0f) armIn(player, length) else null
+        heard = resumingFrom
+        level = if (inProc != null) 1f else resumingFrom
+        applyLevel(player)
+        _playIntent.value = true
+        h.onResumedCleanly()
         player.playWhenReady = true
         player.play()
-        h.onResumedCleanly()
         fadeIn(player, length, resumingFrom)
+    }
+
+    fun onTrackReadyAfterSkip(player: ExoPlayer) {
+        if (!pendingIncomingAfterSkip) return
+        pendingIncomingAfterSkip = false
+        val h = host ?: return
+        if (!shouldFade(player) || currentEffect() == TransportEffect.OFF) return
+        if (phase != Phase.Idle) return
+        val inMs = min(currentLengthMs(), SkipOutMaxMs).coerceAtLeast(350f)
+        val inProc = armIn(player, inMs)
+        heard = 0f
+        level = if (inProc != null) 1f else 0f
+        applyLevel(player)
+        fadeIn(player, inMs, 0f)
     }
 
     fun skipNext() {
@@ -222,7 +243,7 @@ object TransportTransitions {
         val from = currentLevel()
         stopFade(keepVolume = true)
         val songId = player.currentMediaItem?.mediaId
-        val outMs = min(currentLengthMs() / 2f, SkipOutMaxMs)
+        val outMs = min(currentLengthMs(), SkipOutMaxMs).coerceAtLeast(320f)
         val outProcessor = armOut(player, outMs)
         phase = Phase.Skipping
         job = scope.launch {
@@ -238,6 +259,8 @@ object TransportTransitions {
             }
             settleTails(outProcessor)
             clearArmed()
+            pendingIncomingAfterSkip = outProcessor != null
+            phase = Phase.Idle
             performSkip()
             val after = host?.activePlayer()
             if (after != null) {
@@ -245,7 +268,6 @@ object TransportTransitions {
                 heard = 1f
                 applyLevel(after)
             }
-            phase = Phase.Idle
         }
     }
 

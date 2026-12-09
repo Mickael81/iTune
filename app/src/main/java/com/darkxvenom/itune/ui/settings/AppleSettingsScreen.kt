@@ -4055,92 +4055,92 @@ private fun buildSettingsSections(
                     trailingValue = "Open",
                     onAction = { onOpenAudioEffect(EnginePopupPage.MAIN) },
                 ),
-                SettingsEntry.EffectToggleAction(
+                SettingsEntry.Action(
+                    id = "transition_crossfade_studio",
+                    title = context.getString(R.string.settings_crossfade) + " & Transitions",
+                    subtitle = when {
+                        state.autoMix -> "Audio Lab · AutoMix (${state.transitionMixStyle})"
+                        state.transitionAutoCrossfade -> "Audio Lab · Auto Crossfade active"
+                        state.crossfadeDuration != "Off" -> "Audio Lab · Manual Crossfade (${state.crossfadeDuration})"
+                        else -> "Open Audio Lab → Transitions (Auto, Manual, AutoMix & Afterglow)"
+                    },
+                    iconRes = R.drawable.ic_settings_crossfade,
+                    keywords = listOf("crossfade", "transition", "automix", "afterglow", "gapless", "fade", "blend", "mix", "dj", "transport"),
+                    trailingValue = "Audio Lab",
+                    onAction = onOpenTransitionStudio,
+                ),
+                SettingsEntry.Action(
                     id = "engine_dolby_atmos",
                     title = context.getString(R.string.settings_dolby_atmos),
                     subtitle = if (audioEngine.dolbyAtmosEnabled && !effectsDisabled) {
-                        if (audioEngine.dolbyWidthWide) "Wide Concert (2.75x) • Tap to adjust" else "Studio Balanced (2.25x) • Active"
+                        if (audioEngine.dolbyWidthWide) "Active · Wide Concert in Audio Lab" else "Active · Studio Balanced in Audio Lab"
                     } else {
-                        "Tap title to configure stage & system Atmos"
+                        "Configure virtual Atmos & stage in Audio Lab"
                     },
                     iconRes = R.drawable.ic_dolby_atmos,
                     keywords = listOf("dolby", "atmos", "spatial", "surround", "concert", "stage"),
-                    checked = audioEngine.dolbyAtmosEnabled && !effectsDisabled,
-                    switchEnabled = !effectsDisabled,
-                    onToggle = { AudioEngineManager.setDolbyAtmosEnabled(it) },
-                    onOpenDetails = { onOpenAudioEffect(EnginePopupPage.DOLBY_ATMOS) },
+                    trailingValue = if (audioEngine.dolbyAtmosEnabled && !effectsDisabled) "On · Audio Lab" else "Audio Lab",
+                    onAction = { onOpenAudioEffect(EnginePopupPage.DOLBY_ATMOS) },
                 ),
-                SettingsEntry.EffectToggleAction(
+                SettingsEntry.Action(
                     id = "engine_8d_audio",
                     title = context.getString(R.string.settings_text_8948f8179a),
                     subtitle = if (audioEngine.eightDAudioEnabled && !effectsDisabled) {
-                        "${audioEngine.eightDAudioLevel}D 360° orbit active • Tap to adjust"
+                        "Active · ${audioEngine.eightDAudioLevel}D 360° orbit in Audio Lab"
                     } else {
-                        "Orbital ITD & HRTF head-shadow (${audioEngine.eightDAudioLevel}D)"
+                        "Configure 8D orbit & HRTF head-shadow in Audio Lab"
                     },
                     iconRes = R.drawable.ic_fx_8d,
                     keywords = listOf("8d", "16d", "orbit", "binaural", "360", "itd", "hrtf"),
-                    checked = audioEngine.eightDAudioEnabled && !effectsDisabled,
-                    switchEnabled = !effectsDisabled,
-                    onToggle = { AudioEngineManager.setEightDAudioEnabled(it) },
-                    onOpenDetails = { onOpenAudioEffect(EnginePopupPage.EIGHT_D) },
+                    trailingValue = if (audioEngine.eightDAudioEnabled && !effectsDisabled) "On · Audio Lab" else "Audio Lab",
+                    onAction = { onOpenAudioEffect(EnginePopupPage.EIGHT_D) },
                 ),
-                SettingsEntry.EffectToggleAction(
+                SettingsEntry.Action(
                     id = "engine_spatial_audio",
                     title = context.getString(R.string.settings_spatial_audio),
                     subtitle = if (audioEngine.spatialAudioEnabled && !effectsDisabled) {
-                        "${"%.1f".format(audioEngine.spatialWidth)}x width • ${if (audioEngine.spatialCrossfeed) "Crossfeed On" else "Crossfeed Off"}"
+                        "Active · ${"%.1f".format(audioEngine.spatialWidth)}x width in Audio Lab"
                     } else {
-                        "Mid/Side stereo soundstage + 15ms crossfeed"
+                        "Configure stereo soundstage & crossfeed in Audio Lab"
                     },
                     iconRes = R.drawable.ic_fx_spatial,
                     keywords = listOf("spatial", "3d", "stereo", "width", "crossfeed", "soundstage"),
-                    checked = audioEngine.spatialAudioEnabled && !effectsDisabled,
-                    switchEnabled = !effectsDisabled,
-                    onToggle = { AudioEngineManager.setSpatialAudioEnabled(it) },
-                    onOpenDetails = { onOpenAudioEffect(EnginePopupPage.SPATIAL) },
+                    trailingValue = if (audioEngine.spatialAudioEnabled && !effectsDisabled) "On · Audio Lab" else "Audio Lab",
+                    onAction = { onOpenAudioEffect(EnginePopupPage.SPATIAL) },
                 ),
-                SettingsEntry.EffectToggleAction(
+                SettingsEntry.Action(
                     id = "engine_equalizer",
                     title = context.getString(R.string.settings_equalizer_eq),
                     subtitle = if (audioEngine.eqEnabled && !effectsDisabled) {
-                        "Preset: ${audioEngine.eqPreset} • Dot Curve & Seekbars"
+                        "Active · ${audioEngine.eqPreset} in Audio Lab"
                     } else {
-                        "5-band Dot Curve, Seekbars & 12 AirBeats presets"
+                        "Open Dotted Curve, Parametric Graph & AutoEQ in Audio Lab"
                     },
                     iconRes = R.drawable.ic_settings_equalizer,
                     keywords = listOf("eq", "equalizer", "dots", "curve", "sliders", "bass", "treble", "preset"),
-                    checked = audioEngine.eqEnabled && !effectsDisabled,
-                    switchEnabled = !effectsDisabled,
-                    onToggle = { AudioEngineManager.setEqualizerEnabled(it) },
-                    onOpenDetails = { onOpenAudioEffect(EnginePopupPage.EQUALIZER) },
+                    trailingValue = if (audioEngine.eqEnabled && !effectsDisabled) "On · Audio Lab" else "Audio Lab",
+                    onAction = { onOpenAudioEffect(EnginePopupPage.EQUALIZER) },
                 ),
-                SettingsEntry.EffectToggleAction(
+                SettingsEntry.Action(
                     id = "engine_low_pass_filter",
                     title = context.getString(R.string.settings_low_pass_filtering),
-                    subtitle = if (audioEngine.lowPassFilterActive && !effectsDisabled) {
-                        "Active on hook line (11s) • Bass filter"
-                    } else if (audioEngine.lowPassAlwaysOn && !effectsDisabled) {
-                        "Continuous warm filter (${audioEngine.lowPassCutoffHz.roundToInt()} Hz)"
-                    } else if (audioEngine.lowPassFilterEnabled && !effectsDisabled) {
-                        "Auto-applies low-pass curve on repeated hook"
+                    subtitle = if ((audioEngine.lowPassFilterEnabled || audioEngine.lowPassAlwaysOn) && !effectsDisabled) {
+                        "Active in Audio Lab (${audioEngine.lowPassCutoffHz.roundToInt()} Hz)"
                     } else {
-                        "Chorus hook sweep & warm low-pass roll-off"
+                        "Configure Cytomic SVF Low-Pass & hook sweeps in Audio Lab"
                     },
                     iconRes = R.drawable.ic_fx_low_pass,
                     keywords = listOf("low-pass", "lowpass", "filter", "eq", "lyrics", "hook", "chorus", "bass", "warm", "audio"),
-                    checked = (audioEngine.lowPassFilterEnabled || audioEngine.lowPassAlwaysOn) && !effectsDisabled,
-                    switchEnabled = !effectsDisabled,
-                    onToggle = { AudioEngineManager.setLowPassFilterEnabled(it) },
-                    onOpenDetails = { onOpenAudioLabTarget(EnginePopupPage.MAIN, SettingsAudioLabTarget.LOW_PASS) },
+                    trailingValue = if ((audioEngine.lowPassFilterEnabled || audioEngine.lowPassAlwaysOn) && !effectsDisabled) "On · Audio Lab" else "Audio Lab",
+                    onAction = { onOpenAudioLabTarget(EnginePopupPage.MAIN, SettingsAudioLabTarget.LOW_PASS) },
                 ),
                 SettingsEntry.Action(
                     id = "engine_reverb_studio",
                     title = "Room Reverb",
-                    subtitle = if (audioEngine.reverb.enabled && !effectsDisabled) "Active • Mix ${(audioEngine.reverb.mix * 100).roundToInt()}%" else "Freeverb stereo space & room presets",
+                    subtitle = if (audioEngine.reverb.enabled && !effectsDisabled) "Active · Mix ${(audioEngine.reverb.mix * 100).roundToInt()}%" else "Freeverb stereo space & room presets in Audio Lab",
                     iconRes = R.drawable.graphic_eq,
                     keywords = listOf("reverb", "hall", "cathedral", "room", "echo", "plate", "wet", "dry"),
-                    trailingValue = if (audioEngine.reverb.enabled && !effectsDisabled) "On" else "Open",
+                    trailingValue = if (audioEngine.reverb.enabled && !effectsDisabled) "On · Audio Lab" else "Audio Lab",
                     onAction = { onOpenAudioLabTarget(EnginePopupPage.MAIN, SettingsAudioLabTarget.REVERB) },
                 ),
                 SettingsEntry.Action(
@@ -4149,78 +4149,44 @@ private fun buildSettingsSections(
                     subtitle = "${String.format("%.2fx", audioEngine.playbackSpeed)} • Pitch ${if (audioEngine.preservePitch) "${audioEngine.pitchSemitones.roundToInt()} st" else "Vinyl"}",
                     iconRes = R.drawable.ic_dj_console,
                     keywords = listOf("speed", "pitch", "tempo", "slowed", "nightcore", "semitones", "vinyl"),
-                    trailingValue = if (audioEngine.playbackSpeed != 1f || audioEngine.pitchSemitones != 0f) String.format("%.2fx", audioEngine.playbackSpeed) else "Open",
+                    trailingValue = "Audio Lab",
                     onAction = { onOpenAudioLabTarget(EnginePopupPage.MAIN, SettingsAudioLabTarget.SPEED_PITCH) },
                 ),
                 SettingsEntry.Action(
                     id = "engine_volume_curve_studio",
                     title = "Volume Curve",
-                    subtitle = if (audioEngine.volumeCurve.enabled) "Curve x^${String.format("%.1f", audioEngine.volumeCurve.exponent)} • Limit ${(audioEngine.volumeCurve.limit * 100).roundToInt()}%" else "Exponential taper & max volume limit",
+                    subtitle = if (audioEngine.volumeCurve.enabled) "Active in Audio Lab" else "Exponential taper & max volume limit in Audio Lab",
                     iconRes = R.drawable.ic_fx_normalization,
                     keywords = listOf("volume", "curve", "taper", "limit", "quiet", "loud"),
-                    trailingValue = if (audioEngine.volumeCurve.enabled) "On" else "Open",
+                    trailingValue = if (audioEngine.volumeCurve.enabled) "On · Audio Lab" else "Audio Lab",
                     onAction = { onOpenAudioLabTarget(EnginePopupPage.MAIN, SettingsAudioLabTarget.VOLUME_CURVE) },
                 ),
-                SettingsEntry.EffectToggleAction(
+                SettingsEntry.Action(
                     id = "engine_dj_console",
                     title = context.getString(R.string.settings_dj_studio_panel),
-                    subtitle = if (audioEngine.djEnabled && !effectsDisabled) {
-                        val boostTag = if (audioEngine.djBoostPercent > 100) "${audioEngine.djBoostPercent}% Boost" else "Studio DSP Active"
-                        "$boostTag • Tap to open Master/Echo/Mixer/Deck"
-                    } else {
-                        "Master Dials, 200% Boost, Echo, Club Filter & Deck"
-                    },
+                    subtitle = "Master Dials, Boost, Echo, Filter & Deck in Audio Lab",
                     iconRes = R.drawable.ic_dj_console,
                     keywords = listOf("dj", "console", "echo", "filter", "flanger", "deck", "pitch", "tempo", "boost", "saturation"),
-                    checked = audioEngine.djEnabled && !effectsDisabled,
-                    switchEnabled = !effectsDisabled,
-                    onToggle = { AudioEngineManager.setDjEnabled(it) },
-                    onOpenDetails = { onOpenAudioEffect(EnginePopupPage.DJ_CONSOLE) },
+                    trailingValue = if (audioEngine.djEnabled && !effectsDisabled) "On · Audio Lab" else "Audio Lab",
+                    onAction = { onOpenAudioEffect(EnginePopupPage.DJ_CONSOLE) },
                 ),
-                SettingsEntry.EffectToggleAction(
+                SettingsEntry.Action(
                     id = "engine_normalization",
                     title = context.getString(R.string.settings_audio_normalization),
-                    subtitle = if (audioEngine.normalizationEnabled && !effectsDisabled) {
-                        "${audioEngine.normalizationProfile.label} (${audioEngine.normalizationProfile.targetLufs.toInt()} LUFS) • ${"%+.1f".format(audioEngine.normalizationOffsetMb / 100f)} dB"
-                    } else {
-                        "Sound Check LUFS loudness target & pre-gain trim"
-                    },
+                    subtitle = "Sound Check LUFS target & loudness dynamics in Audio Lab",
                     iconRes = R.drawable.ic_fx_normalization,
                     keywords = listOf("normalization", "sound check", "lufs", "loudness", "gain", "volume"),
-                    checked = audioEngine.normalizationEnabled && !effectsDisabled,
-                    switchEnabled = !effectsDisabled,
-                    onToggle = { AudioEngineManager.setNormalizationEnabled(it) },
-                    onOpenDetails = { onOpenAudioEffect(EnginePopupPage.NORMALIZATION) },
+                    trailingValue = if (audioEngine.normalizationEnabled && !effectsDisabled) "On · Audio Lab" else "Audio Lab",
+                    onAction = { onOpenAudioEffect(EnginePopupPage.NORMALIZATION) },
                 ),
-                SettingsEntry.EffectToggleAction(
+                SettingsEntry.Action(
                     id = "engine_bit_perfect",
                     title = context.getString(R.string.settings_usb_bit_perfect_dac),
-                    subtitle = if (bitPerfectActive) {
-                        "Hardware bit-exact lock active"
-                    } else if (audioEngine.bitPerfectEnabled) {
-                        "Armed for USB-C DAC • Direct PCM"
-                    } else {
-                        "Bypass Android mixer on supported USB DACs"
-                    },
+                    subtitle = "Bit-Perfect USB DAC & Pure Bypass in Audio Lab",
                     iconRes = R.drawable.ic_output_bit_perfect,
-                    keywords = listOf("bit", "perfect", "usb", "dac", "direct", "pcm", "resampler"),
-                    checked = audioEngine.bitPerfectEnabled,
-                    switchEnabled = true,
-                    onToggle = { AudioEngineManager.setBitPerfectEnabled(it) },
-                    onOpenDetails = { onOpenAudioEffect(EnginePopupPage.BIT_PERFECT) },
-                ),
-                SettingsEntry.Toggle(
-                    id = "engine_pure_bypass",
-                    title = context.getString(R.string.settings_pure_audio_bypass),
-                    subtitle = if (audioEngine.bypassAllEffects) {
-                        "Active • All DSP locked for untouched source"
-                    } else {
-                        "Bypass all effects for direct passthrough"
-                    },
-                    iconRes = R.drawable.ic_fx_bypass,
-                    keywords = listOf("bypass", "pure", "direct", "untouched", "flat"),
-                    checked = audioEngine.bypassAllEffects,
-                    onToggle = { AudioEngineManager.setBypassAllEffects(it) },
+                    keywords = listOf("bit", "perfect", "usb", "dac", "direct", "pcm", "resampler", "bypass", "pure"),
+                    trailingValue = "Audio Lab",
+                    onAction = { onOpenAudioEffect(EnginePopupPage.BIT_PERFECT) },
                 ),
                 SettingsEntry.Action(
                     id = "engine_pipeline",
@@ -4228,7 +4194,7 @@ private fun buildSettingsSections(
                     subtitle = context.getString(R.string.settings_audioengine_pillbadge_text_activeoutputname),
                     iconRes = R.drawable.ic_output_pipeline,
                     keywords = listOf("pipeline", "signal", "chain", "dsp", "sample rate", "output"),
-                    trailingValue = if (effectsDisabled) "Bypassed" else "Inspect",
+                    trailingValue = if (effectsDisabled) "Bypassed" else "Audio Lab",
                     onAction = { onOpenAudioEffect(EnginePopupPage.PIPELINE) },
                 ),
             ),
@@ -4333,75 +4299,6 @@ private fun buildSettingsSections(
                         SettingsOptionChoice(context.getString(R.string.settings_text_6697202e38), context.getString(R.string.settings_float_pcm_output_when_supported_by_android_and_t)),
                     ),
                     onSelect = { onSelectString(SettingsStore.KEY_PCM_OUTPUT_FORMAT, it) },
-                ),
-            ).let { baseEntries ->
-                if (!state.autoMix) {
-                    baseEntries + listOf(
-                        SettingsEntry.Picker(
-                            id = "crossfade",
-                            title = context.getString(R.string.settings_crossfade),
-                            subtitle = if (state.afterglowDuration == "Off") "Smooth transition between songs" else "Unavailable while Afterglow is active",
-                            iconRes = R.drawable.ic_settings_crossfade,
-                            keywords = listOf("gapless", "fade", "blend", "mix", "dj", "transition"),
-                            currentValue = state.crossfadeDuration,
-                            description = context.getString(R.string.settings_overlap_the_fade_out_of_the_ending_track_with_th),
-                            enabled = state.afterglowDuration == "Off",
-                            options = listOf(
-                                SettingsOptionChoice(context.getString(R.string.settings_off), context.getString(R.string.settings_play_tracks_cleanly_back_to_back)),
-                                SettingsOptionChoice(context.getString(R.string.settings_text_6597740315), context.getString(R.string.settings_subtle_transition_overlap)),
-                                SettingsOptionChoice(context.getString(R.string.settings_text_7bd0ce5454), context.getString(R.string.settings_short_seamless_fade)),
-                                SettingsOptionChoice(context.getString(R.string.settings_text_56628a6fa5), context.getString(R.string.settings_balanced_dj_style_transition)),
-                                SettingsOptionChoice(context.getString(R.string.settings_text_81e9ba46e0), context.getString(R.string.settings_smooth_extended_blend)),
-                                SettingsOptionChoice(context.getString(R.string.settings_text_e0529daa1e), context.getString(R.string.settings_maximum_continuous_mix_blend)),
-                            ),
-                            onSelect = { onSelectString(SettingsStore.KEY_CROSSFADE, it) },
-                        )
-                    )
-                } else {
-                    baseEntries
-                }
-            } + listOf(
-                SettingsEntry.Action(
-                    id = "transition_studio",
-                    title = "Transitions & AutoMix Studio",
-                    subtitle = when {
-                        state.afterglowDuration != "Off" -> "Afterglow active (${state.afterglowDuration})"
-                        state.autoMix -> "AutoMix • ${state.transitionMixStyle} (${state.transitionMixLength})"
-                        state.transitionAutoCrossfade -> "Auto Crossfade active"
-                        state.crossfadeDuration != "Off" -> "Manual Crossfade • ${state.crossfadeDuration}"
-                        else -> "Auto Crossfade, Manual Blend & Smart AutoMix"
-                    },
-                    iconRes = R.drawable.ic_settings_crossfade,
-                    keywords = listOf("transition", "crossfade", "automix", "afterglow", "blend", "studio"),
-                    trailingValue = "Configure",
-                    onAction = onOpenTransitionStudio,
-                ),
-                SettingsEntry.Toggle(
-                    id = "automix",
-                    title = context.getString(R.string.settings_automix),
-                    subtitle = if (state.afterglowDuration == "Off") "Smart blends that adapt to every song" else "Unavailable while Afterglow is active",
-                    iconRes = R.drawable.ic_settings_automix,
-                    keywords = listOf("automix", "auto mix", "smart", "dj", "blend", "transition", "crossfade", "level", "loudness"),
-                    checked = state.autoMix,
-                    enabled = state.afterglowDuration == "Off",
-                    onToggle = { onToggleBool(SettingsStore.KEY_AUTOMIX, it) },
-                ),
-                SettingsEntry.Picker(
-                    id = "afterglow",
-                    title = context.getString(R.string.settings_afterglow),
-                    subtitle = if (state.afterglowDuration == "Off") "Apply the Low-Pass effect at each song’s end" else "Low-Pass for the final ${state.afterglowDuration.removeSuffix(" sec")} seconds",
-                    iconRes = R.drawable.ic_fx_low_pass,
-                    keywords = listOf("afterglow", "ending", "outro", "low pass", "final seconds", "song end"),
-                    currentValue = state.afterglowDuration,
-                    description = context.getString(R.string.settings_apply_the_same_low_pass_equalizer_effect_during),
-                    enabled = true,
-                    options = listOf(
-                        SettingsOptionChoice(context.getString(R.string.settings_off_e3de5ab0), context.getString(R.string.settings_keep_normal_playback_effects_and_transitions)),
-                        SettingsOptionChoice(context.getString(R.string.settings_text_6db610cca6), context.getString(R.string.settings_apply_low_pass_during_each_songs_final_5_seconds)),
-                        SettingsOptionChoice(context.getString(R.string.settings_text_65ca1d0712), context.getString(R.string.settings_apply_low_pass_during_each_songs_final_10_second)),
-                        SettingsOptionChoice(context.getString(R.string.settings_text_eb4354110e), context.getString(R.string.settings_apply_low_pass_during_each_songs_final_15_second)),
-                    ),
-                    onSelect = { onSelectString(SettingsStore.KEY_AFTERGLOW_DURATION, it) },
                 ),
                 SettingsEntry.Toggle(
                     id = "permanent_shuffle",

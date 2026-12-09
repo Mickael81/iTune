@@ -135,11 +135,11 @@ internal fun AudioLabHubScreen(
     }
     val transitionStatus = remember(settingsState) {
         when {
-            settingsState.afterglowDuration != "Off" -> "AFTERGLOW ${settingsState.afterglowDuration.uppercase()}"
             settingsState.autoMix -> "SMART AUTOMIX"
             settingsState.transitionAutoCrossfade -> "AUTO CROSSFADE"
-            settingsState.crossfadeDuration != "Off" -> "MANUAL ${settingsState.crossfadeDuration.uppercase()}"
-            else -> "OFF"
+            settingsState.crossfadeDuration != "Off" -> "CROSSFADE ${settingsState.crossfadeDuration.uppercase()}"
+            settingsState.afterglowDuration != "Off" -> "AFTERGLOW ${settingsState.afterglowDuration.uppercase()}"
+            else -> "CROSSFADE & TRANSITIONS"
         }
     }
     val passStatus = remember(outputState, engineState) {

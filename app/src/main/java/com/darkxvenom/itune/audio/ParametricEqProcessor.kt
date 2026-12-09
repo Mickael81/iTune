@@ -581,8 +581,9 @@ class ParametricEqAudioProcessor : AudioProcessor {
         }
         syncDesign()
         if ((bypass || bank == null) && !fading && limiter.isResting) {
-            limiter.delayPcm(inputBuffer, replaceOutputBuffer(bytes))
-            outputBuffer.flip()
+            val out = replaceOutputBuffer(bytes)
+            out.put(inputBuffer)
+            out.flip()
             return
         }
         val frames = bytes / (2 * channels)

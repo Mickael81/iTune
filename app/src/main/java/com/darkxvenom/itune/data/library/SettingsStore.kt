@@ -73,7 +73,7 @@ data class SettingsUiState(
     val transitionAlwaysMix: Boolean = true,
     val transitionGaplessAlbums: Boolean = true,
     val transportFadeEnabled: Boolean = true,
-    val transportFadeMs: Int = 2_000,
+    val transportFadeMs: Int = 550,
     val transportEffect: String = "Off",
     val afterglowDuration: String = "Off",
     val soundCheck: Boolean = true,
@@ -666,7 +666,7 @@ object SettingsStore {
         _state.value = when (key) {
             KEY_AOD_TIMEOUT -> cur.copy(aodTimeoutSeconds = value)
             KEY_COVER_CORNER_RADIUS -> cur.copy(coverCornerRadius = value)
-            KEY_TRANSPORT_FADE_MS -> cur.copy(transportFadeMs = value.coerceIn(500, 4_000))
+            KEY_TRANSPORT_FADE_MS -> cur.copy(transportFadeMs = value.coerceIn(300, 4_000))
             else -> cur
         }
     }
@@ -1149,7 +1149,7 @@ object SettingsStore {
             transitionAlwaysMix = p.getBoolean(KEY_TRANSITION_ALWAYS_MIX, true),
             transitionGaplessAlbums = p.getBoolean(KEY_TRANSITION_GAPLESS_ALBUMS, true),
             transportFadeEnabled = p.getBoolean(KEY_TRANSPORT_FADE_ENABLED, true),
-            transportFadeMs = p.getInt(KEY_TRANSPORT_FADE_MS, 2_000).coerceIn(500, 4_000),
+            transportFadeMs = p.getInt(KEY_TRANSPORT_FADE_MS, 550).coerceIn(300, 4_000),
             transportEffect = p.getString(KEY_TRANSPORT_EFFECT, "Off") ?: "Off",
             afterglowDuration = p.getString(KEY_AFTERGLOW_DURATION, "Off") ?: "Off",
             soundCheck = p.getBoolean(KEY_SOUND_CHECK, true),

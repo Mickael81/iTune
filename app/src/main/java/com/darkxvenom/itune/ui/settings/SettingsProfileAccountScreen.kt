@@ -41,8 +41,8 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -120,9 +120,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.boundsInRoot
@@ -176,8 +174,7 @@ import com.darkxvenom.itune.ui.artist.icons.SfIcons
 import com.darkxvenom.itune.ui.auth.GoogleLoginScreen
 import com.darkxvenom.itune.ui.auth.verifyAndPersistCapturedSession
 import com.darkxvenom.itune.ui.components.AppleMemojiAvatar
-import com.darkxvenom.itune.ui.components.rememberSpringOverscrollState
-import com.darkxvenom.itune.ui.components.springOverscroll
+import com.darkxvenom.itune.ui.wrap.rememberWrapSensorReading
 import com.darkxvenom.itune.ui.theme.AppleMusicRed
 import com.darkxvenom.itune.ui.theme.AppleOledBlack
 import com.darkxvenom.itune.ui.theme.AppleTextSecondary
@@ -192,6 +189,8 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 
 private val ProfileCardGrey = Color(0xFF1C1C1E)
 private val ProfileDivider = Color(0xFF2C2C2E)
@@ -249,10 +248,9 @@ fun SettingsProfileAccountScreen(
     var showDeleteAccountConfirmDialog by remember { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
-    val overscrollState = rememberSpringOverscrollState()
     val statusBarTop = stableStatusBarInsets().asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomClearance = navBottom + if (hasMiniPlayer) 140.dp else 48.dp
+    val bottomClearance = navBottom + if (hasMiniPlayer) 200.dp else 72.dp
     val likedSongs by LibraryStore.likedSongs.collectAsStateWithLifecycle()
     val savedPlaylists by LibraryStore.savedPlaylists.collectAsStateWithLifecycle()
     val audioEngineState by AudioEngineManager.state.collectAsStateWithLifecycle()
@@ -292,18 +290,9 @@ fun SettingsProfileAccountScreen(
                 val headerMeasurables = subcompose("account_hero_measure") {
                     AccountLabHeroHeader(
                         displayName = activeDisplayName,
-                        avatarId = resolvedAvatarId,
                         ytAccount = ytAccount,
-                        likedCount = likedSongs.size,
-                        playlistsCount = savedPlaylists.size,
-                        cachedCount = cachedCount,
-                        eqActive = audioEngineState.eqEnabled,
                         statusTop = statusBarTop,
                         inset = inset,
-                        onOpenAvatar = {
-                            haptics.play(Haptic.Tap)
-                            onOpenAvatarPopup()
-                        },
                     )
                 }
                 val headerHeight = headerMeasurables.maxOfOrNull { it.measure(loose).height } ?: 0
@@ -333,18 +322,9 @@ fun SettingsProfileAccountScreen(
                     ) {
                         AccountLabHeroHeader(
                             displayName = activeDisplayName,
-                            avatarId = resolvedAvatarId,
                             ytAccount = ytAccount,
-                            likedCount = likedSongs.size,
-                            playlistsCount = savedPlaylists.size,
-                            cachedCount = cachedCount,
-                            eqActive = audioEngineState.eqEnabled,
                             statusTop = statusBarTop,
                             inset = inset,
-                            onOpenAvatar = {
-                                haptics.play(Haptic.Tap)
-                                onOpenAvatarPopup()
-                            },
                         )
                     }
                 }.map { it.measure(constraints) }
@@ -354,7 +334,6 @@ fun SettingsProfileAccountScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .springOverscroll(overscrollState)
                                 .verticalScroll(scrollState),
                         ) {
                             Spacer(Modifier.height(headerDp))
@@ -372,8 +351,24 @@ fun SettingsProfileAccountScreen(
                                         .widthIn(max = 680.dp)
                                         .fillMaxWidth()
                                         .padding(horizontal = 20.dp)
-                                        .padding(top = 26.dp, bottom = bottomClearance),
+                                        .padding(top = 24.dp, bottom = bottomClearance),
                                 ) {
+                                    // 0. Interactive Apple-Style Compass-Reactive Profile Card (Tap or swipe to flip)
+                                    ITuneAccountPassCard(
+                                        displayName = activeDisplayName,
+                                        avatarId = resolvedAvatarId,
+                                        ytAccount = ytAccount,
+                                        likedCount = likedSongs.size,
+                                        playlistsCount = savedPlaylists.size,
+                                        cachedCount = cachedCount,
+                                        eqActive = audioEngineState.eqEnabled,
+                                        spotifyConnected = settingsState.spotifySpdcToken.isNotBlank(),
+                                        onOpenAvatar = {
+                                            haptics.play(Haptic.Tap)
+                                            onOpenAvatarPopup()
+                                        },
+                                    )
+
                                     // 1. Profile Identity (Name + Avatar Picker)
                                     Column(Modifier.fillMaxWidth()) {
                                         LabSheetTitle(stringResource(R.string.ui_profile))
@@ -947,7 +942,7 @@ fun SettingsProfileAccountScreen(
                                         val p = (scrollState.value / headerHeight.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
                                         alpha = (1f - p * 2.5f).coerceIn(0f, 1f)
                                     }
-                                    .clickable {
+                                    .clickable(enabled = scrollState.value < (headerHeight * 0.35f).toInt()) {
                                         haptics.play(Haptic.Tap)
                                         onBack()
                                     },
@@ -1459,7 +1454,8 @@ fun ContinueWithGoogleRedCard(
         modifier = modifier
             .fillMaxWidth()
             .scale(scale)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(22.dp))
+            .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
             .background(
                 Brush.linearGradient(
                     colors = listOf(GoogleRedStart, GoogleRedEnd),
@@ -1657,20 +1653,14 @@ private fun CardTypewriterLine(
 @Composable
 private fun AccountLabHeroHeader(
     displayName: String,
-    avatarId: Int,
     ytAccount: YouTubeAccountUiState,
-    likedCount: Int,
-    playlistsCount: Int,
-    cachedCount: Int,
-    eqActive: Boolean,
     statusTop: Dp,
     inset: Dp,
-    onOpenAvatar: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = inset, end = inset, top = statusTop + 62.dp, bottom = 24.dp),
+            .padding(start = inset, end = inset, top = statusTop + 62.dp, bottom = 22.dp),
     ) {
         Text(
             text = "Welcome back,",
@@ -1700,18 +1690,18 @@ private fun AccountLabHeroHeader(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(18.dp))
-        ITuneAccountPassCard(
-            displayName = displayName,
-            avatarId = avatarId,
-            ytAccount = ytAccount,
-            likedCount = likedCount,
-            playlistsCount = playlistsCount,
-            cachedCount = cachedCount,
-            eqActive = eqActive,
-            onOpenAvatar = onOpenAvatar,
-        )
     }
+}
+
+private fun compassCardinal(deg: Int): String = when (((deg % 360) + 360) % 360) {
+    in 23..67 -> "NE"
+    in 68..112 -> "E"
+    in 113..157 -> "SE"
+    in 158..202 -> "S"
+    in 203..247 -> "SW"
+    in 248..292 -> "W"
+    in 293..337 -> "NW"
+    else -> "N"
 }
 
 @Composable
@@ -1723,92 +1713,104 @@ private fun ITuneAccountPassCard(
     playlistsCount: Int,
     cachedCount: Int,
     eqActive: Boolean,
+    spotifyConnected: Boolean,
     onOpenAvatar: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val haptics = rememberHaptics()
+    val sensor = rememberWrapSensorReading()
+
     val flipAnim = remember { Animatable(0f) }
-    val tiltX = remember { Animatable(0f) }
-    val tiltY = remember { Animatable(0f) }
     var flipTarget by remember { mutableIntStateOf(0) }
     var isPressed by remember { mutableStateOf(false) }
 
+    val smoothTiltX by animateFloatAsState(
+        targetValue = (sensor.tiltY * 7.5f).coerceIn(-9f, 9f),
+        animationSpec = spring(dampingRatio = 0.84f, stiffness = 160f),
+        label = "compassTiltX",
+    )
+    val smoothTiltY by animateFloatAsState(
+        targetValue = (sensor.tiltX * 9.5f).coerceIn(-11f, 11f),
+        animationSpec = spring(dampingRatio = 0.84f, stiffness = 160f),
+        label = "compassTiltY",
+    )
+    val smoothCompassX by animateFloatAsState(
+        targetValue = sensor.compassX,
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 140f),
+        label = "compassVectorX",
+    )
+    val smoothCompassY by animateFloatAsState(
+        targetValue = sensor.compassY,
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 140f),
+        label = "compassVectorY",
+    )
+    val compassDegrees = remember(sensor.azimuthRad) {
+        val rawDeg = Math.toDegrees(sensor.azimuthRad.toDouble()).roundToInt()
+        ((rawDeg % 360) + 360) % 360
+    }
+    val compassLabel = remember(compassDegrees) {
+        "${compassCardinal(compassDegrees)} $compassDegrees°"
+    }
+
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.972f else 1f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 420f),
+        targetValue = if (isPressed) 0.976f else 1f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
         label = "accountCardPressScale",
     )
 
-    val infiniteTransition = rememberInfiniteTransition(label = "accountCardMotion")
-    val swayPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 7200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "accountCardSway",
-    )
-    val sheenOffset by infiniteTransition.animateFloat(
-        initialValue = -0.35f,
-        targetValue = 1.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "accountCardSheen",
-    )
-
-    val cardShape = RoundedCornerShape(24.dp)
-    val rimBrush = remember {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.24f),
-                Color.White.copy(alpha = 0.05f),
-                Color(0xFFFA2D48).copy(alpha = 0.18f),
-            ),
-        )
-    }
-    val cardBgBrush = remember {
-        Brush.linearGradient(
-            colors = listOf(
-                Color(0xFF202026),
-                Color(0xFF141418),
-                Color(0xFF101014),
-            ),
-        )
-    }
-
-    val liveTiltX = tiltX.value + sin(swayPhase) * 1.4f
-    val liveTiltY = tiltY.value + cos(swayPhase) * 2.1f
-    val totalY = flipAnim.value + liveTiltY
+    val cardShape = RoundedCornerShape(26.dp)
+    val totalY = flipAnim.value + smoothTiltY
     val normalizedY = ((totalY % 360f) + 360f) % 360f
-    val showingBack = abs(normalizedY - 180f) < 90f
+    val showingBack = normalizedY in 90f..270f
+
+    val shimmerFracX = (0.5f + smoothCompassX * 0.42f + sensor.tiltX * 0.18f).coerceIn(0.05f, 0.95f)
+    val shimmerFracY = (0.5f + smoothCompassY * 0.36f + sensor.tiltY * 0.18f).coerceIn(0.05f, 0.95f)
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1.586f)
             .graphicsLayer {
-                cameraDistance = 14f * density.density
-                rotationX = if (showingBack) -liveTiltX * 0.5f else liveTiltX
+                cameraDistance = 18f * density.density
+                rotationX = if (showingBack) -smoothTiltX * 0.6f else smoothTiltX
                 rotationY = totalY
                 scaleX = scale
                 scaleY = scale
             }
             .clip(cardShape)
-            .background(cardBgBrush)
-            .border(1.dp, rimBrush, cardShape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF232327),
+                        Color(0xFF1A1A1E),
+                        Color(0xFF121215),
+                    ),
+                ),
+            )
             .drawWithContent {
+                // Soft Apple-style compass-driven Titanium & Obsidian radial reflection
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.11f),
+                            AppleMusicRed.copy(alpha = 0.08f),
+                            Color(0xFF5AC8FA).copy(alpha = 0.045f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(size.width * shimmerFracX, size.height * shimmerFracY),
+                        radius = size.width * 0.92f,
+                    ),
+                )
                 drawContent()
-                val bandW = size.width * 0.45f
-                val startX = sheenOffset * (size.width + bandW) - bandW
+                // Compass-reactive diagonal pearlescent sheen sweep
+                val bandW = size.width * 0.44f
+                val startX = shimmerFracX * (size.width + bandW) - bandW
                 drawRect(
                     brush = Brush.linearGradient(
                         colors = listOf(
                             Color.Transparent,
-                            Color.White.copy(alpha = 0.065f),
+                            Color.White.copy(alpha = 0.075f),
                             Color.Transparent,
                         ),
                         start = Offset(startX, 0f),
@@ -1816,52 +1818,80 @@ private fun ITuneAccountPassCard(
                     ),
                 )
             }
+            .border(
+                width = 0.8.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.07f),
+                        AppleMusicRed.copy(alpha = 0.22f),
+                    ),
+                    start = Offset(shimmerFracX * 600f, 0f),
+                    end = Offset((1f - shimmerFracX) * 600f, 400f),
+                ),
+                shape = cardShape,
+            )
             .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = true)
-                    isPressed = true
-                    var movedPx = 0f
-                    var lastX = down.position.x
-                    var lastY = down.position.y
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Main)
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) {
-                            break
-                        }
-                        val delta = change.positionChange()
-                        movedPx += abs(delta.x) + abs(delta.y)
-                        val nx = ((change.position.x - size.width * 0.5f) / (size.width * 0.5f)).coerceIn(-1f, 1f)
-                        val ny = ((change.position.y - size.height * 0.5f) / (size.height * 0.5f)).coerceIn(-1f, 1f)
-                        scope.launch {
-                            tiltX.snapTo(-ny * 10f)
-                            tiltY.snapTo(nx * 14f)
-                        }
-                        lastX = change.position.x
-                        lastY = change.position.y
-                        change.consume()
-                    }
-                    isPressed = false
-                    if (movedPx < 14.dp.toPx() || abs(lastX - down.position.x) > 48.dp.toPx()) {
+                detectTapGestures(
+                    onPress = {
+                        isPressed = true
+                        tryAwaitRelease()
+                        isPressed = false
+                    },
+                    onTap = {
                         haptics.play(Haptic.Tap)
-                        flipTarget += if (lastX < down.position.x) -180 else 180
+                        flipTarget += 180
                         scope.launch {
                             flipAnim.animateTo(
                                 targetValue = flipTarget.toFloat(),
                                 animationSpec = spring(
-                                    dampingRatio = 0.72f,
-                                    stiffness = 260f,
+                                    dampingRatio = 0.78f,
+                                    stiffness = 210f,
                                 ),
                             )
                         }
-                    }
-                    scope.launch {
-                        tiltX.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 280f))
-                    }
-                    scope.launch {
-                        tiltY.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 280f))
-                    }
-                }
+                    },
+                )
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { isPressed = true },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        val deltaDeg = (dragAmount / size.width.coerceAtLeast(1)) * 210f
+                        scope.launch {
+                            flipAnim.snapTo(flipAnim.value + deltaDeg)
+                        }
+                    },
+                    onDragEnd = {
+                        isPressed = false
+                        val snapped = ((flipAnim.value / 180f).roundToInt() * 180)
+                        flipTarget = snapped
+                        scope.launch {
+                            flipAnim.animateTo(
+                                targetValue = snapped.toFloat(),
+                                animationSpec = spring(
+                                    dampingRatio = 0.78f,
+                                    stiffness = 210f,
+                                ),
+                            )
+                        }
+                    },
+                    onDragCancel = {
+                        isPressed = false
+                        val snapped = ((flipAnim.value / 180f).roundToInt() * 180)
+                        flipTarget = snapped
+                        scope.launch {
+                            flipAnim.animateTo(
+                                targetValue = snapped.toFloat(),
+                                animationSpec = spring(
+                                    dampingRatio = 0.78f,
+                                    stiffness = 210f,
+                                ),
+                            )
+                        }
+                    },
+                )
             },
     ) {
         if (!showingBack) {
@@ -1883,8 +1913,8 @@ private fun ITuneAccountPassCard(
                         Box(
                             modifier = Modifier
                                 .size(28.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color.White.copy(alpha = 0.1f)),
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(Color.White.copy(alpha = 0.12f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Image(
@@ -1895,41 +1925,73 @@ private fun ITuneAccountPassCard(
                             )
                         }
                         Text(
-                            text = "iTUNE ID",
-                            color = Color.White.copy(alpha = 0.88f),
+                            text = "iTUNE PASS",
+                            color = Color.White.copy(alpha = 0.90f),
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.12.em,
                         )
                     }
                     Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(
-                                if (ytAccount.isSignedIn) {
-                                    Color(0xFF30D158).copy(alpha = 0.16f)
-                                } else {
-                                    Color.White.copy(alpha = 0.08f)
-                                },
-                            )
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        Box(
+                        // Subtle Apple-style compass bearing pill reacting to magnetometer
+                        Row(
                             modifier = Modifier
-                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(0.6.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Canvas(modifier = Modifier.size(10.dp)) {
+                                val r = size.minDimension / 2f
+                                drawCircle(color = Color.White.copy(alpha = 0.25f), radius = r, style = Stroke(width = 1.dp.toPx()))
+                                val angle = sensor.azimuthRad - (Math.PI / 2.0).toFloat()
+                                val end = Offset(
+                                    center.x + cos(angle) * r * 0.78f,
+                                    center.y + sin(angle) * r * 0.78f,
+                                )
+                                drawLine(color = AppleMusicRed, start = center, end = end, strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                            }
+                            Text(
+                                text = compassLabel,
+                                color = Color.White.copy(alpha = 0.74f),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
                                 .clip(CircleShape)
                                 .background(
-                                    if (ytAccount.isSignedIn) Color(0xFF30D158) else Color.White.copy(alpha = 0.55f),
-                                ),
-                        )
-                        Text(
-                            text = if (ytAccount.isSignedIn) "YouTube Synced" else "Local Pass",
-                            color = if (ytAccount.isSignedIn) Color(0xFF30D158) else Color.White.copy(alpha = 0.72f),
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                                    if (ytAccount.isSignedIn) {
+                                        Color(0xFF30D158).copy(alpha = 0.16f)
+                                    } else {
+                                        Color.White.copy(alpha = 0.08f)
+                                    },
+                                )
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (ytAccount.isSignedIn) Color(0xFF30D158) else Color.White.copy(alpha = 0.55f),
+                                    ),
+                            )
+                            Text(
+                                text = if (ytAccount.isSignedIn) "Synced" else "Local ID",
+                                color = if (ytAccount.isSignedIn) Color(0xFF30D158) else Color.White.copy(alpha = 0.72f),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
 
@@ -1953,7 +2015,7 @@ private fun ITuneAccountPassCard(
                                 .size(68.dp)
                                 .clip(CircleShape)
                                 .background(Color(0xFF232329))
-                                .border(1.5.dp, Color.White.copy(alpha = 0.2f), CircleShape),
+                                .border(1.4.dp, Color.White.copy(alpha = 0.24f), CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             AppleMemojiAvatar(
@@ -1987,7 +2049,7 @@ private fun ITuneAccountPassCard(
                         Text(
                             text = displayName,
                             color = Color.White,
-                            fontSize = 20.sp,
+                            fontSize = 21.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1995,11 +2057,11 @@ private fun ITuneAccountPassCard(
                         val handleText = when {
                             ytAccount.isSignedIn && ytAccount.accountHandle.isNotBlank() -> ytAccount.accountHandle
                             ytAccount.isSignedIn && ytAccount.accountEmail.isNotBlank() -> ytAccount.accountEmail
-                            else -> "Tap avatar to customize"
+                            else -> "Tap avatar to customize Memoji"
                         }
                         Text(
                             text = handleText,
-                            color = Color.White.copy(alpha = 0.62f),
+                            color = Color.White.copy(alpha = 0.64f),
                             fontSize = 12.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -2008,19 +2070,27 @@ private fun ITuneAccountPassCard(
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.055f))
+                        .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "$likedCount liked · $playlistsCount playlists",
-                        color = Color.White.copy(alpha = 0.56f),
+                        text = "$likedCount liked · $playlistsCount playlists · $cachedCount cached",
+                        color = Color.White.copy(alpha = 0.72f),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = "Tap card to flip",
-                        color = Color.White.copy(alpha = 0.4f),
+                        text = "Tap or swipe ↻",
+                        color = Color.White.copy(alpha = 0.45f),
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
                     )
@@ -2041,17 +2111,27 @@ private fun ITuneAccountPassCard(
                 ) {
                     Text(
                         text = "iTUNE MUSIC PASS",
-                        color = Color.White.copy(alpha = 0.68f),
+                        color = Color.White.copy(alpha = 0.72f),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.14.em,
                     )
-                    Text(
-                        text = if (eqActive) "AUDIO LAB ON" else "AUDIO LAB READY",
-                        color = if (eqActive) Color(0xFF30D158) else Color.White.copy(alpha = 0.52f),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (spotifyConnected) {
+                            Text(
+                                text = "SPOTIFY",
+                                color = Color(0xFF1DB954),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Text(
+                            text = if (eqActive) "AUDIO LAB ON" else "AUDIO LAB READY",
+                            color = if (eqActive) Color(0xFF30D158) else Color.White.copy(alpha = 0.55f),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
 
                 Row(
@@ -2093,7 +2173,7 @@ private fun ITuneAccountPassCard(
                     ) {
                         Text(
                             text = displayName.uppercase(),
-                            color = Color.White.copy(alpha = 0.48f),
+                            color = Color.White.copy(alpha = 0.50f),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 0.08.em,
@@ -2102,8 +2182,8 @@ private fun ITuneAccountPassCard(
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            text = "Tap card to flip back",
-                            color = Color.White.copy(alpha = 0.4f),
+                            text = "Tap or swipe ↻",
+                            color = Color.White.copy(alpha = 0.42f),
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Medium,
                         )
@@ -2154,11 +2234,13 @@ private fun SavedAccountsAndChannelsCard(
     onSelectProfile: (GoogleAccountSession, YouTubeProfile) -> Unit,
     onRemoveAccount: (GoogleAccountSession) -> Unit,
 ) {
+    val cardShape = RoundedCornerShape(22.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(ProfileCardGrey),
+            .clip(cardShape)
+            .background(LabColors.Card)
+            .border(0.6.dp, Color.White.copy(alpha = 0.08f), cardShape),
     ) {
         accounts.forEachIndexed { accIndex, account ->
             if (accIndex > 0) {

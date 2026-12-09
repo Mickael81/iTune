@@ -152,7 +152,7 @@ internal fun TransitionLabScreen(
                 SettingsStore.setBoolean(context, SettingsStore.KEY_AUTOMIX, true)
             }
         }
-        if (mode != TransitionModeChoice.OFF && settingsState.afterglowDuration != "Off") {
+        if (mode != TransitionModeChoice.OFF && settingsState.afterglowDuration != "Off" && false) {
             SettingsStore.setAfterglowDuration(context, "Off")
         }
         testMessage = null
@@ -165,7 +165,7 @@ internal fun TransitionLabScreen(
         hasMiniPlayer = hasMiniPlayer,
         onBack = onBack,
     ) {
-        TransitionHeading("Song Blending")
+        TransitionHeading("Crossfade & Song Blending")
         LabCard(padding = 10.dp) {
             LabToggleRow(
                 title = "No Transition (Gapless)",
@@ -181,14 +181,14 @@ internal fun TransitionLabScreen(
             val isSelected = mode == selectedMode
             when (mode) {
                 TransitionModeChoice.AUTO_CROSSFADE -> TransitionModeCard(
-                    title = "Auto",
+                    title = "Auto Crossfade",
                     selected = isSelected,
                     opened = opened,
                     onSelect = { selectMode(mode) },
                     picture = { TransitionPicture(TransitionStyle.Auto, overlap = 0.3f, active = isSelected) },
                 ) {
                     Text(
-                        "Dual-deck beat & curve-matched fade computed natively for each track pair.",
+                        "Dual-deck beat & C++ Low-Pass matched crossfade computed natively for each track pair.",
                         fontFamily = LocalAppFontFamily.current,
                         fontSize = 12.5.sp,
                         lineHeight = 17.sp,
@@ -205,7 +205,7 @@ internal fun TransitionLabScreen(
                     )
                 }
                 TransitionModeChoice.MANUAL_CROSSFADE -> TransitionModeCard(
-                    title = "Manual",
+                    title = "Manual Crossfade",
                     selected = isSelected,
                     opened = opened,
                     onSelect = { selectMode(mode) },
@@ -293,11 +293,6 @@ internal fun TransitionLabScreen(
                 onSelect = { idx ->
                     val chosen = choices[idx]
                     SettingsStore.setAfterglowDuration(context, chosen)
-                    if (chosen != "Off") {
-                        SettingsStore.setBoolean(context, SettingsStore.KEY_AUTOMIX, false)
-                        SettingsStore.setBoolean(context, SettingsStore.KEY_TRANSITION_AUTO_CROSSFADE, false)
-                        SettingsStore.setCrossfadeDuration(context, "Off")
-                    }
                     TransitionEngine.onSettingsChanged()
                 },
                 height = 42.dp,
@@ -457,15 +452,15 @@ private fun TestTransitionAction(
 private fun TransportTransitionsCard(settingsState: SettingsUiState) {
     val context = LocalContext.current
     val fontFamily = LocalAppFontFamily.current
-    val fadeSec = (settingsState.transportFadeMs.toFloat() / 1000f).coerceIn(0.5f, 4f)
+    val fadeSec = (settingsState.transportFadeMs.toFloat() / 1000f).coerceIn(0.3f, 4f)
     val pickedEffect = TransportEffect.fromLabel(settingsState.transportEffect)
     val dim = animatedDim(!settingsState.transportFadeEnabled)
 
-    TransitionHeading("Play, Pause & Skip")
+    TransitionHeading("Play, Pause, Skip & Song End")
     LabCard(padding = 14.dp) {
         LabToggleRow(
-            title = "Smooth Transport Fade",
-            subtitle = "Anti-click fade & optional DSP effect when pausing, resuming, or skipping",
+            title = "Smooth Transport & Song-End FX",
+            subtitle = "Anti-click C++ DSP fade & layered effect on pause, resume, skip & track end",
             checked = settingsState.transportFadeEnabled,
             onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_TRANSPORT_FADE_ENABLED, it) },
         )
@@ -478,11 +473,11 @@ private fun TransportTransitionsCard(settingsState: SettingsUiState) {
                         valueText = String.format(Locale.ROOT, "%.1fs", fadeSec),
                         value = fadeSec,
                         onValueChange = { v ->
-                            val snapped = ((v * 2f).roundToInt() * 500).coerceIn(500, 4_000)
+                            val snapped = ((v * 2f).roundToInt() * 500).coerceIn(300, 4_000)
                             SettingsStore.setInt(context, SettingsStore.KEY_TRANSPORT_FADE_MS, snapped)
                         },
-                        valueRange = 0.5f..4f,
-                        steps = 6,
+                        valueRange = 0.3f..4f,
+                        steps = 7,
                     )
                 }
                 Spacer(Modifier.height(10.dp))

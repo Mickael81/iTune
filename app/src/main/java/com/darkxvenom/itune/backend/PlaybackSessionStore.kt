@@ -14,6 +14,10 @@ package com.darkxvenom.itune.backend
 import android.content.Context
 import android.util.Log
 import androidx.media3.common.Player
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -37,31 +41,41 @@ internal object PlaybackSessionStore {
     private const val KEY_SESSION_JSON = "session_json"
     private const val MAX_PERSISTED_QUEUE_SIZE = 50
 
+    private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     fun save(context: Context, snapshot: PlaybackSessionSnapshot, sync: Boolean = false) {
-        try {
-            val (boundedQueue, boundedIndex) = boundQueueWindow(
-                queue = snapshot.queue,
-                currentTrack = snapshot.track,
-                currentIndex = snapshot.queueIndex
-            )
-            val root = JSONObject().apply {
-                put("track", trackToJson(snapshot.track))
-                put("positionMs", snapshot.positionMs.coerceAtLeast(0L))
-                put("durationMs", snapshot.durationMs.coerceAtLeast(0L))
-                put("queueIndex", boundedIndex)
-                put("shuffleEnabled", snapshot.shuffleEnabled)
-                put("repeatMode", snapshot.repeatMode)
-                val queueArray = JSONArray()
-                boundedQueue.forEach { item -> queueArray.put(trackToJson(item)) }
-                put("queue", queueArray)
+        val appCtx = context.applicationContext
+        val writeBlock = {
+            try {
+                val (boundedQueue, boundedIndex) = boundQueueWindow(
+                    queue = snapshot.queue,
+                    currentTrack = snapshot.track,
+                    currentIndex = snapshot.queueIndex
+                )
+                val root = JSONObject().apply {
+                    put("track", trackToJson(snapshot.track))
+                    put("positionMs", snapshot.positionMs.coerceAtLeast(0L))
+                    put("durationMs", snapshot.durationMs.coerceAtLeast(0L))
+                    put("queueIndex", boundedIndex)
+                    put("shuffleEnabled", snapshot.shuffleEnabled)
+                    put("repeatMode", snapshot.repeatMode)
+                    val queueArray = JSONArray()
+                    boundedQueue.forEach { item -> queueArray.put(trackToJson(item)) }
+                    put("queue", queueArray)
+                }
+                val editor = appCtx
+                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_SESSION_JSON, root.toString())
+                if (sync) editor.commit() else editor.apply()
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to persist playback session", e)
             }
-            val editor = context.applicationContext
-                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_SESSION_JSON, root.toString())
-            if (sync) editor.commit() else editor.apply()
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to persist playback session", e)
+        }
+        if (sync) {
+            writeBlock()
+        } else {
+            saveScope.launch { writeBlock() }
         }
     }
     // Originally created by DxV Studio ~~ Dark | Credits: DxV Studio, AirBeats, Dark — Licensed under GPL-3.0.

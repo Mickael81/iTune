@@ -808,6 +808,64 @@ TR_JNI(nativeProcessPcm16)(
     return ctx->peak;
 }
 
+JNIEXPORT jfloat JNICALL
+TR_JNI(nativeProcessPcmFloat)(
+    JNIEnv* env, jclass, jlong handle,
+    jobject inputBuf, jint inOffsetBytes,
+    jobject outputBuf, jint outOffsetBytes,
+    jint frames, jint channels, jfloatArray paramsArr
+) {
+    auto* ctx = reinterpret_cast<itune_transition::DspContext*>(handle);
+    if (!ctx || !inputBuf || !outputBuf || !paramsArr || frames <= 0 || channels <= 0) return 0.0f;
+    auto* inBytes = static_cast<uint8_t*>(env->GetDirectBufferAddress(inputBuf));
+    auto* outBytes = static_cast<uint8_t*>(env->GetDirectBufferAddress(outputBuf));
+    if (!inBytes || !outBytes) return 0.0f;
+
+    float params[itune_transition::P_COUNT]{};
+    jsize len = std::min<jsize>(env->GetArrayLength(paramsArr), itune_transition::P_COUNT);
+    env->GetFloatArrayRegion(paramsArr, 0, len, params);
+
+    const auto* inSamples = reinterpret_cast<const float*>(inBytes + inOffsetBytes);
+    auto* outSamples = reinterpret_cast<float*>(outBytes + outOffsetBytes);
+
+    constexpr int kStack = 512;
+    float bufL[kStack], bufR[kStack], resL[kStack], resR[kStack];
+
+    int done = 0;
+    while (done < frames) {
+        int n = std::min(kStack, frames - done);
+        for (int i = 0; i < n; ++i) {
+            int f = done + i;
+            if (channels >= 2) {
+                bufL[i] = inSamples[f * channels];
+                bufR[i] = inSamples[f * channels + 1];
+            } else {
+                float m = inSamples[f];
+                bufL[i] = m;
+                bufR[i] = m;
+            }
+        }
+        float subParams[itune_transition::P_COUNT];
+        std::memcpy(subParams, params, sizeof(subParams));
+        subParams[itune_transition::P_BEAT_POS] = params[itune_transition::P_BEAT_POS] + done * params[itune_transition::P_BEATS_PER_FRAME];
+        ctx->processFrames(bufL, bufR, resL, resR, n, subParams);
+        for (int i = 0; i < n; ++i) {
+            int f = done + i;
+            if (channels >= 2) {
+                outSamples[f * channels] = itune_transition::clampf(resL[i], -1.0f, 1.0f);
+                outSamples[f * channels + 1] = itune_transition::clampf(resR[i], -1.0f, 1.0f);
+                for (int c = 2; c < channels; ++c) {
+                    outSamples[f * channels + c] = inSamples[f * channels + c] * params[itune_transition::P_GAIN];
+                }
+            } else {
+                outSamples[f] = itune_transition::clampf(0.5f * (resL[i] + resR[i]), -1.0f, 1.0f);
+            }
+        }
+        done += n;
+    }
+    return ctx->peak;
+}
+
 JNIEXPORT void JNICALL
 TR_JNI(nativeMagnitudesFft)(JNIEnv* env, jclass, jfloatArray reArr, jfloatArray imArr, jint n, jfloatArray magOut) {
     if (!reArr || !imArr || !magOut || n <= 0 || (n & (n - 1)) != 0) return;

@@ -76,6 +76,17 @@ internal object TransitionNativeBridge {
         paramsArr: FloatArray,
     ): Float
 
+    external fun nativeProcessPcmFloat(
+        handle: Long,
+        inputBuf: ByteBuffer,
+        inOffsetBytes: Int,
+        outputBuf: ByteBuffer,
+        outOffsetBytes: Int,
+        frames: Int,
+        channels: Int,
+        paramsArr: FloatArray,
+    ): Float
+
     external fun nativeMagnitudesFft(
         reArr: FloatArray,
         imArr: FloatArray,

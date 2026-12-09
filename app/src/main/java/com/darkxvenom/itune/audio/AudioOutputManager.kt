@@ -382,8 +382,10 @@ object AudioOutputManager {
     }
 
     fun updateBitPerfectStreamFormat(sampleRate: Int, channels: Int, bitDepth: Int) {
-        usbBitPerfect?.setDesiredBitDepthAndRate(bitDepth, sampleRate, channels)
-        refreshDevices()
+        scope.launch {
+            usbBitPerfect?.setDesiredBitDepthAndRate(bitDepth, sampleRate, channels)
+            refreshDevices()
+        }
     }
 
     fun setBitPerfectEnabled(enabled: Boolean) {

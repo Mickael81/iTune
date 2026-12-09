@@ -19,10 +19,10 @@ import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
-import kotlin.math.exp
 import kotlin.math.roundToInt
+import kotlin.math.tan
 
-/** Software low-pass fallback so the effect works even when Android's hardware EQ is unavailable. */
+/** Warm 2-pole Cytomic SVF Low-Pass AudioProcessor supporting all PCM depths inside ExoPlayer decks. */
 @UnstableApi
 class LowPassAudioProcessor : BaseAudioProcessor() {
     @Volatile
@@ -34,7 +34,7 @@ class LowPassAudioProcessor : BaseAudioProcessor() {
     @Volatile
     var cutoffHz: Float = 900f
         set(value) {
-            field = value.coerceIn(200f, 4500f)
+            field = value.coerceIn(200f, 18000f)
         }
 
     @Volatile
@@ -44,11 +44,27 @@ class LowPassAudioProcessor : BaseAudioProcessor() {
     private var encoding = C.ENCODING_INVALID
     private var configuredSampleRate = 48000f
     private var lastCutoffHz = -1f
-    private var coefficient = 0.1f
-    private var filtered = FloatArray(0)
+    private var svfA1 = 0f
+    private var svfA2 = 0f
+    private var svfA3 = 0f
+    private var svfIc1 = FloatArray(0)
+    private var svfIc2 = FloatArray(0)
+    private var smoothMix = 0f
     private var reusableOutputBuffer: ByteBuffer? = null
     private var inputScratch = ByteArray(0)
     private var loggedActiveFrame = false
+
+    private fun updateSvfCoefficients(cut: Float) {
+        val safeFs = configuredSampleRate.coerceAtLeast(8000f)
+        val clampedCut = cut.coerceIn(180f, safeFs * 0.44f)
+        val g = tan(PI * clampedCut / safeFs).toFloat()
+        val k = 1.15f // warm gentle resonance without harsh peaking
+        val a1 = 1f / (1f + g * (g + k))
+        svfA1 = a1
+        svfA2 = g * a1
+        svfA3 = g * svfA2
+        lastCutoffHz = cut
+    }
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val supported = inputAudioFormat.encoding in SUPPORTED_ENCODINGS
@@ -58,41 +74,42 @@ class LowPassAudioProcessor : BaseAudioProcessor() {
         }
         channels = inputAudioFormat.channelCount.coerceAtLeast(1)
         encoding = inputAudioFormat.encoding
-        filtered = FloatArray(channels)
+        svfIc1 = FloatArray(channels)
+        svfIc2 = FloatArray(channels)
+        smoothMix = 0f
         loggedActiveFrame = false
         configuredSampleRate = inputAudioFormat.sampleRate.coerceAtLeast(1).toFloat()
-        val activeCut = cutoffHz.coerceIn(200f, 4500f)
-        lastCutoffHz = activeCut
-        coefficient = (1f - exp((-2.0 * PI * activeCut / configuredSampleRate).toFloat())).coerceIn(0.001f, 1f)
+        updateSvfCoefficients(cutoffHz)
         Log.d(TAG, "Configured ${inputAudioFormat.sampleRate}Hz, $channels-channel PCM (${inputAudioFormat.encoding})")
         return inputAudioFormat
     }
 
     override fun onFlush() {
-        filtered.fill(0f)
+        svfIc1.fill(0f)
+        svfIc2.fill(0f)
+        smoothMix = 0f
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
-        val activeCut = cutoffHz.coerceIn(200f, 4500f)
+        val activeCut = cutoffHz.coerceIn(200f, 18000f)
         if (activeCut != lastCutoffHz && configuredSampleRate > 0f) {
-            lastCutoffHz = activeCut
-            coefficient = (1f - exp((-2.0 * PI * activeCut / configuredSampleRate).toFloat())).coerceIn(0.001f, 1f)
+            updateSvfCoefficients(activeCut)
         }
-        val amount = mix
+        val targetAmount = if (bypass) 0f else mix
         val inputPosition = inputBuffer.position()
         val inputLimit = inputBuffer.limit()
         val inputSize = inputBuffer.remaining()
         val aliasesPreviousOutput = inputBuffer === reusableOutputBuffer
 
-        if (!bypass && amount > 0f && !loggedActiveFrame) {
+        if (!bypass && targetAmount > 0f && !loggedActiveFrame) {
             loggedActiveFrame = true
-            Log.i(TAG, "Software low-pass is processing audio frames")
+            Log.i(TAG, "Cytomic SVF low-pass is processing audio frames")
         }
 
         // BaseAudioProcessor reuses its output buffer. The pipeline may feed that same
         // buffer back into this processor on a later frame, so preserve the source before
         // replaceOutputBuffer clears it when we need to transform samples.
-        val source = if (aliasesPreviousOutput && !bypass && amount > 0f && channels > 0) {
+        val source = if (aliasesPreviousOutput && (targetAmount > 0.001f || smoothMix > 0.001f) && channels > 0) {
             if (inputScratch.size < inputSize) inputScratch = ByteArray(inputSize)
             inputBuffer.get(inputScratch, 0, inputSize)
             ByteBuffer.wrap(inputScratch, 0, inputSize).order(ByteOrder.nativeOrder())
@@ -100,11 +117,11 @@ class LowPassAudioProcessor : BaseAudioProcessor() {
             inputBuffer
         }
 
-        if (bypass || amount <= 0f || channels <= 0) {
+        if ((targetAmount <= 0.001f && smoothMix <= 0.001f) || channels <= 0) {
+            smoothMix = 0f
             val output = replaceOutputBuffer(inputSize)
             reusableOutputBuffer = output
             if (output === inputBuffer) {
-                // The input is already in the reusable output storage; restore its readable range.
                 output.limit(inputLimit)
                 output.position(inputPosition)
             } else {
@@ -118,12 +135,23 @@ class LowPassAudioProcessor : BaseAudioProcessor() {
         val output = replaceOutputBuffer(inputSize).order(ByteOrder.nativeOrder())
         reusableOutputBuffer = output
         val bytesPerSample = bytesPerSample(encoding)
+        val mixStep = 1f / (configuredSampleRate * 0.015f).coerceAtLeast(1f)
+        val a1 = svfA1
+        val a2 = svfA2
+        val a3 = svfA3
         while (source.remaining() >= bytesPerSample * channels) {
+            smoothMix += (targetAmount - smoothMix) * mixStep.coerceAtMost(0.05f)
+            val m = smoothMix.coerceIn(0f, 1f)
             for (channel in 0 until channels) {
-                val original = readSample(source)
-                val filteredSample = filtered[channel] + coefficient * (original - filtered[channel])
-                filtered[channel] = filteredSample
-                val mixed = (original + (filteredSample - original) * amount).coerceIn(-1f, 1f)
+                val v0 = readSample(source)
+                val ic1 = svfIc1[channel]
+                val ic2 = svfIc2[channel]
+                val v3 = v0 - ic2
+                val v1 = a1 * ic1 + a2 * v3
+                val v2 = ic2 + a2 * ic1 + a3 * v3
+                svfIc1[channel] = 2f * v1 - ic1
+                svfIc2[channel] = 2f * v2 - ic2
+                val mixed = (v0 + (v2 - v0) * m).coerceIn(-1f, 1f)
                 writeSample(output, mixed)
             }
         }

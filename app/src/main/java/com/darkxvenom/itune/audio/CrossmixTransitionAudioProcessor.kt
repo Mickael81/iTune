@@ -27,6 +27,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -82,12 +83,14 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
 
     private var sampleRate = 0
     private var channels = 0
+    private var encoding = C.ENCODING_PCM_16BIT
     private var outputBuffer = EmptyBuffer
     private var buffer = EmptyBuffer
     private var directCopy = EmptyBuffer
     private var inputEnded = false
 
     private var mediaFrame = 0.0
+    private var transportElapsedFrames = 0L
     private var clockValid = false
     private var scriptHeard = false
     private var calibrated = false
@@ -105,12 +108,6 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
     private val dspLock = Any()
 
     fun arm(script: Script, preserveDelayAndHistory: Boolean = false) {
-        synchronized(dspLock) {
-            if (sampleRate > 0 && TransitionNativeBridge.loaded) {
-                if (nativeHandle == 0L) nativeHandle = TransitionNativeBridge.nativeCreate(sampleRate)
-                else TransitionNativeBridge.nativeEnsureRate(nativeHandle, sampleRate)
-            }
-        }
         finishing = false
         fadingOut = false
         silenced = false
@@ -149,6 +146,10 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
         currentBeat = Float.NaN
         currentDelayMs = 0.0
         idle = true
+    }
+
+    fun release() {
+        clear()
         synchronized(dspLock) {
             if (nativeHandle != 0L) {
                 TransitionNativeBridge.nativeDestroy(nativeHandle)
@@ -170,6 +171,7 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
     @Volatile private var pendingSupported = true
     private var pendingRate = 0
     private var pendingChannels = 0
+    private var pendingEncoding = C.ENCODING_PCM_16BIT
 
     @Volatile var format = "not set up yet"
         private set
@@ -179,11 +181,14 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
     val canRender: Boolean get() = supported && sampleRate > 0
 
     override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-        val takes = inputAudioFormat.encoding == C.ENCODING_PCM_16BIT && inputAudioFormat.channelCount in 1..2
+        val takes = (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT ||
+            inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) &&
+            inputAudioFormat.channelCount in 1..2
         format = "${inputAudioFormat.sampleRate} Hz, ${inputAudioFormat.channelCount} ch, enc ${inputAudioFormat.encoding}"
         pendingSupported = takes
         pendingRate = if (takes) inputAudioFormat.sampleRate else 0
         pendingChannels = if (takes) inputAudioFormat.channelCount else 0
+        pendingEncoding = if (takes) inputAudioFormat.encoding else C.ENCODING_PCM_16BIT
         return if (takes) inputAudioFormat else AudioProcessor.AudioFormat.NOT_SET
     }
 
@@ -192,6 +197,7 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
     fun canBypass(): Boolean = armedScript == null || sampleRate <= 0
 
     fun advanceIdleClock(bytes: Int) {
+        val bytesPerSample = if (encoding == C.ENCODING_PCM_FLOAT) 4 else 2
         if (bytes <= 0 || channels <= 0 || sampleRate <= 0) return
         val timestamp = pendingTimestampUs
         if (timestamp != Long.MIN_VALUE) {
@@ -199,14 +205,15 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
             mediaFrame = (timestamp - streamOffsetUs) * sampleRate / 1_000_000.0
             clockValid = mediaFrame > -sampleRate
         }
-        mediaFrame += bytes / (channels * 2)
+        mediaFrame += bytes / (channels * bytesPerSample)
         if (armedScript == null) idle = true
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val size = inputBuffer.remaining()
         if (size == 0) return
-        val frames = size / (channels * 2).coerceAtLeast(1)
+        val bytesPerSample = if (encoding == C.ENCODING_PCM_FLOAT) 4 else 2
+        val frames = size / (channels * bytesPerSample).coerceAtLeast(1)
 
         val timestamp = pendingTimestampUs
         if (timestamp != Long.MIN_VALUE) {
@@ -241,6 +248,7 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
             if (armed.generation != renderedGeneration) {
                 renderedGeneration = armed.generation
                 TransitionNativeBridge.nativeReset(nativeHandle, armed.preserveDelayAndHistory)
+                transportElapsedFrames = 0L
                 lastDeckMode = FxParams.Deck.Live
                 lastLoopMark = Float.NaN
                 finishMix = 0f
@@ -252,7 +260,11 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
 
             if (silenced) {
                 JointLevel.release(active.role)
-                for (i in 0 until frames * channels) out.putShort(0)
+                if (encoding == C.ENCODING_PCM_FLOAT) {
+                    for (i in 0 until frames * channels) out.putFloat(0f)
+                } else {
+                    for (i in 0 until frames * channels) out.putShort(0)
+                }
                 inputBuffer.position(inputBuffer.limit())
                 out.flip()
                 mediaFrame += frames
@@ -272,7 +284,11 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
                 }
             }
             val correctedMs = mediaMs + clockCorrectionMs
-            val beatAtStart = ((correctedMs - active.anchorMs) / active.mediaPerBeatMs).toFloat()
+            val beatAtStart = if (active.transport != null && active.transportLengthMs > 0f) {
+                (transportElapsedFrames.toDouble() / (sampleRate * active.musicalBeatMs * 0.001)).toFloat()
+            } else {
+                ((correctedMs - active.anchorMs) / active.mediaPerBeatMs).toFloat()
+            }
             currentBeat = beatAtStart
             if (beatAtStart >= 0f && !scriptHeard) scriptHeard = true
 
@@ -286,22 +302,38 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
                 directCopy
             }
 
-            val peak = TransitionNativeBridge.nativeProcessPcm16(
-                nativeHandle,
-                source,
-                source.position(),
-                out,
-                0,
-                frames,
-                channels,
-                nativeParams,
-            )
+            val peak = if (encoding == C.ENCODING_PCM_FLOAT) {
+                TransitionNativeBridge.nativeProcessPcmFloat(
+                    nativeHandle,
+                    source,
+                    source.position(),
+                    out,
+                    0,
+                    frames,
+                    channels,
+                    nativeParams,
+                )
+            } else {
+                TransitionNativeBridge.nativeProcessPcm16(
+                    nativeHandle,
+                    source,
+                    source.position(),
+                    out,
+                    0,
+                    frames,
+                    channels,
+                    nativeParams,
+                )
+            }
             JointLevel.report(active.role, peak)
             currentDelayMs = TransitionNativeBridge.nativeGetDelayFrames(nativeHandle) * 1000.0 / sampleRate
             out.position(0)
             out.limit(size)
             inputBuffer.position(inputBuffer.limit())
             mediaFrame += frames
+            if (active.transport != null) {
+                transportElapsedFrames += frames
+            }
 
             if (active.role == CrossmixRole.Outgoing && !currentBeat.isNaN() && currentBeat > active.endBeat &&
                 armedScript?.generation == armed.generation
@@ -330,7 +362,9 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
         when {
             active.transport != null -> {
                 val p = if (active.transportLengthMs > 0f) {
-                    (beat / active.lengthBeats).coerceIn(0f, 1f)
+                    (transportElapsedFrames.toDouble() / max(1.0, sampleRate * active.transportLengthMs * 0.001))
+                        .toFloat()
+                        .coerceIn(0f, 1f)
                 } else 1f
                 active.transport.evaluate(active.role, p, active.transportLengthMs, params)
                 otherParams.reset()
@@ -345,9 +379,19 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
                 if (active.role == CrossmixRole.Outgoing) {
                     params.gain = if (beat <= active.lengthBeats) cos(angle) else 0f
                     otherParams.gain = sin(angle)
+                    // Shape Auto & Manual Crossfade through C++ Cytomic SVF low-pass roll-off & bass yield
+                    params.highCutHz = if (beat <= 0f) {
+                        FxParams.OpenHz
+                    } else {
+                        (FxParams.OpenHz * (1_600f / FxParams.OpenHz).toDouble().pow(eased.toDouble().pow(0.85))).toFloat()
+                    }
+                    params.resonance = 0.78f
+                    params.bassCut = if (p > 0.35f) ((p - 0.35f) / 0.65f).coerceIn(0f, 1f) * 0.65f else 0f
                 } else {
                     params.gain = if (beat < 0f) 0f else sin(angle)
                     otherParams.gain = cos(angle)
+                    params.lowCutHz = if (beat <= 0f) 380f else (380f * (1f - eased)).coerceAtLeast(0f)
+                    params.resonance = 0.75f
                 }
             }
             else -> {
@@ -462,6 +506,7 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
         supported = pendingSupported
         sampleRate = pendingRate
         channels = pendingChannels
+        encoding = pendingEncoding
         synchronized(dspLock) {
             if (nativeHandle != 0L && sampleRate > 0) {
                 TransitionNativeBridge.nativeEnsureRate(nativeHandle, sampleRate)
@@ -471,6 +516,7 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
         outputBuffer = EmptyBuffer
         inputEnded = false
         clockValid = false
+        transportElapsedFrames = 0L
         if (scriptHeard) {
             if (script?.role == CrossmixRole.Incoming) clear() else fadingOut = true
         }
@@ -480,11 +526,13 @@ class CrossmixTransitionAudioProcessor : AudioProcessor {
         pendingSupported = true
         pendingRate = 0
         pendingChannels = 0
+        pendingEncoding = C.ENCODING_PCM_16BIT
         outputBuffer = EmptyBuffer
         inputEnded = false
-        clear()
+        release()
         sampleRate = 0
         channels = 0
+        encoding = C.ENCODING_PCM_16BIT
         idle = true
     }
 

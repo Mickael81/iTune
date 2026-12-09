@@ -70,10 +70,10 @@ import kotlin.math.min
 object TransitionEngine {
 
     private const val TAG = "TransitionEngine"
-    private const val MIN_TRACK_MS = 18_000L
+    private const val MIN_TRACK_MS = 6_000L
     private const val MIN_AUTOMIX_MS = 38_000L
     private const val ARM_LEAD_MS = 9_500.0
-    private const val MIN_ARM_LEAD_MS = 1_800.0
+    private const val MIN_ARM_LEAD_MS = 1_200.0
     private const val GO_MARGIN_MS = 1_000.0
     private const val ARM_OUT_BEFORE_PLAY_MS = 220.0
     private const val BASE_DELAY_MS = 60.0
@@ -243,8 +243,9 @@ object TransitionEngine {
         userBaseParameters = null
     }
 
+    fun isTransitionModeActive(): Boolean = currentMode(SettingsStore.state.value) != CrossmixMode.OFF
+
     private fun currentMode(state: SettingsUiState): CrossmixMode = when {
-        state.afterglowDuration != "Off" -> CrossmixMode.OFF
         state.autoMix -> CrossmixMode.AUTOMIX
         state.transitionAutoCrossfade -> CrossmixMode.AUTO_CROSSFADE
         SettingsStore.parseCrossfadeDurationMs(state.crossfadeDuration) > 0 -> CrossmixMode.MANUAL_CROSSFADE
@@ -466,15 +467,9 @@ object TransitionEngine {
 
         val base = running?.base ?: userBaseParameters ?: outgoing.playbackParameters.also { userBaseParameters = it }
 
-        report(
-            "${plan.displayLabel} at ${formatClock(plan.outStartMs.toDouble())}" +
-                (if (plan.beatMatched) ", beat-matched" else "") +
-                (if (plan.yieldAmount > 0f) ", voices yielded" else ""),
-            quietWhileMixing = true,
-        )
-
-        val firstMoveMs = plan.outMediaAt(min(plan.inStartBeat, 0f))
-        val rampMs = if (abs(plan.outSpeed - 1f) > 0.0005f) ceil(abs(plan.outSpeed - 1f) / RAMP_STEP) * plan.outBeatMs else 0.0
+        var effectivePlan = plan
+        var firstMoveMs = effectivePlan.outMediaAt(min(effectivePlan.inStartBeat, 0f))
+        var rampMs = if (abs(effectivePlan.outSpeed - 1f) > 0.0005f) ceil(abs(effectivePlan.outSpeed - 1f) / RAMP_STEP) * effectivePlan.outBeatMs else 0.0
 
         if (jumpToTest) {
             if (!stillCurrent(outgoing, outTrack.id)) return
@@ -488,10 +483,31 @@ object TransitionEngine {
             if (!outgoing.playWhenReady) outgoing.play()
         }
 
-        if (outgoing.currentPosition > firstMoveMs - MIN_ARM_LEAD_MS) {
-            report("Too close to transition point: playing through", quietWhileMixing = true)
-            return
+        val currentPos = outgoing.currentPosition
+        if (currentPos > firstMoveMs - MIN_ARM_LEAD_MS) {
+            val remainingMs = durationMs - currentPos
+            if (remainingMs >= 2_400L) {
+                val quickFadeMs = (remainingMs - 1_400L).coerceIn(1_200L, manualFadeMs(state))
+                effectivePlan = CrossmixPlanner.planFixedCrossfade(
+                    outgoingDurationMs = durationMs,
+                    fadeMs = quickFadeMs,
+                    outAnalysis = outAnalysis,
+                    inAnalysis = inAnalysis,
+                )
+                firstMoveMs = effectivePlan.outMediaAt(min(effectivePlan.inStartBeat, 0f))
+                rampMs = 0.0
+            } else {
+                report("Finishing track cleanly into next…", quietWhileMixing = true)
+                return
+            }
         }
+
+        report(
+            "${effectivePlan.displayLabel} at ${formatClock(effectivePlan.outStartMs.toDouble())}" +
+                (if (effectivePlan.beatMatched) ", beat-matched" else "") +
+                (if (effectivePlan.yieldAmount > 0f) ", voices yielded" else ""),
+            quietWhileMixing = true,
+        )
 
         try {
             if (rampMs > 0.0) {
@@ -502,10 +518,10 @@ object TransitionEngine {
                         running = null
                         prev.jobs.forEach { it.cancel() }
                     }
-                    if (!rampOutgoing(outgoing, outTrack.id, plan, base, firstMoveMs - ARM_LEAD_MS)) return
+                    if (!rampOutgoing(outgoing, outTrack.id, effectivePlan, base, firstMoveMs - ARM_LEAD_MS)) return
                 }
             }
-            prepareAndStart(outgoing, outTrack, nextIndex, inTrack, inStreamUrl, plan, base, firstMoveMs)
+            prepareAndStart(outgoing, outTrack, nextIndex, inTrack, inStreamUrl, effectivePlan, base, firstMoveMs)
         } finally {
             if (running?.outgoing !== outgoing) restoreSpeed()
         }
@@ -824,10 +840,15 @@ object TransitionEngine {
     private suspend fun releaseOutgoingWhenDone(session: Running) {
         val plan = session.plan
         val outgoing = session.outgoing
+        val startedAtMs = android.os.SystemClock.uptimeMillis()
         while (scope.isActive && running === session && !session.released) {
+            val elapsedMs = android.os.SystemClock.uptimeMillis() - startedAtMs
+            val pausedUnexpectedly = elapsedMs > 450L &&
+                !outgoing.playWhenReady &&
+                outgoing.playbackState != Player.STATE_BUFFERING
             val ended = outgoing.playbackState == Player.STATE_ENDED ||
                 outgoing.playbackState == Player.STATE_IDLE ||
-                (!outgoing.playWhenReady && outgoing.currentPosition >= plan.outStartMs + plan.effectiveLengthBeats * plan.outBeatMs)
+                pausedUnexpectedly
             if (ended || outgoing.currentPosition >= plan.outReleaseMs) break
             delay(150)
         }
