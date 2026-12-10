@@ -776,6 +776,14 @@ class ArtistHostController internal constructor(
                     showToast("Couldn't find ${song.title} on YouTube Music")
                     return@launch
                 }
+                val alreadyHandled = withContext(Dispatchers.IO) {
+                    AudioDownloader.isTrackDownloading(trackToDownload.id) ||
+                        AudioDownloader.isTrackDownloaded(context, trackToDownload)
+                }
+                if (alreadyHandled) {
+                    showToast("Already downloaded")
+                    return@launch
+                }
                 val options = withContext(Dispatchers.IO) {
                     MusicBackend.extractAudioQualities(trackToDownload.id)
                 }
@@ -798,8 +806,13 @@ class ArtistHostController internal constructor(
 
     fun downloadSongs(songs: List<Song>) {
         if (songs.isEmpty()) return
-        showToast("Starting download for ${songs.size} tracks...")
-        AudioDownloader.downloadTracks(context, songs.map { it.toMusicTrack() })
+        AudioDownloader.downloadTracks(context, songs.map { it.toMusicTrack() }) { queued, skipped ->
+            when {
+                queued <= 0 -> showToast("All songs are already downloaded")
+                skipped > 0 -> showToast("Downloading $queued remaining ${if (queued == 1) "track" else "tracks"}...")
+                else -> showToast("Starting download for $queued tracks...")
+            }
+        }
     }
 
     fun shareUrl(title: String, url: String) {
@@ -1436,8 +1449,27 @@ fun ArtistScreenOverlayPopups(
             }
 
             val browseMenuBody: @Composable (BrowseTarget) -> Unit = { target ->
+                val dlRev by AudioDownloader.downloadRevision.collectAsStateWithLifecycle()
+                val remainingDownloadCount by produceState<Int?>(initialValue = null, target.browseId, target.songs, dlRev) {
+                    value = if (target.songs.isEmpty()) {
+                        null
+                    } else {
+                        AudioDownloader.countDownloadableTracks(
+                            controller.context,
+                            target.songs.map { it.toMusicTrack() },
+                        )
+                    }
+                }
+                val downloadedAll = remainingDownloadCount == 0 && target.songs.isNotEmpty()
+                val downloadAllLabel = if (remainingDownloadCount != null && remainingDownloadCount!! in 1 until target.songs.size) {
+                    "Download Remaining ($remainingDownloadCount)"
+                } else {
+                    null
+                }
                 ArtistBrowseActionsMenu(
                     target = target,
+                    downloadedAll = downloadedAll,
+                    downloadAllLabel = downloadAllLabel,
                     savedInLibrary = if (target.type != BrowseType.ARTIST) {
                         target.browseId in savedReleases
                     } else {

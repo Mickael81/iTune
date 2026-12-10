@@ -12,6 +12,7 @@
 package com.darkxvenom.itune.ui.library
 
 import com.darkxvenom.itune.backend.AudioDownloader
+import com.darkxvenom.itune.backend.MusicTrack
 import com.darkxvenom.itune.data.library.DownloadedPlaylistRecord
 import com.darkxvenom.itune.data.library.DownloadedPlaylistStore
 import com.darkxvenom.itune.data.library.RecordedTrackAlbum
@@ -245,5 +246,23 @@ class LibrarySortAndDownloadsTest {
         assertTrue(albums[1].isAlbum)
 
         assertFalse(albums.any { it.name == "Random Single" })
+    }
+
+    @Test
+    fun filterDownloadableTracks_skipsAlreadyDownloadedAndInFlightTracks() {
+        val tracks = listOf(
+            MusicTrack(id = "t_downloaded", title = "Already On Disk", artists = "Artist A"),
+            MusicTrack(id = "t_active", title = "Downloading Now", artists = "Artist B"),
+            MusicTrack(id = "t_fresh", title = "Fresh Track", artists = "Artist C"),
+            MusicTrack(id = "t_fresh", title = "Fresh Track", artists = "Artist C"),
+        )
+
+        val result = AudioDownloader.filterDownloadableTracks(
+            tracks = tracks,
+            isDownloadingCheck = { it == "t_active" },
+            isDownloadedCheck = { it.id == "t_downloaded" },
+        )
+
+        assertEquals(listOf("t_fresh"), result.map { it.id })
     }
 }

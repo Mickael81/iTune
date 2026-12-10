@@ -176,6 +176,7 @@ fun ArtistSongActionsMenu(
                 label = if (downloaded) stringResource(R.string.downloaded) else stringResource(R.string.download),
                 value = if (downloading) stringResource(R.string.downloading) else null,
                 accent = palette.accent,
+                enabled = !downloaded && !downloading,
                 onClick = onDownload,
             )
 
@@ -227,6 +228,8 @@ fun ArtistSongActionsMenu(
 fun ArtistBrowseActionsMenu(
     target: BrowseTarget,
     savedInLibrary: Boolean? = null,
+    downloadedAll: Boolean = false,
+    downloadAllLabel: String? = null,
     onToggleLibrary: (() -> Unit)? = null,
     onPlayNext: (() -> Unit)? = null,
     onAddToQueue: (() -> Unit)? = null,
@@ -257,7 +260,16 @@ fun ArtistBrowseActionsMenu(
                 )
             }
             onDownloadAll?.let {
-                ActionRow(SfIcons.Download, stringResource(R.string.download_all), onClick = it)
+                ActionRow(
+                    icon = if (downloadedAll) SfIcons.Downloaded else SfIcons.Download,
+                    label = when {
+                        downloadedAll -> stringResource(R.string.downloaded)
+                        !downloadAllLabel.isNullOrBlank() -> downloadAllLabel
+                        else -> stringResource(R.string.download_all)
+                    },
+                    enabled = !downloadedAll,
+                    onClick = it,
+                )
             }
             onOpen?.let {
                 ActionRow(SfIcons.Open, target.type.localizedOpenLabel(), onClick = it)

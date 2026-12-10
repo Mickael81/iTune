@@ -591,8 +591,9 @@ internal fun AppleSearchMorePopup(
                                                 isDownloaded -> stringResource(R.string.downloaded)
                                                 else -> stringResource(R.string.download)
                                             },
+                                            enabled = !isDownloaded && !isDownloadingNow && !startingDownload,
                                             onClick = {
-                                                if (startingDownload) return@MorePopupVectorOptionRow
+                                                if (startingDownload || isDownloaded || isDownloadingNow) return@MorePopupVectorOptionRow
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 startingDownload = true
                                                 coroutineScope.launch {

@@ -570,15 +570,24 @@ class LibraryHostController internal constructor(
             else -> null
         }
         downloadingIds[song.videoId] = true
-        showToast("Preparing download for ${song.title}...")
         scope.launch {
             try {
+                val track = song.toMusicTrack().copy(sourcePlaylist = origin)
+                val alreadyHandled = withContext(Dispatchers.IO) {
+                    AudioDownloader.isTrackDownloading(track.id) ||
+                        AudioDownloader.isTrackDownloaded(context, track)
+                }
+                if (alreadyHandled) {
+                    showToast("Already downloaded")
+                    return@launch
+                }
+                showToast("Preparing download for ${song.title}...")
                 val options = withContext(Dispatchers.IO) {
                     MusicBackend.extractAudioQualities(song.videoId)
                 }
                 val best = MusicBackend.selectDownloadOption(options)
                 if (best != null) {
-                    AudioDownloader.download(context, song.toMusicTrack().copy(sourcePlaylist = origin), best)
+                    AudioDownloader.download(context, track, best)
                     showToast("Downloading ${song.title}")
                 } else {
                     showToast("No downloadable stream found")
@@ -598,8 +607,13 @@ class LibraryHostController internal constructor(
             showToast("Nothing to download")
             return
         }
-        showToast("Queuing ${songs.size} tracks for download...")
-        AudioDownloader.downloadTracks(context, songs.map { it.toMusicTrack() })
+        AudioDownloader.downloadTracks(context, songs.map { it.toMusicTrack() }) { queued, skipped ->
+            when {
+                queued <= 0 -> showToast("All songs are already downloaded")
+                skipped > 0 -> showToast("Downloading $queued remaining ${if (queued == 1) "track" else "tracks"}...")
+                else -> showToast("Queuing $queued tracks for download...")
+            }
+        }
     }
 
     fun removeCollection(entry: SavedCollectionEntry) {
@@ -1553,9 +1567,21 @@ fun LibraryScreenOverlayPopups(
                     renameTarget = pl,
                     onCloseMenu = { controller.clearMenus() },
                 ) { _, _, onOpenRename ->
+                    val dlRev by AudioDownloader.downloadRevision.collectAsState()
+                    val remainingDownloadCount by produceState<Int?>(initialValue = null, pl.id, plSongs, dlRev) {
+                        value = if (plSongs.isEmpty()) null else AudioDownloader.countDownloadableTracks(controller.context, plSongs.map { it.toMusicTrack() })
+                    }
+                    val downloadedAll = remainingDownloadCount == 0 && plSongs.isNotEmpty()
+                    val downloadAllLabel = if (remainingDownloadCount != null && remainingDownloadCount!! in 1 until plSongs.size) {
+                        "Download Remaining ($remainingDownloadCount)"
+                    } else {
+                        null
+                    }
                     LibraryUserPlaylistActionsMenu(
                         playlist = pl,
                         hasSongs = plSongs.isNotEmpty(),
+                        downloadedAll = downloadedAll,
+                        downloadAllLabel = downloadAllLabel,
                         onPlay = {
                             controller.clearMenus()
                             controller.playSongs(
@@ -1742,9 +1768,23 @@ fun LibraryScreenOverlayPopups(
                                     controller.startRadioFromSongs(req.songs, req.stationLabel)
                                 },
                             )
+                            val dlRev by AudioDownloader.downloadRevision.collectAsState()
+                            val remainingDownloadCount by produceState<Int?>(initialValue = null, req.songs, dlRev) {
+                                value = AudioDownloader.countDownloadableTracks(
+                                    controller.context,
+                                    req.songs.map { it.toMusicTrack() },
+                                )
+                            }
+                            val downloadedAll = remainingDownloadCount == 0
                             IosMenuRow(
-                                label = stringResource(R.string.download_all),
-                                icon = SfIcons.Download,
+                                label = when {
+                                    downloadedAll -> stringResource(R.string.downloaded)
+                                    remainingDownloadCount != null && remainingDownloadCount!! in 1 until req.songs.size ->
+                                        "Download Remaining ($remainingDownloadCount)"
+                                    else -> stringResource(R.string.download_all)
+                                },
+                                icon = if (downloadedAll) SfIcons.Downloaded else SfIcons.Download,
+                                enabled = !downloadedAll,
                                 onClick = {
                                     controller.clearMenus()
                                     req.userPlaylist?.let { pl ->
@@ -1965,6 +2005,8 @@ private fun LibraryCollectionActionsMenu(
 private fun LibraryUserPlaylistActionsMenu(
     playlist: UserPlaylist,
     hasSongs: Boolean,
+    downloadedAll: Boolean = false,
+    downloadAllLabel: String? = null,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onStartRadio: () -> Unit,
@@ -2012,8 +2054,13 @@ private fun LibraryUserPlaylistActionsMenu(
                     onClick = onAddToQueue,
                 )
                 ActionRow(
-                    icon = SfIcons.Download,
-                    label = stringResource(R.string.download_all),
+                    icon = if (downloadedAll) SfIcons.Downloaded else SfIcons.Download,
+                    label = when {
+                        downloadedAll -> stringResource(R.string.downloaded)
+                        !downloadAllLabel.isNullOrBlank() -> downloadAllLabel
+                        else -> stringResource(R.string.download_all)
+                    },
+                    enabled = !downloadedAll,
                     onClick = onDownloadAll,
                 )
                 IosMenuSeparator()

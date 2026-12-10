@@ -132,9 +132,11 @@ import com.darkxvenom.itune.data.model.artworkAt
 import com.darkxvenom.itune.data.model.toMusicTrack
 import com.darkxvenom.itune.ui.artist.haptics.Haptic
 import com.darkxvenom.itune.ui.artist.haptics.rememberHaptics
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -349,8 +351,17 @@ fun SwipeToQueueBox(
                 }
             }
             SongSwipeAction.DOWNLOAD -> {
-                AudioDownloader.download(context, track)
-                Toast.makeText(context, "Downloading ${track.title}", Toast.LENGTH_SHORT).show()
+                scope.launch {
+                    val skip = withContext(Dispatchers.IO) {
+                        AudioDownloader.isTrackDownloading(track.id) || AudioDownloader.isTrackDownloaded(context, track)
+                    }
+                    if (skip) {
+                        Toast.makeText(context, "Already downloaded", Toast.LENGTH_SHORT).show()
+                    } else {
+                        AudioDownloader.download(context, track)
+                        Toast.makeText(context, "Downloading ${track.title}", Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
             SongSwipeAction.DETAILS -> {
                 currentOnMore?.invoke()

@@ -31,6 +31,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -124,6 +125,7 @@ object AudioDownloader {
     )
 
     private val downloadQueue = ConcurrentLinkedQueue<DownloadQueueItem>()
+    private val queuedOrCheckingIds = ConcurrentHashMap.newKeySet<String>()
     private val queueLock = Any()
     @Volatile private var activeTask: DownloadTaskState? = null
     private val totalQueuedCount = AtomicInteger(0)
@@ -144,8 +146,29 @@ object AudioDownloader {
 
     fun isTrackDownloading(trackId: String): Boolean {
         if (trackId.isBlank()) return false
-        return activeTask?.track?.id == trackId || downloadQueue.any { it.track.id == trackId }
+        return activeTask?.track?.id == trackId ||
+            downloadQueue.any { it.track.id == trackId } ||
+            queuedOrCheckingIds.contains(trackId)
     }
+
+    internal fun filterDownloadableTracks(
+        tracks: List<MusicTrack>,
+        isDownloadingCheck: (String) -> Boolean,
+        isDownloadedCheck: (MusicTrack) -> Boolean,
+    ): List<MusicTrack> = tracks
+        .distinctBy { it.id }
+        .filter { track -> !isDownloadingCheck(track.id) && !isDownloadedCheck(track) }
+
+    suspend fun countDownloadableTracks(context: Context, tracks: List<MusicTrack>): Int =
+        withContext(Dispatchers.IO) {
+            if (tracks.isEmpty()) return@withContext 0
+            val appContext = context.applicationContext
+            filterDownloadableTracks(
+                tracks = tracks,
+                isDownloadingCheck = ::isTrackDownloading,
+                isDownloadedCheck = { isTrackDownloaded(appContext, it) },
+            ).size
+        }
 
     fun sanitizeDownloadPrefix(title: String, artists: String): String {
         return "$title - $artists"
@@ -348,23 +371,98 @@ object AudioDownloader {
 
     fun download(context: Context, track: MusicTrack, option: AudioDownloadOption? = null) {
         val appContext = context.applicationContext
-        recordPlaylistDownloadOrigin(appContext, track)
-        ensureChannel(appContext)
-        totalQueuedCount.incrementAndGet()
-        downloadQueue.add(DownloadQueueItem(track, option))
-        processNext(appContext)
+        if (track.id.isBlank()) return
+        synchronized(queueLock) {
+            if (isTrackDownloading(track.id)) return
+            queuedOrCheckingIds.add(track.id)
+        }
+        scope.launch {
+            var enqueued = false
+            try {
+                if (isTrackDownloaded(appContext, track)) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(appContext, "Already downloaded", Toast.LENGTH_SHORT).show()
+                    }
+                    return@launch
+                }
+                ensureChannel(appContext)
+                synchronized(queueLock) {
+                    val alreadyPending = activeTask?.track?.id == track.id || downloadQueue.any { it.track.id == track.id }
+                    if (!alreadyPending) {
+                        recordPlaylistDownloadOrigin(appContext, track)
+                        totalQueuedCount.incrementAndGet()
+                        downloadQueue.add(DownloadQueueItem(track, option))
+                        enqueued = true
+                    }
+                }
+            } finally {
+                queuedOrCheckingIds.remove(track.id)
+            }
+            if (enqueued) {
+                processNext(appContext)
+            }
+        }
     }
 
-    fun downloadTracks(context: Context, tracks: List<MusicTrack>) {
-        if (tracks.isEmpty()) return
-        val appContext = context.applicationContext
-        tracks.forEach { recordPlaylistDownloadOrigin(appContext, it) }
-        ensureChannel(appContext)
-        totalQueuedCount.addAndGet(tracks.size)
-        for (track in tracks) {
-            downloadQueue.add(DownloadQueueItem(track, null))
+    fun downloadTracks(
+        context: Context,
+        tracks: List<MusicTrack>,
+        onQueued: ((queued: Int, skipped: Int) -> Unit)? = null,
+    ) {
+        if (tracks.isEmpty()) {
+            onQueued?.invoke(0, 0)
+            return
         }
-        processNext(appContext)
+        val appContext = context.applicationContext
+        scope.launch {
+            val unique = tracks.distinctBy { it.id }
+            val candidates = filterDownloadableTracks(
+                tracks = unique,
+                isDownloadingCheck = ::isTrackDownloading,
+                isDownloadedCheck = { isTrackDownloaded(appContext, it) },
+            )
+            val skipped = unique.size - candidates.size
+            if (candidates.isEmpty()) {
+                withContext(Dispatchers.Main) {
+                    if (onQueued != null) {
+                        onQueued(0, skipped)
+                    } else {
+                        Toast.makeText(appContext, "All songs are already downloaded", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                return@launch
+            }
+            ensureChannel(appContext)
+            var addedCount = 0
+            synchronized(queueLock) {
+                candidates.forEach { track ->
+                    val alreadyPending = activeTask?.track?.id == track.id ||
+                        downloadQueue.any { it.track.id == track.id } ||
+                        queuedOrCheckingIds.contains(track.id)
+                    if (!alreadyPending) {
+                        recordPlaylistDownloadOrigin(appContext, track)
+                        totalQueuedCount.incrementAndGet()
+                        downloadQueue.add(DownloadQueueItem(track, null))
+                        addedCount++
+                    }
+                }
+            }
+            if (addedCount > 0) {
+                processNext(appContext)
+            }
+            withContext(Dispatchers.Main) {
+                val finalSkipped = unique.size - addedCount
+                if (onQueued != null) {
+                    onQueued(addedCount, finalSkipped)
+                } else if (finalSkipped > 0 && addedCount > 0) {
+                    Toast.makeText(
+                        appContext,
+                        "Downloading $addedCount remaining ${if (addedCount == 1) "track" else "tracks"}",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
     }
 
     fun processNext(context: Context) {

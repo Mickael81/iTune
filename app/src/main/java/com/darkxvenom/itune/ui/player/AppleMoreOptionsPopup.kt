@@ -100,6 +100,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -794,14 +795,17 @@ fun AppleMoreOptionsPopup(
                             when (page) {
                                 MorePopupPage.MAIN -> {
                                     Column(modifier = Modifier.fillMaxWidth()) {
+                                        val downloadingNow = AudioDownloader.isTrackDownloading(track.id)
                                         MorePopupOptionRow(
                                             iconRes = R.drawable.ic_menu_download,
                                             title = when {
-                                                AudioDownloader.isTrackDownloading(track.id) -> stringResource(R.string.downloading)
+                                                downloadingNow -> stringResource(R.string.downloading)
                                                 isDownloaded -> stringResource(R.string.downloaded)
                                                 else -> stringResource(R.string.download)
                                             },
+                                            enabled = !isDownloaded && !downloadingNow,
                                             onClick = {
+                                                if (isDownloaded || downloadingNow) return@MorePopupOptionRow
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 activePage = MorePopupPage.DOWNLOAD
                                             }
@@ -1128,6 +1132,7 @@ internal fun HeaderCircleActionButton(
 private fun MorePopupRowFrame(
     title: String,
     trailingBadge: String? = null,
+    enabled: Boolean = true,
     onClick: () -> Unit,
     leadingIcon: @Composable () -> Unit
 ) {
@@ -1135,7 +1140,8 @@ private fun MorePopupRowFrame(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
-            .clickable(onClick = onClick)
+            .alpha(if (enabled) 1f else 0.48f)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1191,9 +1197,10 @@ internal fun MorePopupOptionRow(
     @DrawableRes iconRes: Int,
     title: String,
     trailingBadge: String? = null,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    MorePopupRowFrame(title = title, trailingBadge = trailingBadge, onClick = onClick) {
+    MorePopupRowFrame(title = title, trailingBadge = trailingBadge, enabled = enabled, onClick = onClick) {
         Image(
             painter = painterResource(id = iconRes),
             contentDescription = title,
@@ -1209,9 +1216,10 @@ internal fun MorePopupVectorOptionRow(
     title: String,
     iconTint: Color = Color.White.copy(alpha = 0.92f),
     trailingBadge: String? = null,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    MorePopupRowFrame(title = title, trailingBadge = trailingBadge, onClick = onClick) {
+    MorePopupRowFrame(title = title, trailingBadge = trailingBadge, enabled = enabled, onClick = onClick) {
         Icon(
             imageVector = icon,
             contentDescription = title,

@@ -94,6 +94,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -181,11 +182,13 @@ import com.darkxvenom.itune.ui.player.SFProDisplay
 import com.darkxvenom.itune.ui.player.styles.AppleKaraokeSweepText
 import com.darkxvenom.itune.ui.player.styles.makeStyleTimeString
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import kotlin.math.PI
 import kotlin.math.abs
@@ -1396,6 +1399,13 @@ internal fun FlagshipExpandMenuOverlay(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val currentTrack = MusicPlayerState.currentTrack
+    val dlRev by AudioDownloader.downloadRevision.collectAsStateWithLifecycle()
+    val isDownloaded by produceState(initialValue = false, currentTrack?.id, dlRev) {
+        val tr = currentTrack
+        value = if (tr == null) false else withContext(Dispatchers.IO) { AudioDownloader.isTrackDownloaded(context, tr) }
+    }
+    val isDownloadingNow = currentTrack?.let { AudioDownloader.isTrackDownloading(it.id) } == true
     val slotIds = remember(menuSlotsCsv) {
         menuSlotsCsv.split(',')
             .map { it.trim().uppercase() }
@@ -1463,12 +1473,21 @@ internal fun FlagshipExpandMenuOverlay(
             onClick = { onDismiss(); onOpenMoreOptions() },
         ),
         "DOWNLOAD" to FlagshipMenuAction(
-            label = "Download",
+            label = when {
+                isDownloadingNow -> "Downloading"
+                isDownloaded -> "Downloaded"
+                else -> "Download"
+            },
             iconRes = R.drawable.ic_menu_download,
-            tint = Color.White.copy(alpha = 0.85f),
+            tint = if (isDownloaded) Color(0xFF30D158) else Color.White.copy(alpha = 0.85f),
             onClick = {
                 onDismiss()
-                MusicPlayerState.currentTrack?.let { AudioDownloader.download(context, it) }
+                val tr = MusicPlayerState.currentTrack ?: return@FlagshipMenuAction
+                if (isDownloaded) {
+                    android.widget.Toast.makeText(context, "Already downloaded", android.widget.Toast.LENGTH_SHORT).show()
+                } else if (!AudioDownloader.isTrackDownloading(tr.id)) {
+                    AudioDownloader.download(context, tr)
+                }
             },
         ),
         "TRANSLATE_LYRICS" to FlagshipMenuAction(
@@ -1485,7 +1504,7 @@ internal fun FlagshipExpandMenuOverlay(
         ),
     )
     // 4 staggered floating circular actions configured in Edit menus (plus More options fallback if absent)
-    val actions = remember(slotIds, isFavorite, shuffleEnabled, repeatMode) {
+    val actions = remember(slotIds, isFavorite, shuffleEnabled, repeatMode, isDownloaded, isDownloadingNow) {
         buildList {
             if ("OTHER_MENU" !in slotIds) {
                 slotActionMap["OTHER_MENU"]?.let { add(it) }
