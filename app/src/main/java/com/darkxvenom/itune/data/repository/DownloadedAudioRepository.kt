@@ -226,7 +226,10 @@ internal object DownloadedAudioRepository {
     ): Song {
         val baseName = displayName.substringBeforeLast('.', displayName)
         val filenameTitle = baseName.substringBefore(" - ", baseName).trim()
-        val filenameArtist = baseName.substringAfter(" - ", "").trim()
+        val filenameArtist = baseName
+            .substringAfter(" - ", "")
+            .replace(Regex("\\s*\\[\\d+kbps\\]$", RegexOption.IGNORE_CASE), "")
+            .trim()
 
         var parsedTitle = title.trim().ifBlank { filenameTitle }
         var parsedArtist = filenameArtist

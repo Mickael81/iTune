@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.darkxvenom.itune.R
+import com.darkxvenom.itune.backend.MusicCacheManager
 import com.darkxvenom.itune.backend.lyrics.LyricsHelper
 import com.darkxvenom.itune.backend.lyrics.LyricsProviderInfo
 import com.darkxvenom.itune.backend.lyrics.LyricsTranslationHelper
@@ -128,6 +129,7 @@ fun LyricsSettingsScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
+    MusicCacheManager.ensureInit(context)
     val haptics = rememberHaptics()
     val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
@@ -281,6 +283,56 @@ fun LyricsSettingsScreen(
                                         SettingsStore.KEY_SHOW_SYNCED_LYRICS_OVER_CANVAS,
                                         checked,
                                     )
+                                },
+                            )
+                        }
+                        HorizontalDivider(
+                            color = LyricsCardDivider,
+                            thickness = 0.6.dp,
+                            modifier = Modifier.padding(start = 62.dp),
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(LyricsIconContainerBg),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.lyrics),
+                                    contentDescription = null,
+                                    tint = Color(0xFF30D158),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Cache Lyrics",
+                                    color = Color.White,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Automatically save lyrics offline when songs are cached",
+                                    color = AppleTextSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 15.sp,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            AppleGlassSwitch(
+                                checked = MusicCacheManager.cacheLyricsEnabled.value,
+                                onCheckedChange = { checked ->
+                                    haptics.play(if (checked) Haptic.ToggleOn else Haptic.ToggleOff)
+                                    MusicCacheManager.setCacheLyricsEnabled(checked)
                                 },
                             )
                         }

@@ -102,6 +102,7 @@ import com.darkxvenom.itune.data.library.ContentLocaleCatalog
 import com.darkxvenom.itune.data.library.HomeFeedRepository
 import com.darkxvenom.itune.data.library.LibraryStore
 import com.darkxvenom.itune.data.library.ListeningProfileStore
+import com.darkxvenom.itune.data.library.PlaybackPlaylistOrigin
 import com.darkxvenom.itune.data.model.HomeFeedItem
 import com.darkxvenom.itune.data.spotify.SpotifyHomeRepository
 import com.darkxvenom.itune.data.wrap.WrapReleaseSchedule
@@ -405,6 +406,17 @@ fun HomeScreen(
                     coroutineScope.launch {
                         val tracks = HomeFeedRepository.loadWatchPlaylist(item.watchPlaylistId, item.videoId)
                         if (tracks.isNotEmpty()) {
+                            val watchId = "watch:${item.watchPlaylistId}"
+                            MusicPlayerState.setPlaylistOrigin(
+                                PlaybackPlaylistOrigin(
+                                    id = watchId,
+                                    name = item.title,
+                                    subtitle = item.subtitle,
+                                    thumbnailUrl = item.thumbnailUrl,
+                                    trackIds = tracks.mapTo(HashSet()) { it.id },
+                                    trackTitles = tracks.mapNotNull { it.title.takeIf(String::isNotBlank)?.lowercase() }.toSet(),
+                                ),
+                            )
                             MusicPlayerState.play(tracks.first(), tracks)
                         } else {
                             Toast.makeText(context, context.getString(R.string.toast_couldn_t_load, item.title), Toast.LENGTH_SHORT).show()

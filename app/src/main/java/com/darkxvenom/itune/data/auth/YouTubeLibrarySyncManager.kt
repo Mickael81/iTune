@@ -19,7 +19,6 @@ import com.darkxvenom.itune.data.artist.ArtistInnertubeClient
 import com.darkxvenom.itune.data.artist.ArtistInnertubeParser
 import com.darkxvenom.itune.data.artist.ArtistRepository
 import com.darkxvenom.itune.data.artist.ArtistStateStore
-import com.darkxvenom.itune.data.library.DownloadedPlaylistStore
 import com.darkxvenom.itune.data.library.LibraryStore
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.library.PersonalizedHomeRepository
@@ -432,14 +431,8 @@ object YouTubeLibrarySyncManager {
                         val notEditablePrefix = NOT_EDITABLE_PLAYLIST_PREFIXES.any { cleanYtId.startsWith(it) }
                         val existingOwned = existingByYtId[cleanYtId]
                         val page = ArtistRepository.browseSongs(browseId).getOrElse { error ->
-                            if (existingOwned != null) {
-                                null
-                            } else {
-                                throw IllegalStateException(
-                                    "Could not load YouTube playlist \"${card.title}\": ${error.message}",
-                                    error,
-                                )
-                            }
+                            Log.w(TAG, "Skipping playlist track hydrate for \"${card.title}\": ${error.message}")
+                            null
                         }
                         val isUserOwned = !notEditablePrefix && (
                             page?.owned == true ||
@@ -452,11 +445,9 @@ object YouTubeLibrarySyncManager {
                                 var steps = 1
                                 while (token != null && steps < MAX_PLAYLIST_TRACKS_PAGES) {
                                     val cont = ArtistRepository.moreSongs(token).getOrElse { error ->
-                                        throw IllegalStateException(
-                                            "Could not load tracks for \"${card.title}\": ${error.message}",
-                                            error,
-                                        )
-                                    }
+                                        Log.w(TAG, "Stopping continuation for \"${card.title}\": ${error.message}")
+                                        null
+                                    } ?: break
                                     allSongs.addAll(cont.songs)
                                     token = cont.continuation
                                     steps++
@@ -476,16 +467,6 @@ object YouTubeLibrarySyncManager {
                                 isEditable = true,
                             )
                         } else {
-                            if (page != null && page.songs.isNotEmpty()) {
-                                DownloadedPlaylistStore.cachePlaylistMetadata(
-                                    context = context,
-                                    id = browseId,
-                                    name = card.title,
-                                    subtitle = card.subtitle.ifBlank { "Playlist" },
-                                    thumbnailUrl = card.thumbnailUrl ?: page.header?.thumbnailUrl,
-                                    songs = page.songs,
-                                )
-                            }
                             card to SavedCollectionEntry(
                                 browseId = browseId,
                                 title = card.title,

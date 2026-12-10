@@ -27,6 +27,7 @@ data class MusicTrack(
     val isVideo: Boolean = false,
     val isExplicit: Boolean = false,
     val localPlaybackUri: String? = null,
+    val sourcePlaylist: com.darkxvenom.itune.data.library.TrackPlaylistSource? = null,
 ) {
     val duration: String
         get() = if (durationSec > 0) formatMusicDuration(durationSec) else ""

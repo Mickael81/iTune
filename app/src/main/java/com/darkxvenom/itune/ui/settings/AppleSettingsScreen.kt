@@ -568,6 +568,7 @@ fun AppleSettingsScreen(
         audioOutputState.activeDevice,
         MusicCacheManager.cachedTracks.size,
         MusicCacheManager.cachingEnabled.value,
+        MusicCacheManager.cacheLyricsEnabled.value,
         MusicCacheManager.maxCacheLimitMB.longValue,
         MusicCacheManager.cacheQuality.value,
         MusicCacheManager.totalStorageBytes.longValue,
@@ -4869,6 +4870,19 @@ private fun buildSettingsSections(
                 keywords = listOf("cache", "song", "offline", "playing", "streaming", "itube"),
                 checked = MusicCacheManager.cachingEnabled.value,
                 onToggle = { MusicCacheManager.setCachingEnabled(it) },
+            ),
+            SettingsEntry.Toggle(
+                id = "cache_lyrics_with_songs",
+                title = "Cache Lyrics",
+                subtitle = if (MusicCacheManager.cacheLyricsEnabled.value) {
+                    "Save lyrics offline whenever a song is cached"
+                } else {
+                    "Off · Only audio and artwork are cached"
+                },
+                iconRes = R.drawable.ic_settings_lyrics,
+                keywords = listOf("cache", "lyrics", "offline", "songs", "lrc", "synced"),
+                checked = MusicCacheManager.cacheLyricsEnabled.value,
+                onToggle = { MusicCacheManager.setCacheLyricsEnabled(it) },
             ),
             SettingsEntry.Picker(
                 id = "song_cache_quality",

@@ -104,6 +104,7 @@ import com.darkxvenom.itune.data.library.PlaybackPlaylistOrigin
 import com.darkxvenom.itune.data.library.PlaylistStorageHelper
 import com.darkxvenom.itune.data.library.SavedCollectionEntry
 import com.darkxvenom.itune.data.library.SavedSongMetadata
+import com.darkxvenom.itune.data.library.TrackPlaylistSource
 import com.darkxvenom.itune.data.library.UserPlaylist
 import com.darkxvenom.itune.data.repository.DownloadedAudioRepository
 import com.darkxvenom.itune.data.spotify.SpotifyLibrarySyncManager
@@ -1282,8 +1283,22 @@ fun UserPlaylistDetailScreen(
     }
     val rawMeta = playlist?.songs.orEmpty()
     val sort = controller.songSort
-    val sortedSongs = remember(rawMeta, sort) {
-        sortLibrarySongs(rawMeta, sort).map { it.toSong() }
+    val playlistSubtitle = when {
+        playlist == null -> ""
+        playlist.isSpotifyAccount -> if (playlist.isPublic) "Spotify Playlist • Public" else "Spotify Playlist"
+        playlist.isGoogleAccount -> if (playlist.isPublic) "YouTube Music • Public" else "YouTube Music"
+        else -> "Local Playlist"
+    }
+    val sortedSongs = remember(playlist?.id, playlist?.name, playlist?.leadArtwork, playlistSubtitle, rawMeta, sort) {
+        val origin = playlist?.let {
+            TrackPlaylistSource(
+                id = it.id,
+                name = it.name,
+                subtitle = playlistSubtitle,
+                thumbnailUrl = it.leadArtwork,
+            )
+        }
+        sortLibrarySongs(rawMeta, sort).map { it.toSong().copy(sourcePlaylist = origin) }
     }
     val listState = controller.listStates.getOrPut(LibraryDestination.USER_PLAYLIST) { LazyListState() }
     val isScrolled by remember {
@@ -1328,11 +1343,6 @@ fun UserPlaylistDetailScreen(
         return
     }
 
-    val playlistSubtitle = when {
-        playlist.isSpotifyAccount -> if (playlist.isPublic) "Spotify Playlist • Public" else "Spotify Playlist"
-        playlist.isGoogleAccount -> if (playlist.isPublic) "YouTube Music • Public" else "YouTube Music"
-        else -> "Local Playlist"
-    }
     val playlistPage = remember(playlist, sortedSongs, spotifyHydrating) {
         DetailPage(
             browseId = playlist.id,
@@ -1645,23 +1655,17 @@ private fun DownloadedPlaylistDetailScreen(
 ) {
     val context = LocalContext.current
     val dlRev by AudioDownloader.downloadRevision.collectAsStateWithLifecycle()
-    val userPlaylists by LibraryStore.userPlaylists.collectAsStateWithLifecycle()
-    val savedPlaylists by LibraryStore.savedPlaylists.collectAsStateWithLifecycle()
-    val likedSongsMeta by LibraryStore.likedSongs.collectAsStateWithLifecycle()
     val trackedPlaylists by DownloadedPlaylistStore.playlists.collectAsStateWithLifecycle()
 
     var livePlaylist by remember(playlist) { mutableStateOf(playlist) }
 
-    LaunchedEffect(playlist?.id, dlRev, userPlaylists, savedPlaylists, likedSongsMeta, trackedPlaylists) {
+    LaunchedEffect(playlist?.id, dlRev, trackedPlaylists) {
         val target = playlist ?: return@LaunchedEffect
         val refreshed = withContext(Dispatchers.IO) {
             val entries = DownloadedAudioRepository.loadEntries(context)
             DownloadedPlaylistStore.buildDownloadedPlaylists(
                 context = context,
                 entries = entries,
-                userPlaylists = userPlaylists,
-                savedPlaylists = savedPlaylists,
-                likedSongs = likedSongsMeta,
             ).firstOrNull { it.id == target.id }
         }
         if (refreshed != null) {

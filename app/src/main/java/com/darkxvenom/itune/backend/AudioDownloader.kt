@@ -320,20 +320,35 @@ object AudioDownloader {
         return getMasterNotification(context)
     }
 
+    private fun recordPlaylistDownloadOrigin(appContext: Context, track: MusicTrack) {
+        val explicitSource = track.sourcePlaylist
+        if (explicitSource != null) {
+            DownloadedPlaylistStore.recordPlaylistTrackDownload(
+                context = appContext,
+                playlistId = explicitSource.id,
+                playlistName = explicitSource.name,
+                subtitle = explicitSource.subtitle,
+                thumbnailUrl = explicitSource.thumbnailUrl,
+                track = track,
+            )
+            return
+        }
+        val activeOrigin = MusicPlayerState.activePlaylistOrigin
+        if (activeOrigin != null && activeOrigin.containsTrack(track)) {
+            DownloadedPlaylistStore.recordPlaylistTrackDownload(
+                context = appContext,
+                playlistId = activeOrigin.id,
+                playlistName = activeOrigin.name,
+                subtitle = activeOrigin.subtitle,
+                thumbnailUrl = activeOrigin.thumbnailUrl,
+                track = track,
+            )
+        }
+    }
+
     fun download(context: Context, track: MusicTrack, option: AudioDownloadOption? = null) {
         val appContext = context.applicationContext
-        MusicPlayerState.activePlaylistOrigin?.let { origin ->
-            if (origin.containsTrack(track)) {
-                DownloadedPlaylistStore.recordPlaylistTrackDownload(
-                    context = appContext,
-                    playlistId = origin.id,
-                    playlistName = origin.name,
-                    subtitle = origin.subtitle,
-                    thumbnailUrl = origin.thumbnailUrl,
-                    track = track,
-                )
-            }
-        }
+        recordPlaylistDownloadOrigin(appContext, track)
         ensureChannel(appContext)
         totalQueuedCount.incrementAndGet()
         downloadQueue.add(DownloadQueueItem(track, option))
@@ -343,21 +358,7 @@ object AudioDownloader {
     fun downloadTracks(context: Context, tracks: List<MusicTrack>) {
         if (tracks.isEmpty()) return
         val appContext = context.applicationContext
-        val origin = MusicPlayerState.activePlaylistOrigin
-        if (origin != null) {
-            tracks.forEach { track ->
-                if (origin.containsTrack(track)) {
-                    DownloadedPlaylistStore.recordPlaylistTrackDownload(
-                        context = appContext,
-                        playlistId = origin.id,
-                        playlistName = origin.name,
-                        subtitle = origin.subtitle,
-                        thumbnailUrl = origin.thumbnailUrl,
-                        track = track,
-                    )
-                }
-            }
-        }
+        tracks.forEach { recordPlaylistDownloadOrigin(appContext, it) }
         ensureChannel(appContext)
         totalQueuedCount.addAndGet(tracks.size)
         for (track in tracks) {

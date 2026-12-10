@@ -25,6 +25,14 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
 @Immutable
+data class TrackPlaylistSource(
+    val id: String,
+    val name: String,
+    val subtitle: String = "",
+    val thumbnailUrl: String? = null,
+)
+
+@Immutable
 data class DownloadedPlaylistRecord(
     val id: String,
     val name: String,
@@ -32,7 +40,6 @@ data class DownloadedPlaylistRecord(
     val thumbnailUrl: String? = null,
     val songs: List<SavedSongMetadata> = emptyList(),
     val isWholePlaylistDownloaded: Boolean = false,
-    val hasExplicitDownload: Boolean = false,
     val updatedAtMs: Long = System.currentTimeMillis(),
 )
 
@@ -63,15 +70,13 @@ data class DownloadedPlaylistItem(
 )
 
 /**
- * Tracks downloaded playlist metadata and track-to-filename associations so
- * Cache & Downloads -> Downloads -> Playlists shows each downloaded song under its
- * playlist(s) (and whole downloaded playlists) offline.
+ * Tracks ONLY playlists where the user explicitly downloaded individual songs from that
+ * playlist or downloaded the whole playlist. Never guesses or scans unrelated library playlists.
  */
 internal object DownloadedPlaylistStore {
-    private const val PREFS_NAME = "itune_downloaded_playlists"
-    private const val KEY_PLAYLISTS = "downloaded_playlists_json"
-    private const val KEY_TRACK_FILES = "downloaded_track_files_json"
-    private const val MAX_CACHED_PASSIVE_PLAYLISTS = 40
+    private const val PREFS_NAME = "itune_downloaded_playlists_v2"
+    private const val KEY_PLAYLISTS = "downloaded_playlists_v2_json"
+    private const val KEY_TRACK_FILES = "downloaded_track_files_v2_json"
 
     @Volatile
     private var prefs: SharedPreferences? = null
@@ -103,56 +108,6 @@ internal object DownloadedPlaylistStore {
         }
     }
 
-    fun hasRecord(context: Context, playlistId: String): Boolean {
-        ensureInit(context)
-        val norm = normalizeId(playlistId)
-        return _playlists.value.any { normalizeId(it.id) == norm }
-    }
-
-    fun cachePlaylistMetadata(
-        context: Context,
-        id: String,
-        name: String,
-        subtitle: String = "",
-        thumbnailUrl: String? = null,
-        songs: List<Song>,
-        markWholeDownloaded: Boolean = false,
-        markExplicitDownload: Boolean = false,
-    ) {
-        if (id.isBlank() || name.isBlank()) return
-        ensureInit(context)
-        val norm = normalizeId(id)
-        val metaSongs = songs.distinctBy { it.videoId }.map { SavedSongMetadata.fromSong(it) }
-        synchronized(this) {
-            val current = _playlists.value
-            val existing = current.firstOrNull { normalizeId(it.id) == norm }
-            val mergedSongs = when {
-                metaSongs.isEmpty() -> existing?.songs.orEmpty()
-                existing == null -> metaSongs
-                else -> {
-                    val byId = LinkedHashMap<String, SavedSongMetadata>()
-                    metaSongs.forEach { byId[it.id] = it }
-                    existing.songs.forEach { if (it.id !in byId) byId[it.id] = it }
-                    byId.values.toList()
-                }
-            }
-            val updated = DownloadedPlaylistRecord(
-                id = existing?.id ?: id,
-                name = name.ifBlank { existing?.name ?: "Playlist" },
-                subtitle = subtitle.ifBlank { existing?.subtitle.orEmpty() },
-                thumbnailUrl = thumbnailUrl?.takeIf { it.isNotBlank() } ?: existing?.thumbnailUrl,
-                songs = mergedSongs,
-                isWholePlaylistDownloaded = (existing?.isWholePlaylistDownloaded == true) || markWholeDownloaded,
-                hasExplicitDownload = (existing?.hasExplicitDownload == true) || markExplicitDownload || markWholeDownloaded,
-                updatedAtMs = System.currentTimeMillis(),
-            )
-            val combined = listOf(updated) + current.filterNot { normalizeId(it.id) == norm }
-            val next = trimPassivePlaylistsLocked(combined)
-            _playlists.value = next
-            persistPlaylistsLocked(next)
-        }
-    }
-
     fun recordPlaylistTrackDownload(
         context: Context,
         playlistId: String,
@@ -160,19 +115,16 @@ internal object DownloadedPlaylistStore {
         subtitle: String = "",
         thumbnailUrl: String? = null,
         track: MusicTrack,
-        knownPlaylistSongs: List<Song> = emptyList(),
     ) {
         if (playlistId.isBlank() || playlistName.isBlank()) return
         ensureInit(context)
         val norm = normalizeId(playlistId)
         val trackMeta = SavedSongMetadata.fromTrack(track)
-        val knownMeta = knownPlaylistSongs.distinctBy { it.videoId }.map { SavedSongMetadata.fromSong(it) }
         synchronized(this) {
             val current = _playlists.value
             val existing = current.firstOrNull { normalizeId(it.id) == norm }
             val mergedSongs = LinkedHashMap<String, SavedSongMetadata>().apply {
                 existing?.songs?.forEach { put(it.id, it) }
-                knownMeta.forEach { putIfAbsent(it.id, it) }
                 put(trackMeta.id, trackMeta)
             }.values.toList()
             val updated = DownloadedPlaylistRecord(
@@ -182,11 +134,9 @@ internal object DownloadedPlaylistStore {
                 thumbnailUrl = thumbnailUrl?.takeIf { it.isNotBlank() } ?: existing?.thumbnailUrl ?: track.thumbnailUrl,
                 songs = mergedSongs,
                 isWholePlaylistDownloaded = existing?.isWholePlaylistDownloaded == true,
-                hasExplicitDownload = true,
                 updatedAtMs = System.currentTimeMillis(),
             )
-            val combined = listOf(updated) + current.filterNot { normalizeId(it.id) == norm }
-            val next = trimPassivePlaylistsLocked(combined)
+            val next = listOf(updated) + current.filterNot { normalizeId(it.id) == norm }
             _playlists.value = next
             persistPlaylistsLocked(next)
         }
@@ -200,52 +150,65 @@ internal object DownloadedPlaylistStore {
         thumbnailUrl: String? = null,
         songs: List<Song>,
     ) {
-        cachePlaylistMetadata(
-            context = context,
-            id = id,
-            name = name,
-            subtitle = subtitle,
-            thumbnailUrl = thumbnailUrl,
-            songs = songs,
-            markWholeDownloaded = true,
-            markExplicitDownload = true,
-        )
+        if (id.isBlank() || name.isBlank() || songs.isEmpty()) return
+        ensureInit(context)
+        val norm = normalizeId(id)
+        val metaSongs = songs.distinctBy { it.videoId }.map { SavedSongMetadata.fromSong(it) }
+        synchronized(this) {
+            val current = _playlists.value
+            val existing = current.firstOrNull { normalizeId(it.id) == norm }
+            val mergedSongs = LinkedHashMap<String, SavedSongMetadata>().apply {
+                metaSongs.forEach { put(it.id, it) }
+                existing?.songs?.forEach { if (it.id !in this) put(it.id, it) }
+            }.values.toList()
+            val updated = DownloadedPlaylistRecord(
+                id = existing?.id ?: id,
+                name = name.ifBlank { existing?.name ?: "Playlist" },
+                subtitle = subtitle.ifBlank { existing?.subtitle.orEmpty() },
+                thumbnailUrl = thumbnailUrl?.takeIf { it.isNotBlank() } ?: existing?.thumbnailUrl,
+                songs = mergedSongs,
+                isWholePlaylistDownloaded = true,
+                updatedAtMs = System.currentTimeMillis(),
+            )
+            val next = listOf(updated) + current.filterNot { normalizeId(it.id) == norm }
+            _playlists.value = next
+            persistPlaylistsLocked(next)
+        }
     }
 
     fun buildDownloadedPlaylists(
         context: Context,
         entries: List<DownloadedAudioRepository.DownloadedAudioEntry>,
-        userPlaylists: List<UserPlaylist>,
-        savedPlaylists: List<SavedCollectionEntry>,
-        likedSongs: List<SavedSongMetadata> = LibraryStore.likedSongs.value,
     ): List<DownloadedPlaylistItem> {
         ensureInit(context)
-        val trackedByNorm = _playlists.value.associateBy { normalizeId(it.id) }
-        val savedByNorm = savedPlaylists.associateBy { normalizeId(it.browseId) }
+        return buildItemsFromRecords(
+            records = _playlists.value,
+            entries = entries,
+            recordedFileNames = trackFileNames,
+        )
+    }
+
+    internal fun buildItemsFromRecords(
+        records: List<DownloadedPlaylistRecord>,
+        entries: List<DownloadedAudioRepository.DownloadedAudioEntry>,
+        recordedFileNames: Map<String, String> = emptyMap(),
+    ): List<DownloadedPlaylistItem> {
+        if (records.isEmpty() || entries.isEmpty()) return emptyList()
         val seenNormIds = HashSet<String>()
         val results = mutableListOf<Pair<Long, DownloadedPlaylistItem>>()
 
-        fun addCandidate(
-            id: String,
-            name: String,
-            subtitle: String,
-            fallbackThumb: String?,
-            songsMeta: List<SavedSongMetadata>,
-            isWholeDownloaded: Boolean,
-            hasExplicitDownload: Boolean,
-            sortOrderMs: Long,
-        ) {
-            val norm = normalizeId(id)
-            if (!seenNormIds.add(norm)) return
+        records.sortedByDescending { it.updatedAtMs }.forEach { rec ->
+            val norm = normalizeId(rec.id)
+            if (norm.isBlank() || !seenNormIds.add(norm)) return@forEach
 
             val matchedSongs = mutableListOf<Song>()
             val seenMatched = HashSet<String>()
-            songsMeta.forEach { meta ->
+            rec.songs.forEach { meta ->
                 val match = DownloadedAudioRepository.findMatchingEntry(
                     entries = entries,
                     title = meta.title,
                     artists = meta.artists,
-                    recordedFileName = trackFileNames[meta.id],
+                    recordedFileName = recordedFileNames[meta.id],
                 ) ?: return@forEach
                 val dedupeKey = match.song.localUri ?: meta.id
                 if (!seenMatched.add(dedupeKey)) return@forEach
@@ -259,96 +222,24 @@ internal object DownloadedPlaylistStore {
                 )
             }
 
-            if (matchedSongs.isEmpty() && !isWholeDownloaded) return
+            if (matchedSongs.isEmpty()) return@forEach
 
             val artUrls = buildList {
                 matchedSongs.mapNotNull { it.thumbnailUrl?.takeIf(String::isNotBlank) }.distinct().take(4).forEach(::add)
-                if (isEmpty()) {
-                    songsMeta.mapNotNull { it.thumbnailUrl.takeIf(String::isNotBlank) }.distinct().take(4).forEach(::add)
-                }
-                if (isEmpty() && !fallbackThumb.isNullOrBlank()) {
-                    add(fallbackThumb)
+                if (isEmpty() && !rec.thumbnailUrl.isNullOrBlank()) {
+                    add(rec.thumbnailUrl)
                 }
             }
             val totalBytes = matchedSongs.sumOf { it.localFileSizeBytes ?: 0L }
-            val priorityBoost = if (hasExplicitDownload || isWholeDownloaded) 1_000_000_000_000L else 0L
-            results += (sortOrderMs + priorityBoost) to DownloadedPlaylistItem(
-                id = id,
-                name = name,
-                subtitle = subtitle,
+            results += rec.updatedAtMs to DownloadedPlaylistItem(
+                id = rec.id,
+                name = rec.name,
+                subtitle = rec.subtitle,
                 artworkUrls = artUrls,
                 songs = matchedSongs,
                 totalBytes = totalBytes,
-                totalPlaylistTracks = songsMeta.size,
-                isWholePlaylistDownloaded = isWholeDownloaded,
-            )
-        }
-
-        // 1. Tracked downloaded / browsed / saved playlists first (preserving explicit download priority)
-        _playlists.value.forEach { rec ->
-            val norm = normalizeId(rec.id)
-            val saved = savedByNorm[norm]
-            val matchingUser = userPlaylists.firstOrNull {
-                normalizeId(it.id) == norm || it.ytPlaylistId?.let { yt -> normalizeId(yt) == norm } == true
-            }
-            val mergedSongs = LinkedHashMap<String, SavedSongMetadata>().apply {
-                matchingUser?.songs?.forEach { put(it.id, it) }
-                rec.songs.forEach { putIfAbsent(it.id, it) }
-            }.values.toList()
-            val resolvedSubtitle = rec.subtitle.ifBlank {
-                saved?.subtitle ?: when {
-                    matchingUser?.isSpotifyAccount == true -> "Spotify Playlist"
-                    matchingUser?.isGoogleAccount == true -> "YouTube Music"
-                    matchingUser != null -> "Local Playlist"
-                    else -> "Playlist"
-                }
-            }
-            addCandidate(
-                id = matchingUser?.id ?: rec.id,
-                name = matchingUser?.name ?: rec.name.ifBlank { saved?.title ?: "Playlist" },
-                subtitle = resolvedSubtitle,
-                fallbackThumb = rec.thumbnailUrl ?: matchingUser?.leadArtwork ?: saved?.thumbnailUrl,
-                songsMeta = mergedSongs,
-                isWholeDownloaded = rec.isWholePlaylistDownloaded,
-                hasExplicitDownload = rec.hasExplicitDownload,
-                sortOrderMs = rec.updatedAtMs,
-            )
-        }
-
-        // 2. Remaining user playlists (YouTube Music owned, Spotify, Local)
-        userPlaylists.forEach { pl ->
-            val norm = normalizeId(pl.id)
-            val tracked = trackedByNorm[norm] ?: pl.ytPlaylistId?.let { trackedByNorm[normalizeId(it)] }
-            val subtitle = when {
-                pl.isSpotifyAccount -> "Spotify Playlist"
-                pl.isGoogleAccount -> "YouTube Music"
-                else -> "Local Playlist"
-            }
-            val songs = pl.songs.ifEmpty { tracked?.songs.orEmpty() }
-            addCandidate(
-                id = pl.id,
-                name = pl.name,
-                subtitle = subtitle,
-                fallbackThumb = pl.leadArtwork ?: tracked?.thumbnailUrl,
-                songsMeta = songs,
-                isWholeDownloaded = tracked?.isWholePlaylistDownloaded == true,
-                hasExplicitDownload = tracked?.hasExplicitDownload == true,
-                sortOrderMs = pl.updatedAtMs,
-            )
-        }
-
-        // 3. YouTube Liked Songs (if any downloaded song is in YouTube Liked Songs)
-        if (likedSongs.isNotEmpty()) {
-            val likedTracked = trackedByNorm["yt_liked_songs"]
-            addCandidate(
-                id = "yt_liked_songs",
-                name = "Liked Songs",
-                subtitle = "YouTube Music",
-                fallbackThumb = likedSongs.firstOrNull { it.thumbnailUrl.isNotBlank() }?.thumbnailUrl,
-                songsMeta = likedSongs,
-                isWholeDownloaded = likedTracked?.isWholePlaylistDownloaded == true,
-                hasExplicitDownload = likedTracked?.hasExplicitDownload == true,
-                sortOrderMs = likedTracked?.updatedAtMs ?: 0L,
+                totalPlaylistTracks = rec.songs.size,
+                isWholePlaylistDownloaded = rec.isWholePlaylistDownloaded,
             )
         }
 
@@ -357,14 +248,10 @@ internal object DownloadedPlaylistStore {
             .map { it.second }
     }
 
-    private fun trimPassivePlaylistsLocked(items: List<DownloadedPlaylistRecord>): List<DownloadedPlaylistRecord> {
-        val active = items.filter { it.hasExplicitDownload || it.isWholePlaylistDownloaded }
-        val passive = items.filterNot { it.hasExplicitDownload || it.isWholePlaylistDownloaded }
-            .take(MAX_CACHED_PASSIVE_PLAYLISTS)
-        return (active + passive).sortedByDescending { it.updatedAtMs }
-    }
-
-    private fun normalizeId(id: String): String = id.removePrefix("VL")
+    internal fun normalizeId(id: String): String =
+        id.trim()
+            .removePrefix("yt_")
+            .removePrefix("VL")
 
     private fun persistPlaylistsLocked(items: List<DownloadedPlaylistRecord>) {
         val arr = JSONArray()
@@ -394,7 +281,6 @@ internal object DownloadedPlaylistStore {
                     put("subtitle", rec.subtitle)
                     put("thumbnailUrl", rec.thumbnailUrl ?: JSONObject.NULL)
                     put("isWholePlaylistDownloaded", rec.isWholePlaylistDownloaded)
-                    put("hasExplicitDownload", rec.hasExplicitDownload)
                     put("updatedAtMs", rec.updatedAtMs)
                     put("songs", songsArr)
                 },
@@ -444,7 +330,6 @@ internal object DownloadedPlaylistStore {
                             thumbnailUrl = o.optString("thumbnailUrl").ifBlank { null },
                             songs = songs,
                             isWholePlaylistDownloaded = o.optBoolean("isWholePlaylistDownloaded", false),
-                            hasExplicitDownload = o.optBoolean("hasExplicitDownload", false),
                             updatedAtMs = o.optLong("updatedAtMs", 0L),
                         ),
                     )

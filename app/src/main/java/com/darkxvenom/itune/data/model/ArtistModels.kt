@@ -12,6 +12,7 @@
 package com.darkxvenom.itune.data.model
 
 import com.darkxvenom.itune.backend.MusicTrack
+import com.darkxvenom.itune.data.library.TrackPlaylistSource
 import java.util.Locale
 
 enum class QueueTier {
@@ -55,6 +56,7 @@ data class Song(
     val playbackSourceType: PlaybackSourceType? = null,
     val playbackSourceId: String? = null,
     val feedbackToken: String? = null,
+    val sourcePlaylist: TrackPlaylistSource? = null,
 ) {
     val fromAutoplay: Boolean get() = queueTier == QueueTier.AUTOPLAY
 }
@@ -286,6 +288,7 @@ fun Song.toMusicTrack(): MusicTrack = MusicTrack(
     isVideo = isVideo,
     isExplicit = isExplicit == true,
     localPlaybackUri = localUri ?: localPath?.let { java.io.File(it).toURI().toString() },
+    sourcePlaylist = sourcePlaylist,
 )
 
 fun MusicTrack.toArtistSong(): Song {
@@ -312,6 +315,7 @@ fun MusicTrack.toArtistSong(): Song {
         isVideo = isVideo,
         isExplicit = isExplicit,
         localUri = localPlaybackUri,
+        sourcePlaylist = sourcePlaylist,
     )
 }
 

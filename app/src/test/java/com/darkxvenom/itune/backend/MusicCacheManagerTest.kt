@@ -137,4 +137,24 @@ class MusicCacheManagerTest {
         val fallback = cached.resolvedArtworkUri()
         assertEquals(true, fallback!!.startsWith("https:"))
     }
+
+    @Test
+    fun lyricsFilePersistence_writesReadsAndOverwritesCustomLyricsSafely() {
+        val tempDir = File(System.getProperty("java.io.tmpdir"), "itune_lyrics_cache_${System.nanoTime()}")
+        try {
+            val lrcText = "[00:12.00] First line\n[00:18.50] Second line"
+            val written = MusicCacheManager.writeLyricsFile(tempDir, "yt_track:123/abc", lrcText)
+            assertEquals(true, written)
+            assertEquals(lrcText, MusicCacheManager.readLyricsFile(tempDir, "yt_track:123/abc"))
+
+            val customSearched = "[00:10.00] Updated custom lyrics"
+            assertEquals(true, MusicCacheManager.writeLyricsFile(tempDir, "yt_track:123/abc", customSearched))
+            assertEquals(customSearched, MusicCacheManager.readLyricsFile(tempDir, "yt_track:123/abc"))
+
+            assertEquals(false, MusicCacheManager.writeLyricsFile(tempDir, "yt_track:123/abc", "null"))
+            assertNull(MusicCacheManager.readLyricsFile(tempDir, "missing_track"))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }

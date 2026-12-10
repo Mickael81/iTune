@@ -127,6 +127,7 @@ import com.darkxvenom.itune.data.library.PlaybackPlaylistOrigin
 import com.darkxvenom.itune.data.library.SavedCollectionEntry
 import com.darkxvenom.itune.data.library.PlaylistStorageHelper
 import com.darkxvenom.itune.data.library.SavedSongMetadata
+import com.darkxvenom.itune.data.library.TrackPlaylistSource
 import com.darkxvenom.itune.data.library.UserPlaylist
 import com.darkxvenom.itune.data.model.BrowseTarget
 import com.darkxvenom.itune.data.model.BrowseType
@@ -543,38 +544,30 @@ class LibraryHostController internal constructor(
 
     fun downloadSong(song: Song) {
         if (downloadingIds[song.videoId] == true) return
-        when (currentDestination) {
+        val origin = song.sourcePlaylist ?: when (currentDestination) {
             LibraryDestination.USER_PLAYLIST -> {
                 val pl = activeUserPlaylistId?.let { id -> LibraryStore.userPlaylists.value.firstOrNull { it.id == id } }
-                if (pl != null) {
+                pl?.let {
                     val subtitle = when {
-                        pl.isSpotifyAccount -> "Spotify Playlist"
-                        pl.isGoogleAccount -> "YouTube Music"
+                        it.isSpotifyAccount -> "Spotify Playlist"
+                        it.isGoogleAccount -> "YouTube Music"
                         else -> "Local Playlist"
                     }
-                    DownloadedPlaylistStore.recordPlaylistTrackDownload(
-                        context = context,
-                        playlistId = pl.id,
-                        playlistName = pl.name,
+                    TrackPlaylistSource(
+                        id = it.id,
+                        name = it.name,
                         subtitle = subtitle,
-                        thumbnailUrl = pl.leadArtwork,
-                        track = song.toMusicTrack(),
-                        knownPlaylistSongs = pl.songs.map { it.toSong() },
+                        thumbnailUrl = it.leadArtwork,
                     )
                 }
             }
-            LibraryDestination.LIKED_SONGS -> {
-                DownloadedPlaylistStore.recordPlaylistTrackDownload(
-                    context = context,
-                    playlistId = "yt_liked_songs",
-                    playlistName = "Liked Songs",
-                    subtitle = "YouTube Music",
-                    thumbnailUrl = LibraryStore.likedSongs.value.firstOrNull { it.thumbnailUrl.isNotBlank() }?.thumbnailUrl,
-                    track = song.toMusicTrack(),
-                    knownPlaylistSongs = LibraryStore.likedSongs.value.map { it.toSong() },
-                )
-            }
-            else -> Unit
+            LibraryDestination.LIKED_SONGS -> TrackPlaylistSource(
+                id = "yt_liked_songs",
+                name = "Liked Songs",
+                subtitle = "YouTube Music",
+                thumbnailUrl = LibraryStore.likedSongs.value.firstOrNull { it.thumbnailUrl.isNotBlank() }?.thumbnailUrl,
+            )
+            else -> null
         }
         downloadingIds[song.videoId] = true
         showToast("Preparing download for ${song.title}...")
@@ -585,7 +578,7 @@ class LibraryHostController internal constructor(
                 }
                 val best = MusicBackend.selectDownloadOption(options)
                 if (best != null) {
-                    AudioDownloader.download(context, song.toMusicTrack(), best)
+                    AudioDownloader.download(context, song.toMusicTrack().copy(sourcePlaylist = origin), best)
                     showToast("Downloading ${song.title}")
                 } else {
                     showToast("No downloadable stream found")
@@ -1406,14 +1399,6 @@ fun LibraryScreenOverlayPopups(
                         controller.clearMenus()
                         controller.withCollectionSongs(entry) { list ->
                             val origin = if (entry.type == BrowseType.PLAYLIST) {
-                                DownloadedPlaylistStore.cachePlaylistMetadata(
-                                    context = controller.context,
-                                    id = entry.browseId,
-                                    name = entry.title,
-                                    subtitle = entry.subtitle,
-                                    thumbnailUrl = entry.thumbnailUrl,
-                                    songs = list,
-                                )
                                 PlaybackPlaylistOrigin(
                                     id = entry.browseId,
                                     name = entry.title,
@@ -1430,14 +1415,6 @@ fun LibraryScreenOverlayPopups(
                         controller.clearMenus()
                         controller.withCollectionSongs(entry) { list ->
                             val origin = if (entry.type == BrowseType.PLAYLIST) {
-                                DownloadedPlaylistStore.cachePlaylistMetadata(
-                                    context = controller.context,
-                                    id = entry.browseId,
-                                    name = entry.title,
-                                    subtitle = entry.subtitle,
-                                    thumbnailUrl = entry.thumbnailUrl,
-                                    songs = list,
-                                )
                                 PlaybackPlaylistOrigin(
                                     id = entry.browseId,
                                     name = entry.title,

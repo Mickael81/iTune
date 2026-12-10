@@ -65,6 +65,7 @@ import com.darkxvenom.itune.data.library.LibraryDestination
 import com.darkxvenom.itune.data.library.LibraryStore
 import com.darkxvenom.itune.data.library.PlaybackPlaylistOrigin
 import com.darkxvenom.itune.data.library.SavedSongMetadata
+import com.darkxvenom.itune.data.library.TrackPlaylistSource
 import com.darkxvenom.itune.data.model.HEADER_ART_PX
 import com.darkxvenom.itune.data.model.ROW_ART_PX
 import com.darkxvenom.itune.data.model.Song
@@ -101,7 +102,13 @@ fun LikedSongsScreen(
     }
 
     val sortedSongs = remember(likedMeta, sort) {
-        sortLibrarySongs(likedMeta, sort).map { it.toSong() }
+        val origin = TrackPlaylistSource(
+            id = "yt_liked_songs",
+            name = "Liked Songs",
+            subtitle = "YouTube Music",
+            thumbnailUrl = likedMeta.firstOrNull { it.thumbnailUrl.isNotBlank() }?.thumbnailUrl,
+        )
+        sortLibrarySongs(likedMeta, sort).map { it.toSong().copy(sourcePlaylist = origin) }
     }
     val visibleSongs = remember(sortedSongs, query) {
         if (query.isBlank()) {

@@ -83,7 +83,6 @@ import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.data.library.DownloadedPlaylistItem
 import com.darkxvenom.itune.data.library.DownloadedPlaylistStore
 import com.darkxvenom.itune.data.library.LibraryDestination
-import com.darkxvenom.itune.data.library.LibraryStore
 import com.darkxvenom.itune.data.model.ArtistRef
 import com.darkxvenom.itune.data.model.ROW_ART_PX
 import com.darkxvenom.itune.data.model.Song
@@ -162,9 +161,6 @@ fun CachedSongsScreen(
     val query = controller.searchQuery
     val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
     val dlRev by AudioDownloader.downloadRevision.collectAsStateWithLifecycle()
-    val userPlaylists by LibraryStore.userPlaylists.collectAsStateWithLifecycle()
-    val savedPlaylists by LibraryStore.savedPlaylists.collectAsStateWithLifecycle()
-    val likedSongsMeta by LibraryStore.likedSongs.collectAsStateWithLifecycle()
     val trackedPlaylists by DownloadedPlaylistStore.playlists.collectAsStateWithLifecycle()
 
     var showClearDialog by remember { mutableStateOf(false) }
@@ -190,14 +186,11 @@ fun CachedSongsScreen(
     val downloadedSongs = remember(downloadedEntries) {
         downloadedEntries.map { it.song }
     }
-    val downloadedPlaylists = remember(downloadedEntries, userPlaylists, savedPlaylists, likedSongsMeta, trackedPlaylists) {
+    val downloadedPlaylists = remember(downloadedEntries, trackedPlaylists) {
         if (selectedSection == CachedSongsSection.DOWNLOADS) {
             DownloadedPlaylistStore.buildDownloadedPlaylists(
                 context = context,
                 entries = downloadedEntries,
-                userPlaylists = userPlaylists,
-                savedPlaylists = savedPlaylists,
-                likedSongs = likedSongsMeta,
             )
         } else {
             emptyList()
@@ -331,21 +324,23 @@ fun CachedSongsScreen(
                 }
             }
 
-            item(key = "cached_hero") {
-                CachedSongsHeroSection(
-                    artworkUrls = artworkUrls,
-                    title = sectionTitle,
-                    songCount = sectionSongs.size,
-                    totalStorageSize = sectionStorageSize,
-                    limitText = if (selectedSection == CachedSongsSection.CACHE) {
-                        if (maxLimitMB > 0) "Limit: ${maxLimitMB}MB" else "Unlimited"
-                    } else {
-                        if (settingsState.downloadedSongsPath.isBlank()) "Downloads/iTune" else settingsState.downloadedSongsPath
-                    },
-                    hasSongs = visibleSongs.isNotEmpty(),
-                    onPlay = { controller.playSongs(visibleSongs, 0) },
-                    onShuffle = { controller.playSongs(visibleSongs, 0, shuffle = true) },
-                )
+            if (!isPlaylistsMode) {
+                item(key = "cached_hero") {
+                    CachedSongsHeroSection(
+                        artworkUrls = artworkUrls,
+                        title = sectionTitle,
+                        songCount = sectionSongs.size,
+                        totalStorageSize = sectionStorageSize,
+                        limitText = if (selectedSection == CachedSongsSection.CACHE) {
+                            if (maxLimitMB > 0) "Limit: ${maxLimitMB}MB" else "Unlimited"
+                        } else {
+                            if (settingsState.downloadedSongsPath.isBlank()) "Downloads/iTune" else settingsState.downloadedSongsPath
+                        },
+                        hasSongs = visibleSongs.isNotEmpty(),
+                        onPlay = { controller.playSongs(visibleSongs, 0) },
+                        onShuffle = { controller.playSongs(visibleSongs, 0, shuffle = true) },
+                    )
+                }
             }
 
             item(key = "cached_filter") {
@@ -420,7 +415,7 @@ fun CachedSongsScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                text = "${visiblePlaylists.size} ${if (visiblePlaylists.size == 1) "playlist" else "playlists"}",
+                                text = "${visiblePlaylists.size} ${if (visiblePlaylists.size == 1) "playlist" else "playlists"} • $sectionStorageSize",
                                 color = Color.White.copy(alpha = 0.52f),
                                 fontSize = 12.sp,
                             )

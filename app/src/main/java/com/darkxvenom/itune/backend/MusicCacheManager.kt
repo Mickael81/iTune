@@ -18,6 +18,7 @@ import android.util.Log
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import com.darkxvenom.itune.backend.lyrics.LyricsHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,6 +29,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Request
 import org.json.JSONArray
@@ -109,6 +111,7 @@ object MusicCacheManager {
     private const val TAG = "MusicCacheManager"
     private const val PREFS_NAME = "music_cache_settings"
     private const val KEY_ENABLED = "caching_enabled"
+    private const val KEY_CACHE_LYRICS = "cache_lyrics_enabled"
     private const val KEY_LIMIT_MB = "max_cache_limit_mb"
     private const val KEY_QUALITY = "cache_quality"
 
@@ -116,20 +119,25 @@ object MusicCacheManager {
     const val QUALITY_MEDIUM = "Medium"
     const val QUALITY_HIGH = "High"
     private const val INDEX_FILE = "cached_songs_index.json"
+    private const val LYRICS_OVERRIDE_PREFS = "itune_lyrics_overrides"
 
     private lateinit var appContext: Context
     private lateinit var prefs: SharedPreferences
     private lateinit var cacheDir: File
     private lateinit var thumbsDir: File
+    private lateinit var lyricsDir: File
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     // Active download jobs for live caching
     private val activeDownloads = ConcurrentHashMap<String, Job>()
+    private val lyricsCacheJobs = ConcurrentHashMap<String, Job>()
+    private val cachedLyricsMemory = ConcurrentHashMap<String, String>()
 
     // Observable Compose states for UI
     val cachedTracks = mutableStateListOf<CachedMusicTrack>()
     val totalStorageBytes = mutableLongStateOf(0L)
     val cachingEnabled = mutableStateOf(true)
+    val cacheLyricsEnabled = mutableStateOf(true)
     val maxCacheLimitMB = mutableLongStateOf(2048L) // 2 GB default
     val cacheQuality = mutableStateOf(QUALITY_HIGH)
 
@@ -157,8 +165,10 @@ object MusicCacheManager {
         prefs = app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         cacheDir = File(app.filesDir, "music_cache").apply { if (!exists()) mkdirs() }
         thumbsDir = File(cacheDir, "thumbs").apply { if (!exists()) mkdirs() }
+        lyricsDir = File(cacheDir, "lyrics").apply { if (!exists()) mkdirs() }
 
         cachingEnabled.value = prefs.getBoolean(KEY_ENABLED, true)
+        cacheLyricsEnabled.value = prefs.getBoolean(KEY_CACHE_LYRICS, true)
         maxCacheLimitMB.value = prefs.getLong(KEY_LIMIT_MB, 2048L)
         cacheQuality.value = prefs.getString(KEY_QUALITY, QUALITY_HIGH) ?: QUALITY_HIGH
 
@@ -377,6 +387,7 @@ object MusicCacheManager {
                             persistIndex(cachedTracks.toList())
                         }
                         enforceCacheLimit()
+                        cacheLyricsIfEnabled(track)
                         ok = true
                         Log.d(TAG, "Cached $source copy of '${track.title}' (${formatStorageSize(finalFile.length())})")
                     }
@@ -699,6 +710,7 @@ object MusicCacheManager {
                         }
 
                         enforceCacheLimit()
+                        cacheLyricsIfEnabled(track)
                         Log.d(TAG, "Live cache completed successfully for '${track.title}' (${formatStorageSize(finalFile.length())})")
                     }
                 }
@@ -729,6 +741,7 @@ object MusicCacheManager {
                 val tf = File(p)
                 if (tf.exists()) tf.delete()
             }
+            deleteCachedLyrics(trackId)
             val snapshot = cachedTracks.toList()
             persistIndex(snapshot)
             return true
@@ -743,6 +756,9 @@ object MusicCacheManager {
         scope.launch {
             activeDownloads.values.forEach { it.cancel() }
             activeDownloads.clear()
+            lyricsCacheJobs.values.forEach { it.cancel() }
+            lyricsCacheJobs.clear()
+            cachedLyricsMemory.clear()
 
             cacheDir.listFiles()?.forEach { file ->
                 if (file.isDirectory) {
@@ -794,7 +810,141 @@ object MusicCacheManager {
 
     fun setCachingEnabled(enabled: Boolean) {
         cachingEnabled.value = enabled
-        prefs.edit().putBoolean(KEY_ENABLED, enabled).apply()
+        if (::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_ENABLED, enabled).apply()
+        }
+    }
+
+    fun setCacheLyricsEnabled(enabled: Boolean) {
+        cacheLyricsEnabled.value = enabled
+        if (::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_CACHE_LYRICS, enabled).apply()
+        }
+    }
+
+    internal fun safeLyricsKey(trackId: String): String =
+        trackId.trim().replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { trackId.hashCode().toString() }
+
+    internal fun writeLyricsFile(dir: File, trackId: String, rawLyrics: String): Boolean {
+        val cleaned = rawLyrics.trim()
+        if (trackId.isBlank() || cleaned.isBlank() || cleaned.equals("null", ignoreCase = true)) return false
+        if (!dir.exists()) dir.mkdirs()
+        val key = safeLyricsKey(trackId)
+        val target = File(dir, "$key.txt")
+        val tmp = File(dir, "$key.tmp")
+        tmp.writeText(cleaned, Charsets.UTF_8)
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
+        return target.exists() && target.length() > 0L
+    }
+
+    internal fun readLyricsFile(dir: File, trackId: String): String? {
+        if (trackId.isBlank() || !dir.exists()) return null
+        val file = File(dir, "${safeLyricsKey(trackId)}.txt")
+        if (!file.exists() || file.length() <= 0L) return null
+        return runCatching {
+            file.readText(Charsets.UTF_8).trim().takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+        }.getOrNull()
+    }
+
+    fun saveCachedLyrics(trackId: String, rawLyrics: String) {
+        val cleaned = rawLyrics.trim()
+        if (trackId.isBlank() || cleaned.isBlank() || cleaned.equals("null", ignoreCase = true)) return
+        cachedLyricsMemory[trackId] = cleaned
+        if (!::lyricsDir.isInitialized) return
+        val dir = lyricsDir
+        scope.launch {
+            runCatching {
+                synchronized(dir) {
+                    writeLyricsFile(dir, trackId, cleaned)
+                }
+            }.onFailure {
+                Log.w(TAG, "Failed writing cached lyrics for $trackId: ${it.message}")
+            }
+        }
+    }
+
+    fun getCachedLyrics(trackId: String): String? {
+        if (trackId.isBlank()) return null
+        cachedLyricsMemory[trackId]?.takeIf { it.isNotBlank() }?.let { return it }
+        if (!::lyricsDir.isInitialized) return null
+        val fromDisk = readLyricsFile(lyricsDir, trackId)
+        if (!fromDisk.isNullOrBlank()) {
+            cachedLyricsMemory[trackId] = fromDisk
+        }
+        return fromDisk
+    }
+
+    fun deleteCachedLyrics(trackId: String) {
+        if (trackId.isBlank()) return
+        lyricsCacheJobs.remove(trackId)?.cancel()
+        cachedLyricsMemory.remove(trackId)
+        if (!::lyricsDir.isInitialized) return
+        val dir = lyricsDir
+        scope.launch {
+            runCatching {
+                synchronized(dir) {
+                    File(dir, "${safeLyricsKey(trackId)}.txt").delete()
+                }
+            }
+        }
+    }
+
+    private fun cacheLyricsIfEnabled(track: MusicTrack) {
+        if (!cacheLyricsEnabled.value || track.id.isBlank()) return
+        if (!::appContext.isInitialized || !::lyricsDir.isInitialized) return
+
+        val customOverride = runCatching {
+            appContext.getSharedPreferences(LYRICS_OVERRIDE_PREFS, Context.MODE_PRIVATE)
+                .getString("custom_${track.id}", null)
+                ?.trim()
+                ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+        }.getOrNull()
+        if (customOverride != null) {
+            saveCachedLyrics(track.id, customOverride)
+            return
+        }
+        if (!getCachedLyrics(track.id).isNullOrBlank()) return
+        if (lyricsCacheJobs.containsKey(track.id)) return
+
+        lateinit var job: Job
+        job = scope.launch {
+            try {
+                val activeRaw = if (MusicPlayerState.currentTrack?.id == track.id) {
+                    MusicPlayerState.rawLyricsText.trim()
+                } else ""
+                val rawToSave = if (activeRaw.isNotBlank() && LyricsHelper.parseLyricsText(activeRaw).isNotEmpty()) {
+                    activeRaw
+                } else {
+                    val loaded = withTimeoutOrNull(12_000L) {
+                        LyricsHelper.loadLyricsWithRaw(
+                            songId = track.id,
+                            title = track.title,
+                            artist = track.artists,
+                            durationSec = track.durationSec.toInt(),
+                        )
+                    }
+                    if (loaded != null && loaded.lines.isNotEmpty()) {
+                        loaded.rawText.ifBlank { LyricsHelper.formatToEditableText(loaded.lines) }
+                    } else ""
+                }
+                if (cacheLyricsEnabled.value && rawToSave.isNotBlank()) {
+                    val cleaned = rawToSave.trim()
+                    cachedLyricsMemory[track.id] = cleaned
+                    synchronized(lyricsDir) {
+                        writeLyricsFile(lyricsDir, track.id, cleaned)
+                    }
+                    Log.d(TAG, "Cached offline lyrics for '${track.title}'")
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed caching lyrics for ${track.id}: ${e.message}")
+            } finally {
+                lyricsCacheJobs.remove(track.id, job)
+            }
+        }
+        lyricsCacheJobs[track.id] = job
     }
 
     /** Applies to songs cached from now on; already cached songs are left as they are. */

@@ -99,6 +99,7 @@ import com.darkxvenom.itune.data.library.DownloadedPlaylistStore
 import com.darkxvenom.itune.data.library.LibraryStore
 import com.darkxvenom.itune.data.library.PlaybackPlaylistOrigin
 import com.darkxvenom.itune.data.library.SavedSongMetadata
+import com.darkxvenom.itune.data.library.TrackPlaylistSource
 import com.darkxvenom.itune.ui.library.IosInMenuPlaylistHost
 import com.darkxvenom.itune.ui.library.PendingPlaylistPayload
 import com.darkxvenom.itune.data.model.BrowseTarget
@@ -278,7 +279,17 @@ class ArtistHostController internal constructor(
         val rawId = request.browseId?.takeIf { it.isNotBlank() }
         if (request.preloadedSongs.isNotEmpty()) {
             val resolvedId = rawId ?: "home_shelf:${request.name.trim()}"
-            val mappedSongs = request.preloadedSongs.map { it.toArtistSong() }
+            val resolvedSubtitle = request.subtitle.ifBlank { "${request.preloadedSongs.size} songs" }
+            val resolvedThumb = request.thumbnailUrl ?: request.preloadedSongs.firstOrNull()?.thumbnailUrl
+            val playlistSource = TrackPlaylistSource(
+                id = resolvedId,
+                name = request.name,
+                subtitle = resolvedSubtitle,
+                thumbnailUrl = resolvedThumb,
+            )
+            val mappedSongs = request.preloadedSongs.map {
+                it.toArtistSong().copy(sourcePlaylist = playlistSource)
+            }
             if (detailStack.isEmpty()) {
                 CardZoomRegistry.consumeOrigin(resolvedId, "name:${request.name.trim().lowercase()}")?.let {
                     zoomOrigins[resolvedId] = it
@@ -374,8 +385,21 @@ class ArtistHostController internal constructor(
             if (browseId.startsWith("spotify:")) {
                 runCatching { SpotifyDetail.load(browseId, title, thumbnailUrl) }.fold(
                     onSuccess = { sp ->
+                        val playlistSource = if (resolvedType == BrowseType.PLAYLIST) {
+                            TrackPlaylistSource(
+                                id = browseId,
+                                name = sp.title,
+                                subtitle = sp.subtitle,
+                                thumbnailUrl = sp.thumbnailUrl ?: thumbnailUrl,
+                            )
+                        } else null
                         val stamped = sp.songs.map {
-                            it.copy(playbackSource = sp.title, playbackSourceType = PlaybackSourceType.BROWSE, playbackSourceId = browseId)
+                            it.copy(
+                                playbackSource = sp.title,
+                                playbackSourceType = PlaybackSourceType.BROWSE,
+                                playbackSourceId = browseId,
+                                sourcePlaylist = playlistSource,
+                            )
                         }
                         replacePage(browseId) { existing ->
                             existing.copy(
@@ -447,6 +471,16 @@ class ArtistHostController internal constructor(
                 ArtistRepository.browseSongs(browseId).fold(
                     onSuccess = { songPage ->
                         val headerTitle = songPage.header?.title?.takeIf { it.isNotBlank() } ?: title
+                        val headerSub = songPage.header?.subtitle?.takeIf { it.isNotBlank() } ?: subtitle
+                        val headerThumb = songPage.header?.thumbnailUrl ?: thumbnailUrl
+                        val playlistSource = if (resolvedType == BrowseType.PLAYLIST) {
+                            TrackPlaylistSource(
+                                id = browseId,
+                                name = headerTitle,
+                                subtitle = headerSub,
+                                thumbnailUrl = headerThumb,
+                            )
+                        } else null
                         val stamped = songPage.songs.map { song ->
                             song.copy(
                                 albumId = if (resolvedType == BrowseType.ALBUM) song.albumId ?: browseId else song.albumId,
@@ -454,10 +488,9 @@ class ArtistHostController internal constructor(
                                 playbackSource = headerTitle,
                                 playbackSourceType = PlaybackSourceType.BROWSE,
                                 playbackSourceId = browseId,
+                                sourcePlaylist = playlistSource,
                             )
                         }
-                        val headerSub = songPage.header?.subtitle?.takeIf { it.isNotBlank() } ?: subtitle
-                        val headerThumb = songPage.header?.thumbnailUrl ?: thumbnailUrl
                         LibraryStore.updateReleaseMetadataIfSaved(
                             context = context,
                             browseId = browseId,
@@ -494,6 +527,10 @@ class ArtistHostController internal constructor(
                                     song.copy(
                                         albumId = if (resolvedType == BrowseType.ALBUM) song.albumId ?: browseId else song.albumId,
                                         albumName = if (resolvedType == BrowseType.ALBUM) song.albumName ?: headerTitle else song.albumName,
+                                        playbackSource = headerTitle,
+                                        playbackSourceType = PlaybackSourceType.BROWSE,
+                                        playbackSourceId = browseId,
+                                        sourcePlaylist = playlistSource,
                                     )
                                 }).distinctBy { it.videoId }
                                 existing.copy(
@@ -502,21 +539,6 @@ class ArtistHostController internal constructor(
                                 )
                             }
                             nextToken = nextPage.continuation
-                        }
-                        if (resolvedType == BrowseType.PLAYLIST) {
-                            detailStack.lastOrNull { it.browseId == browseId }?.let { finalPage ->
-                                val finalSongs = (finalPage.songs as? UiState.Success)?.data.orEmpty()
-                                if (finalSongs.isNotEmpty()) {
-                                    DownloadedPlaylistStore.cachePlaylistMetadata(
-                                        context = context,
-                                        id = finalPage.browseId,
-                                        name = finalPage.title,
-                                        subtitle = finalPage.subtitle,
-                                        thumbnailUrl = finalPage.thumbnailUrl,
-                                        songs = finalSongs,
-                                    )
-                                }
-                            }
                         }
                     },
                     onFailure = { err ->
@@ -560,14 +582,6 @@ class ArtistHostController internal constructor(
     fun playSongs(songs: List<Song>, index: Int, page: DetailPage? = null, shuffle: Boolean = false) {
         if (songs.isEmpty()) return
         if (page?.type == BrowseType.PLAYLIST) {
-            DownloadedPlaylistStore.cachePlaylistMetadata(
-                context = context,
-                id = page.browseId,
-                name = page.title,
-                subtitle = page.subtitle,
-                thumbnailUrl = page.thumbnailUrl,
-                songs = songs,
-            )
             MusicPlayerState.setPlaylistOrigin(
                 PlaybackPlaylistOrigin(
                     id = page.browseId,
@@ -591,6 +605,20 @@ class ArtistHostController internal constructor(
                 if (tracks.isEmpty()) showToast("Couldn't find this song on YouTube Music")
                 else {
                     SpotifyHomeRepository.markOrigin(tracks.map { it.id })
+                    if (page?.type == BrowseType.PLAYLIST) {
+                        MusicPlayerState.setPlaylistOrigin(
+                            PlaybackPlaylistOrigin(
+                                id = page.browseId,
+                                name = page.title,
+                                subtitle = page.subtitle,
+                                thumbnailUrl = page.thumbnailUrl,
+                                trackIds = (songs.map { it.videoId } + tracks.map { it.id }).toSet(),
+                                trackTitles = (songs.map { it.title } + tracks.map { it.title })
+                                    .mapNotNull { it.takeIf(String::isNotBlank)?.lowercase() }
+                                    .toSet(),
+                            ),
+                        )
+                    }
                     MusicPlayerState.play(tracks.first(), tracks, expandPlayer = false)
                 }
             }
@@ -686,6 +714,14 @@ class ArtistHostController internal constructor(
     }
 
     fun withBrowseSongs(target: BrowseTarget, action: (List<Song>) -> Unit) {
+        val playlistSource = if (target.type == BrowseType.PLAYLIST) {
+            TrackPlaylistSource(
+                id = target.browseId,
+                name = target.title,
+                subtitle = target.subtitle,
+                thumbnailUrl = target.thumbnailUrl,
+            )
+        } else null
         val stamp: (List<Song>) -> List<Song> = { list ->
             list.map { song ->
                 song.copy(
@@ -694,6 +730,7 @@ class ArtistHostController internal constructor(
                     playbackSource = target.title,
                     playbackSourceType = PlaybackSourceType.BROWSE,
                     playbackSourceId = target.browseId,
+                    sourcePlaylist = playlistSource ?: song.sourcePlaylist,
                 )
             }
         }
@@ -712,28 +749,33 @@ class ArtistHostController internal constructor(
     fun downloadSong(song: Song) {
         if (downloadingIds[song.videoId] == true) return
         val topPlaylist = detailStack.lastOrNull()?.takeIf { it.type == BrowseType.PLAYLIST }
-        val topPlaylistSongs = (topPlaylist?.songs as? UiState.Success)?.data.orEmpty()
-        if (topPlaylist != null && topPlaylistSongs.isNotEmpty()) {
-            DownloadedPlaylistStore.recordPlaylistTrackDownload(
-                context = context,
-                playlistId = topPlaylist.browseId,
-                playlistName = topPlaylist.title,
-                subtitle = topPlaylist.subtitle,
-                thumbnailUrl = topPlaylist.thumbnailUrl,
-                track = song.toMusicTrack(),
-                knownPlaylistSongs = topPlaylistSongs,
+        val origin = song.sourcePlaylist ?: topPlaylist?.let {
+            TrackPlaylistSource(
+                id = it.browseId,
+                name = it.title,
+                subtitle = it.subtitle,
+                thumbnailUrl = it.thumbnailUrl,
             )
         }
         downloadingIds[song.videoId] = true
         showToast("Preparing download for ${song.title}...")
         scope.launch {
             try {
+                val trackToDownload = if (song.videoId.startsWith("sp:") || song.videoId.startsWith("spe:")) {
+                    SpotifyHomeRepository.matchSong(song)?.copy(sourcePlaylist = origin)
+                } else {
+                    song.toMusicTrack().copy(sourcePlaylist = origin)
+                }
+                if (trackToDownload == null) {
+                    showToast("Couldn't find ${song.title} on YouTube Music")
+                    return@launch
+                }
                 val options = withContext(Dispatchers.IO) {
-                    MusicBackend.extractAudioQualities(song.videoId)
+                    MusicBackend.extractAudioQualities(trackToDownload.id)
                 }
                 val best = options.firstOrNull()
                 if (best != null) {
-                    AudioDownloader.download(context, song.toMusicTrack(), best)
+                    AudioDownloader.download(context, trackToDownload, best)
                     showToast("Downloading ${song.title}")
                 } else {
                     showToast("No downloadable stream found")
@@ -1645,7 +1687,7 @@ private fun browseTypeOf(browseId: String, hint: BrowseType): BrowseType = when 
     browseId.startsWith("spotify:") -> BrowseType.PLAYLIST
     browseId.startsWith("UC") -> BrowseType.ARTIST
     browseId.startsWith("MPRE") || browseId.startsWith("OLAK") -> BrowseType.ALBUM
-    browseId.startsWith("VL") || browseId.startsWith("PL") -> BrowseType.PLAYLIST
+    browseId.startsWith("VL") || browseId.startsWith("PL") || browseId.startsWith("RDCLAK") -> BrowseType.PLAYLIST
     else -> hint
 }
 

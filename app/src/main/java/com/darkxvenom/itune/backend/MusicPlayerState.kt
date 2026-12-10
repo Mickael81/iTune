@@ -176,11 +176,16 @@ object MusicPlayerState : Player.Listener {
     var activePlaylistOrigin: com.darkxvenom.itune.data.library.PlaybackPlaylistOrigin? = null
         private set
 
+    @Volatile
+    private var pendingPlaylistOrigin: com.darkxvenom.itune.data.library.PlaybackPlaylistOrigin? = null
+
     fun setPlaylistOrigin(origin: com.darkxvenom.itune.data.library.PlaybackPlaylistOrigin?) {
+        pendingPlaylistOrigin = origin
         activePlaylistOrigin = origin
     }
 
     fun clearPlaylistOrigin() {
+        pendingPlaylistOrigin = null
         activePlaylistOrigin = null
     }
 
@@ -646,7 +651,11 @@ object MusicPlayerState : Player.Listener {
         preResolvedUrl: String? = null,
     ) {
         autoSkipFailedTrackIds.remove(track.id)
-        if (activePlaylistOrigin?.containsTrack(track) != true) {
+        if (newQueue != null) {
+            val nextOrigin = pendingPlaylistOrigin?.takeIf { it.containsTrack(track) }
+            activePlaylistOrigin = nextOrigin
+            pendingPlaylistOrigin = null
+        } else if (activePlaylistOrigin?.containsTrack(track) != true) {
             activePlaylistOrigin = null
         }
         ensureProgressLoopRunning()
@@ -898,6 +907,20 @@ object MusicPlayerState : Player.Listener {
             return
         }
 
+        appContext?.let { MusicCacheManager.ensureInit(it) }
+        val cachedRaw = MusicCacheManager.getCachedLyrics(track.id)
+            ?.takeIf { it.isNotBlank() && !it.trim().equals("null", ignoreCase = true) }
+        if (cachedRaw != null) {
+            val parsedCached = LyricsHelper.parseLyricsText(cachedRaw)
+            if (parsedCached.isNotEmpty()) {
+                lyrics = parsedCached
+                rawLyricsText = cachedRaw
+                lyricsLoading = false
+                LyricsHelper.updateMemoryCache(track.id, cachedRaw, parsedCached)
+                return
+            }
+        }
+
         lyricsJob = scope.launch {
             try {
                 val loaded = LyricsHelper.loadLyricsWithRaw(
@@ -906,9 +929,17 @@ object MusicPlayerState : Player.Listener {
                     artist = track.artists,
                     durationSec = track.durationSec.toInt()
                 )
+                val resolvedRaw = loaded.rawText.ifBlank { LyricsHelper.formatToEditableText(loaded.lines) }
                 if (currentTrack?.id == track.id) {
                     lyrics = loaded.lines
-                    rawLyricsText = loaded.rawText.ifBlank { LyricsHelper.formatToEditableText(loaded.lines) }
+                    rawLyricsText = resolvedRaw
+                }
+                if (loaded.lines.isNotEmpty() &&
+                    resolvedRaw.isNotBlank() &&
+                    MusicCacheManager.cacheLyricsEnabled.value &&
+                    MusicCacheManager.isTrackCached(track.id)
+                ) {
+                    MusicCacheManager.saveCachedLyrics(track.id, resolvedRaw)
                 }
             } catch (_: Exception) {
                 if (currentTrack?.id == track.id) {
@@ -946,6 +977,12 @@ object MusicPlayerState : Player.Listener {
         lyricsLoading = false
         LyricsHelper.updateMemoryCache(track.id, trimmed, parsed)
         com.darkxvenom.itune.backend.lyrics.LyricsTranslationHelper.clearCacheForSong(track.id)
+        appContext?.let { MusicCacheManager.ensureInit(it) }
+        if (trimmed.isNotEmpty()) {
+            MusicCacheManager.saveCachedLyrics(track.id, trimmed)
+        } else {
+            MusicCacheManager.deleteCachedLyrics(track.id)
+        }
         appContext?.getSharedPreferences(LYRICS_OVERRIDE_PREFS, Context.MODE_PRIVATE)
             ?.edit()
             ?.apply {
@@ -960,6 +997,8 @@ object MusicPlayerState : Player.Listener {
         hasCustomLyricsOverride = false
         LyricsHelper.invalidateMemoryCache(track.id)
         com.darkxvenom.itune.backend.lyrics.LyricsTranslationHelper.clearCacheForSong(track.id)
+        appContext?.let { MusicCacheManager.ensureInit(it) }
+        MusicCacheManager.deleteCachedLyrics(track.id)
         appContext?.getSharedPreferences(LYRICS_OVERRIDE_PREFS, Context.MODE_PRIVATE)
             ?.edit()
             ?.remove("custom_${track.id}")
