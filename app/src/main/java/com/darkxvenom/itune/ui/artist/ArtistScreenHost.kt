@@ -762,7 +762,13 @@ class ArtistHostController internal constructor(
         scope.launch {
             try {
                 val trackToDownload = if (song.videoId.startsWith("sp:") || song.videoId.startsWith("spe:")) {
-                    SpotifyHomeRepository.matchSong(song)?.copy(sourcePlaylist = origin)
+                    SpotifyHomeRepository.matchSong(song)?.let { matched ->
+                        matched.copy(
+                            album = matched.album?.takeIf { it.isNotBlank() } ?: song.albumName,
+                            albumId = matched.albumId ?: song.albumId,
+                            sourcePlaylist = origin,
+                        )
+                    }
                 } else {
                     song.toMusicTrack().copy(sourcePlaylist = origin)
                 }

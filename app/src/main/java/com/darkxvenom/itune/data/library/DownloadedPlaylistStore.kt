@@ -58,6 +58,13 @@ data class PlaybackPlaylistOrigin(
 }
 
 @Immutable
+data class RecordedTrackAlbum(
+    val albumId: String? = null,
+    val albumName: String,
+    val albumArtist: String = "",
+)
+
+@Immutable
 data class DownloadedPlaylistItem(
     val id: String,
     val name: String,
@@ -67,16 +74,19 @@ data class DownloadedPlaylistItem(
     val totalBytes: Long,
     val totalPlaylistTracks: Int,
     val isWholePlaylistDownloaded: Boolean,
+    val isAlbum: Boolean = false,
 )
 
 /**
- * Tracks ONLY playlists where the user explicitly downloaded individual songs from that
- * playlist or downloaded the whole playlist. Never guesses or scans unrelated library playlists.
+ * Tracks:
+ * 1) Playlists where the user explicitly downloaded individual songs or downloaded the whole playlist.
+ * 2) Albums referenced by downloaded songs (via audio file tags + recorded album metadata).
  */
 internal object DownloadedPlaylistStore {
     private const val PREFS_NAME = "itune_downloaded_playlists_v2"
     private const val KEY_PLAYLISTS = "downloaded_playlists_v2_json"
     private const val KEY_TRACK_FILES = "downloaded_track_files_v2_json"
+    private const val KEY_TRACK_ALBUMS = "downloaded_track_albums_v2_json"
 
     @Volatile
     private var prefs: SharedPreferences? = null
@@ -84,7 +94,11 @@ internal object DownloadedPlaylistStore {
     private val _playlists = MutableStateFlow<List<DownloadedPlaylistRecord>>(emptyList())
     val playlists: StateFlow<List<DownloadedPlaylistRecord>> = _playlists.asStateFlow()
 
+    private val _albumsRevision = MutableStateFlow(0)
+    val albumsRevision: StateFlow<Int> = _albumsRevision.asStateFlow()
+
     private val trackFileNames = ConcurrentHashMap<String, String>()
+    private val trackAlbumsByFile = ConcurrentHashMap<String, RecordedTrackAlbum>()
 
     fun ensureInit(context: Context) {
         if (prefs != null) return
@@ -96,15 +110,35 @@ internal object DownloadedPlaylistStore {
             decodeTrackFiles(p.getString(KEY_TRACK_FILES, null)).forEach { (k, v) ->
                 trackFileNames[k] = v
             }
+            decodeTrackAlbums(p.getString(KEY_TRACK_ALBUMS, null)).forEach { (k, v) ->
+                trackAlbumsByFile[k] = v
+            }
         }
     }
 
-    fun recordTrackFileName(context: Context, trackId: String, fileName: String) {
+    fun recordTrackFileName(
+        context: Context,
+        trackId: String,
+        fileName: String,
+        albumName: String? = null,
+        albumId: String? = null,
+        albumArtist: String? = null,
+    ) {
         if (trackId.isBlank() || fileName.isBlank()) return
         ensureInit(context)
         synchronized(this) {
             trackFileNames[trackId] = fileName
             persistTrackFilesLocked()
+            val cleanAlbum = albumName?.trim()?.takeIf { it.isNotBlank() }
+            if (cleanAlbum != null) {
+                trackAlbumsByFile[fileName.lowercase()] = RecordedTrackAlbum(
+                    albumId = albumId?.trim()?.takeIf { it.isNotBlank() },
+                    albumName = cleanAlbum,
+                    albumArtist = albumArtist?.trim().orEmpty(),
+                )
+                persistTrackAlbumsLocked()
+                _albumsRevision.value += 1
+            }
         }
     }
 
@@ -248,6 +282,150 @@ internal object DownloadedPlaylistStore {
             .map { it.second }
     }
 
+    fun buildDownloadedAlbums(
+        context: Context,
+        entries: List<DownloadedAudioRepository.DownloadedAudioEntry>,
+    ): List<DownloadedPlaylistItem> {
+        ensureInit(context)
+        return buildAlbumsFromEntries(
+            entries = entries,
+            recordedAlbums = trackAlbumsByFile,
+        )
+    }
+
+    internal fun buildAlbumsFromEntries(
+        entries: List<DownloadedAudioRepository.DownloadedAudioEntry>,
+        recordedAlbums: Map<String, RecordedTrackAlbum> = emptyMap(),
+    ): List<DownloadedPlaylistItem> {
+        if (entries.isEmpty()) return emptyList()
+
+        data class TaggedEntry(
+            val entry: DownloadedAudioRepository.DownloadedAudioEntry,
+            val albumName: String,
+            val albumId: String?,
+            val albumArtist: String,
+            val hasExplicitAlbumRecord: Boolean,
+            val normAlbum: String,
+            val normTitle: String,
+        )
+
+        val buckets = LinkedHashMap<String, MutableList<TaggedEntry>>()
+        entries.forEach { entry ->
+            val recorded = recordedAlbums[entry.fileName.lowercase()]
+            val rawAlbum = recorded?.albumName?.takeIf { it.isNotBlank() }
+                ?: entry.song.albumName?.trim()?.takeIf { it.isNotBlank() }
+                ?: return@forEach
+            val normAlbum = normalizeAlbumText(rawAlbum)
+            if (normAlbum.isBlank()) return@forEach
+            val normTitle = normalizeAlbumText(entry.song.title)
+            val resolvedArtist = recorded?.albumArtist?.takeIf { it.isNotBlank() }
+                ?: entry.albumArtist?.takeIf { it.isNotBlank() }
+                ?: entry.song.artist
+            val primaryArtist = resolvedArtist
+                .substringBefore(",")
+                .substringBefore("&")
+                .trim()
+            val albumId = recorded?.albumId?.takeIf { it.isNotBlank() } ?: entry.song.albumId?.takeIf { it.isNotBlank() }
+            val key = if (albumId != null) {
+                "alb_id:${normalizeId(albumId)}|$normAlbum"
+            } else {
+                "alb:$normAlbum"
+            }
+
+            // Merge same-named albums if one entry lacked albumId while another had it
+            val targetKey = if (albumId != null && buckets.containsKey("alb:$normAlbum")) {
+                "alb:$normAlbum"
+            } else if (albumId == null) {
+                buckets.keys.firstOrNull { it.endsWith("|$normAlbum") } ?: key
+            } else {
+                key
+            }
+
+            buckets.getOrPut(targetKey) { mutableListOf() }.add(
+                TaggedEntry(
+                    entry = entry,
+                    albumName = rawAlbum,
+                    albumId = albumId,
+                    albumArtist = primaryArtist,
+                    hasExplicitAlbumRecord = recorded != null,
+                    normAlbum = normAlbum,
+                    normTitle = normTitle,
+                ),
+            )
+        }
+
+        val albums = mutableListOf<Pair<Long, DownloadedPlaylistItem>>()
+        buckets.forEach { (bucketKey, group) ->
+            // Include only genuine albums:
+            // - 2+ downloaded songs belong to the album, OR
+            // - explicitly recorded with album metadata at download time, OR
+            // - embedded album tag differs from the song's own title (filters MediaTagger's album=title fallback on singles)
+            val isRealAlbum = group.size >= 2 ||
+                group.any { it.hasExplicitAlbumRecord || (it.normTitle.isNotBlank() && it.normAlbum != it.normTitle) }
+            if (!isRealAlbum) return@forEach
+
+            val seenUris = HashSet<String>()
+            val orderedSongs = group
+                .filter { seenUris.add(it.entry.song.localUri ?: it.entry.fileName) }
+                .sortedWith(
+                    compareBy<TaggedEntry>(
+                        { it.entry.song.trackNumber ?: Int.MAX_VALUE },
+                        { -(it.entry.song.localDateAddedSeconds ?: 0L) },
+                        { it.entry.song.title.lowercase() },
+                    ),
+                )
+                .map { it.entry.song }
+
+            if (orderedSongs.isEmpty()) return@forEach
+
+            val displayAlbum = group
+                .map { it.albumName }
+                .groupingBy { it }
+                .eachCount()
+                .maxByOrNull { it.value }
+                ?.key
+                ?: group.first().albumName
+            val distinctArtists = group.mapNotNull { it.albumArtist.takeIf(String::isNotBlank) }.distinct()
+            val displaySubtitle = when {
+                distinctArtists.isEmpty() -> "Album"
+                distinctArtists.size == 1 -> distinctArtists.first()
+                else -> "${distinctArtists.first()} & More"
+            }
+            val artUrls = orderedSongs
+                .mapNotNull { it.thumbnailUrl?.takeIf(String::isNotBlank) }
+                .distinct()
+                .take(4)
+            val totalBytes = orderedSongs.sumOf { it.localFileSizeBytes ?: 0L }
+            val latestAdded = orderedSongs.maxOfOrNull { it.localDateAddedSeconds ?: 0L } ?: 0L
+            val resolvedId = group.firstNotNullOfOrNull { it.albumId } ?: bucketKey
+
+            albums += latestAdded to DownloadedPlaylistItem(
+                id = resolvedId,
+                name = displayAlbum,
+                subtitle = displaySubtitle,
+                artworkUrls = artUrls,
+                songs = orderedSongs,
+                totalBytes = totalBytes,
+                totalPlaylistTracks = orderedSongs.size,
+                isWholePlaylistDownloaded = false,
+                isAlbum = true,
+            )
+        }
+
+        return albums
+            .sortedWith(
+                compareByDescending<Pair<Long, DownloadedPlaylistItem>> { it.first }
+                    .thenByDescending { it.second.songs.size }
+                    .thenBy { it.second.name.lowercase() },
+            )
+            .map { it.second }
+    }
+
+    internal fun normalizeAlbumText(raw: String): String =
+        raw.replace(Regex("\\s*[\\(\\[](official\\s*(music\\s*)?(video|audio|lyric\\s*video|visualizer)|lyrics?|audio|deluxe|edition|hd|4k)[\\)\\]]", RegexOption.IGNORE_CASE), "")
+            .lowercase()
+            .replace(Regex("[^a-z0-9\\p{L}]"), "")
+
     internal fun normalizeId(id: String): String =
         id.trim()
             .removePrefix("yt_")
@@ -354,6 +532,44 @@ internal object DownloadedPlaylistStore {
                     val k = keys.next()
                     val v = obj.optString(k)
                     if (k.isNotBlank() && v.isNotBlank()) put(k, v)
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun persistTrackAlbumsLocked() {
+        val obj = JSONObject()
+        trackAlbumsByFile.forEach { (fileKey, info) ->
+            obj.put(
+                fileKey,
+                JSONObject().apply {
+                    put("albumId", info.albumId ?: JSONObject.NULL)
+                    put("albumName", info.albumName)
+                    put("albumArtist", info.albumArtist)
+                },
+            )
+        }
+        prefs?.edit()?.putString(KEY_TRACK_ALBUMS, obj.toString())?.apply()
+    }
+
+    private fun decodeTrackAlbums(raw: String?): Map<String, RecordedTrackAlbum> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            buildMap {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val fileKey = keys.next()
+                    val item = obj.optJSONObject(fileKey) ?: continue
+                    val albumName = item.optString("albumName").takeIf { it.isNotBlank() } ?: continue
+                    put(
+                        fileKey,
+                        RecordedTrackAlbum(
+                            albumId = item.optString("albumId").ifBlank { null },
+                            albumName = albumName,
+                            albumArtist = item.optString("albumArtist"),
+                        ),
+                    )
                 }
             }
         }.getOrDefault(emptyMap())

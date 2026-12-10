@@ -1656,17 +1656,20 @@ private fun DownloadedPlaylistDetailScreen(
     val context = LocalContext.current
     val dlRev by AudioDownloader.downloadRevision.collectAsStateWithLifecycle()
     val trackedPlaylists by DownloadedPlaylistStore.playlists.collectAsStateWithLifecycle()
+    val albumsRev by DownloadedPlaylistStore.albumsRevision.collectAsStateWithLifecycle()
 
     var livePlaylist by remember(playlist) { mutableStateOf(playlist) }
 
-    LaunchedEffect(playlist?.id, dlRev, trackedPlaylists) {
+    LaunchedEffect(playlist?.id, playlist?.isAlbum, dlRev, trackedPlaylists, albumsRev) {
         val target = playlist ?: return@LaunchedEffect
         val refreshed = withContext(Dispatchers.IO) {
             val entries = DownloadedAudioRepository.loadEntries(context)
-            DownloadedPlaylistStore.buildDownloadedPlaylists(
-                context = context,
-                entries = entries,
-            ).firstOrNull { it.id == target.id }
+            val groups = if (target.isAlbum) {
+                DownloadedPlaylistStore.buildDownloadedAlbums(context = context, entries = entries)
+            } else {
+                DownloadedPlaylistStore.buildDownloadedPlaylists(context = context, entries = entries)
+            }
+            groups.firstOrNull { it.id == target.id }
         }
         if (refreshed != null) {
             livePlaylist = refreshed
@@ -1732,8 +1735,8 @@ private fun DownloadedPlaylistDetailScreen(
             append(activePlaylist.subtitle)
             append(" • ")
         }
-        append("Downloaded")
-        if (activePlaylist.isWholePlaylistDownloaded) {
+        append(if (activePlaylist.isAlbum) "Downloaded Album" else "Downloaded")
+        if (!activePlaylist.isAlbum && activePlaylist.isWholePlaylistDownloaded) {
             append(" • Full Playlist")
         }
     }
@@ -1746,7 +1749,7 @@ private fun DownloadedPlaylistDetailScreen(
             thumbnailUrl = activePlaylist.artworkUrls.firstOrNull(),
             collageArtworkUrls = activePlaylist.artworkUrls,
             songs = UiState.Success(sortedSongs),
-            type = BrowseType.PLAYLIST,
+            type = if (activePlaylist.isAlbum) BrowseType.ALBUM else BrowseType.PLAYLIST,
             library = LibraryState(playlistId = activePlaylist.id, saved = true),
         )
     }

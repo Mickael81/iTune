@@ -31,7 +31,10 @@ internal object DownloadedAudioRepository {
     data class DownloadedAudioEntry(
         val song: Song,
         val fileName: String,
+        val albumArtist: String? = null,
     )
+
+    private val ignoredAlbumNames = setOf("itune", "downloads", "download", "music", "unknown", "unknown album")
 
     private val audioExtensions = setOf("aac", "amr", "flac", "m4a", "mp3", "ogg", "opus", "wav", "webm")
 
@@ -114,17 +117,14 @@ internal object DownloadedAudioRepository {
                 .sortedByDescending { it.lastModified() }
                 .map { doc ->
                     val name = doc.name.orEmpty()
-                    DownloadedAudioEntry(
-                        song = createSong(
-                            context = context,
-                            id = "download_${doc.uri.hashCode()}",
-                            uri = doc.uri,
-                            displayName = name,
-                            title = "",
-                            fileSizeBytes = doc.length(),
-                            dateAddedSeconds = doc.lastModified() / 1000L,
-                        ),
-                        fileName = name,
+                    createEntry(
+                        context = context,
+                        id = "download_${doc.uri.hashCode()}",
+                        uri = doc.uri,
+                        displayName = name,
+                        title = "",
+                        fileSizeBytes = doc.length(),
+                        dateAddedSeconds = doc.lastModified() / 1000L,
                     )
                 }
                 .toList()
@@ -164,17 +164,14 @@ internal object DownloadedAudioRepository {
 
                 val id = cursor.getLong(idColumn)
                 val uri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id)
-                entries += DownloadedAudioEntry(
-                    song = createSong(
-                        context = context,
-                        id = "download_$id",
-                        uri = uri,
-                        displayName = name,
-                        title = cursor.getString(titleColumn).orEmpty(),
-                        fileSizeBytes = cursor.getLong(sizeColumn),
-                        dateAddedSeconds = cursor.getLong(dateColumn),
-                    ),
-                    fileName = name,
+                entries += createEntry(
+                    context = context,
+                    id = "download_$id",
+                    uri = uri,
+                    displayName = name,
+                    title = cursor.getString(titleColumn).orEmpty(),
+                    fileSizeBytes = cursor.getLong(sizeColumn),
+                    dateAddedSeconds = cursor.getLong(dateColumn),
                 )
             }
         }
@@ -194,17 +191,14 @@ internal object DownloadedAudioRepository {
             .sortedByDescending(File::lastModified)
             .map { file ->
                 val modifiedSeconds = file.lastModified() / 1_000L
-                DownloadedAudioEntry(
-                    song = createSong(
-                        context = context,
-                        id = "download_${file.absolutePath.hashCode()}",
-                        uri = Uri.fromFile(file),
-                        displayName = file.name,
-                        title = "",
-                        fileSizeBytes = file.length(),
-                        dateAddedSeconds = modifiedSeconds,
-                    ),
-                    fileName = file.name,
+                createEntry(
+                    context = context,
+                    id = "download_${file.absolutePath.hashCode()}",
+                    uri = Uri.fromFile(file),
+                    displayName = file.name,
+                    title = "",
+                    fileSizeBytes = file.length(),
+                    dateAddedSeconds = modifiedSeconds,
                 )
             }
             .toList()
@@ -215,7 +209,7 @@ internal object DownloadedAudioRepository {
         return mimeType.startsWith("audio/", ignoreCase = true) || extension in audioExtensions
     }
 
-    private fun createSong(
+    private fun createEntry(
         context: Context,
         id: String,
         uri: Uri,
@@ -223,7 +217,7 @@ internal object DownloadedAudioRepository {
         title: String,
         fileSizeBytes: Long,
         dateAddedSeconds: Long,
-    ): Song {
+    ): DownloadedAudioEntry {
         val baseName = displayName.substringBeforeLast('.', displayName)
         val filenameTitle = baseName.substringBefore(" - ", baseName).trim()
         val filenameArtist = baseName
@@ -233,11 +227,14 @@ internal object DownloadedAudioRepository {
 
         var parsedTitle = title.trim().ifBlank { filenameTitle }
         var parsedArtist = filenameArtist
+        var parsedAlbum: String? = null
+        var parsedAlbumArtist: String? = null
+        var parsedTrackNumber: Int? = null
+        var embeddedArtUri: String? = null
 
-        runCatching {
-            val retriever = MediaMetadataRetriever().apply {
-                setDataSource(context, uri)
-            }
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(context, uri)
             val tagArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.trim()
             if (!tagArtist.isNullOrBlank() && (parsedArtist.isBlank() || parsedArtist == "iShare")) {
                 parsedArtist = tagArtist
@@ -246,41 +243,49 @@ internal object DownloadedAudioRepository {
             if (!tagTitle.isNullOrBlank()) {
                 parsedTitle = tagTitle
             }
-            retriever.release()
+            val tagAlbum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.trim()
+            if (!tagAlbum.isNullOrBlank() && tagAlbum.lowercase() !in ignoredAlbumNames) {
+                parsedAlbum = tagAlbum
+            }
+            parsedAlbumArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+            val rawTrackNum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)?.trim()
+            parsedTrackNumber = rawTrackNum?.substringBefore('/')?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+            val artBytes = retriever.embeddedPicture
+            if (artBytes != null && artBytes.isNotEmpty()) {
+                embeddedArtUri = runCatching {
+                    val cacheFile = File(
+                        context.cacheDir,
+                        "itune_dl_art_${uri.lastPathSegment?.hashCode() ?: System.currentTimeMillis()}.jpg",
+                    )
+                    if (!cacheFile.exists() || cacheFile.length() == 0L) {
+                        cacheFile.writeBytes(artBytes)
+                    }
+                    "file://${cacheFile.absolutePath}"
+                }.getOrNull()
+            }
+        } catch (_: Exception) {
+        } finally {
+            runCatching { retriever.release() }
         }
 
-        return Song(
+        val song = Song(
             videoId = id,
             title = parsedTitle.ifBlank { "Downloaded song" },
             artist = parsedArtist,
-            thumbnailUrl = extractEmbeddedArtwork(context, uri),
+            thumbnailUrl = embeddedArtUri,
+            albumName = parsedAlbum,
+            trackNumber = parsedTrackNumber,
             localUri = uri.toString(),
             downloadFormat = displayName.substringAfterLast('.', "").uppercase().ifBlank { null },
             localDateAddedSeconds = dateAddedSeconds.takeIf { it > 0L },
             localFileSizeBytes = fileSizeBytes.coerceAtLeast(0L),
         )
-    }
-
-    /**
-     * Extracts embedded album art from a downloaded audio file and caches it locally so the
-     * library can render covers for offline tracks even when the source is no longer online.
-     * Returns a `file://` URI to the cached artwork, or null if no embedded art exists.
-     */
-    private fun extractEmbeddedArtwork(context: Context, audioUri: Uri): String? {
-        return runCatching {
-            val retriever = MediaMetadataRetriever().apply {
-                setDataSource(context, audioUri)
-            }
-            val artBytes = retriever.embeddedPicture
-            retriever.release()
-            artBytes?.takeIf { it.isNotEmpty() }?.let { bytes ->
-                val cacheFile = File(
-                    context.cacheDir,
-                    "itune_dl_art_${audioUri.lastPathSegment?.hashCode() ?: System.currentTimeMillis()}.jpg",
-                )
-                cacheFile.writeBytes(bytes)
-                "file://${cacheFile.absolutePath}"
-            } ?: null
-        }.getOrDefault(null)
+        return DownloadedAudioEntry(
+            song = song,
+            fileName = displayName,
+            albumArtist = parsedAlbumArtist,
+        )
     }
 }

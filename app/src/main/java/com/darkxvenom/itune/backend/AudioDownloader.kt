@@ -639,7 +639,14 @@ object AudioDownloader {
 
             saveToDownloads(context, sourceToSave, finalFileName, actualMime, task.track)
                 ?: throw IOException("Could not save audio to Downloads")
-            DownloadedPlaylistStore.recordTrackFileName(context, task.track.id, finalFileName)
+            DownloadedPlaylistStore.recordTrackFileName(
+                context = context,
+                trackId = task.track.id,
+                fileName = finalFileName,
+                albumName = task.track.album,
+                albumId = task.track.albumId,
+                albumArtist = task.track.artists,
+            )
             invalidateDownloadCache()
         } finally {
             runCatching { tempFile.delete() }

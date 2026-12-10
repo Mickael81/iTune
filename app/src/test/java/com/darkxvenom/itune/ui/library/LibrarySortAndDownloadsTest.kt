@@ -14,6 +14,7 @@ package com.darkxvenom.itune.ui.library
 import com.darkxvenom.itune.backend.AudioDownloader
 import com.darkxvenom.itune.data.library.DownloadedPlaylistRecord
 import com.darkxvenom.itune.data.library.DownloadedPlaylistStore
+import com.darkxvenom.itune.data.library.RecordedTrackAlbum
 import com.darkxvenom.itune.data.library.SavedSongMetadata
 import com.darkxvenom.itune.data.model.Song
 import com.darkxvenom.itune.data.repository.DownloadedAudioRepository
@@ -158,5 +159,91 @@ class LibrarySortAndDownloadsTest {
         assertEquals(listOf("Track One"), built[1].songs.map { it.title })
         // Search-downloaded track never appears inside unrelated playlists
         assertFalse(built.flatMap { it.songs }.any { it.title == "Search Only Track" })
+    }
+
+    @Test
+    fun downloadedPlaylistStore_groupsRealAlbumsAndSkipsSingleTitleFallback() {
+        val entries = listOf(
+            // Album 1: 2 tracks sharing album tag (one is title track, ordered by trackNumber)
+            DownloadedAudioRepository.DownloadedAudioEntry(
+                Song(
+                    videoId = "a1_t2",
+                    title = "Blinding Lights",
+                    artist = "The Weeknd",
+                    thumbnailUrl = null,
+                    albumName = "After Hours",
+                    trackNumber = 9,
+                    localUri = "content://dl/a1_t2",
+                    localDateAddedSeconds = 400L,
+                    localFileSizeBytes = 4_000_000L,
+                ),
+                fileName = "Blinding Lights - The Weeknd [256kbps].m4a",
+            ),
+            DownloadedAudioRepository.DownloadedAudioEntry(
+                Song(
+                    videoId = "a1_t1",
+                    title = "After Hours",
+                    artist = "The Weeknd",
+                    thumbnailUrl = null,
+                    albumName = "After Hours",
+                    trackNumber = 13,
+                    localUri = "content://dl/a1_t1",
+                    localDateAddedSeconds = 300L,
+                    localFileSizeBytes = 5_000_000L,
+                ),
+                fileName = "After Hours - The Weeknd [256kbps].m4a",
+            ),
+            // Album 2: even 1 song with album != title shows its real album
+            DownloadedAudioRepository.DownloadedAudioEntry(
+                Song(
+                    videoId = "a2_t1",
+                    title = "Starboy",
+                    artist = "The Weeknd, Daft Punk",
+                    thumbnailUrl = null,
+                    albumName = "Starboy (Deluxe)",
+                    localUri = "content://dl/a2_t1",
+                    localDateAddedSeconds = 200L,
+                    localFileSizeBytes = 3_500_000L,
+                ),
+                fileName = "Starboy - The Weeknd [256kbps].m4a",
+            ),
+            // Standalone single where MediaTagger fell back to album = title (must NOT show as album)
+            DownloadedAudioRepository.DownloadedAudioEntry(
+                Song(
+                    videoId = "single1",
+                    title = "Random Single",
+                    artist = "Indie Artist",
+                    thumbnailUrl = null,
+                    albumName = "Random Single",
+                    localUri = "content://dl/single1",
+                    localDateAddedSeconds = 500L,
+                    localFileSizeBytes = 2_000_000L,
+                ),
+                fileName = "Random Single - Indie Artist [256kbps].m4a",
+            ),
+        )
+
+        val albums = DownloadedPlaylistStore.buildAlbumsFromEntries(
+            entries = entries,
+            recordedAlbums = mapOf(
+                "starboy - the weeknd [256kbps].m4a" to RecordedTrackAlbum(
+                    albumId = "MPREb_starboy",
+                    albumName = "Starboy (Deluxe)",
+                    albumArtist = "The Weeknd",
+                ),
+            ),
+        )
+
+        assertEquals(2, albums.size)
+        assertEquals("After Hours", albums[0].name)
+        assertEquals(listOf("Blinding Lights", "After Hours"), albums[0].songs.map { it.title })
+        assertTrue(albums[0].isAlbum)
+
+        assertEquals("Starboy (Deluxe)", albums[1].name)
+        assertEquals("MPREb_starboy", albums[1].id)
+        assertEquals(listOf("Starboy"), albums[1].songs.map { it.title })
+        assertTrue(albums[1].isAlbum)
+
+        assertFalse(albums.any { it.name == "Random Single" })
     }
 }
