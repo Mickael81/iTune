@@ -1787,7 +1787,7 @@ private fun AccountLabHeroHeader(
             .padding(start = inset, end = inset, top = statusTop + 56.dp, bottom = 22.dp),
     ) {
         Text(
-            text = stringResource(R.string.ui_welcome_back),
+            text = "Welcome back,",
             color = LabColors.Secondary,
             fontSize = 13.5.sp,
             fontWeight = FontWeight.Medium,
