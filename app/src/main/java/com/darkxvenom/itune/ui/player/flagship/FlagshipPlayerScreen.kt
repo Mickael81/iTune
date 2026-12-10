@@ -368,7 +368,6 @@ fun FlagshipPlayerScreen(
     var lowerDeckHeightPx by remember { mutableFloatStateOf(0f) }
     val deck = rememberFlagshipDeckState()
     val useCardDeck = barMode != SettingsStore.FLAGSHIP_BAR_VOLUME
-    studioAnchors.useVolumeBar = !useCardDeck
 
     val sheetClipShape = remember { MutableWindowClipShape() }
     val coverWindowShape = remember { MutableWindowClipShape() }
@@ -449,7 +448,6 @@ fun FlagshipPlayerScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .onGloballyPositioned { studioAnchors.root = it }
                 .graphicsLayer {
                     val sp = sheetProgressProvider().coerceIn(0f, 1f)
                     val w = lerpF(miniWidthPx, fullWidthPx, sp).coerceAtLeast(1f)
