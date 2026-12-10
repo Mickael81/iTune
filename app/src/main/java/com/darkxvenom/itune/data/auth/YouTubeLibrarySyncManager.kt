@@ -19,6 +19,7 @@ import com.darkxvenom.itune.data.artist.ArtistInnertubeClient
 import com.darkxvenom.itune.data.artist.ArtistInnertubeParser
 import com.darkxvenom.itune.data.artist.ArtistRepository
 import com.darkxvenom.itune.data.artist.ArtistStateStore
+import com.darkxvenom.itune.data.library.DownloadedPlaylistStore
 import com.darkxvenom.itune.data.library.LibraryStore
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.library.PersonalizedHomeRepository
@@ -475,6 +476,16 @@ object YouTubeLibrarySyncManager {
                                 isEditable = true,
                             )
                         } else {
+                            if (page != null && page.songs.isNotEmpty()) {
+                                DownloadedPlaylistStore.cachePlaylistMetadata(
+                                    context = context,
+                                    id = browseId,
+                                    name = card.title,
+                                    subtitle = card.subtitle.ifBlank { "Playlist" },
+                                    thumbnailUrl = card.thumbnailUrl ?: page.header?.thumbnailUrl,
+                                    songs = page.songs,
+                                )
+                            }
                             card to SavedCollectionEntry(
                                 browseId = browseId,
                                 title = card.title,

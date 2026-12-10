@@ -322,6 +322,18 @@ object AudioDownloader {
 
     fun download(context: Context, track: MusicTrack, option: AudioDownloadOption? = null) {
         val appContext = context.applicationContext
+        MusicPlayerState.activePlaylistOrigin?.let { origin ->
+            if (origin.containsTrack(track)) {
+                DownloadedPlaylistStore.recordPlaylistTrackDownload(
+                    context = appContext,
+                    playlistId = origin.id,
+                    playlistName = origin.name,
+                    subtitle = origin.subtitle,
+                    thumbnailUrl = origin.thumbnailUrl,
+                    track = track,
+                )
+            }
+        }
         ensureChannel(appContext)
         totalQueuedCount.incrementAndGet()
         downloadQueue.add(DownloadQueueItem(track, option))
@@ -331,6 +343,21 @@ object AudioDownloader {
     fun downloadTracks(context: Context, tracks: List<MusicTrack>) {
         if (tracks.isEmpty()) return
         val appContext = context.applicationContext
+        val origin = MusicPlayerState.activePlaylistOrigin
+        if (origin != null) {
+            tracks.forEach { track ->
+                if (origin.containsTrack(track)) {
+                    DownloadedPlaylistStore.recordPlaylistTrackDownload(
+                        context = appContext,
+                        playlistId = origin.id,
+                        playlistName = origin.name,
+                        subtitle = origin.subtitle,
+                        thumbnailUrl = origin.thumbnailUrl,
+                        track = track,
+                    )
+                }
+            }
+        }
         ensureChannel(appContext)
         totalQueuedCount.addAndGet(tracks.size)
         for (track in tracks) {

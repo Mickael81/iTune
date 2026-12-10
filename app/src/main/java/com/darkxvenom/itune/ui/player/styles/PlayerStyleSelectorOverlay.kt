@@ -99,18 +99,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.backend.highQualityThumbnail
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.ui.artist.theme.rememberArtworkPalette
 import com.darkxvenom.itune.ui.player.SFProDisplay
 import com.darkxvenom.itune.ui.player.flagship.FlagshipSelectorPreviewCard
+import com.darkxvenom.itune.ui.player.studio.FlagshipStudioMenuAction
+import com.darkxvenom.itune.ui.player.studio.SeekBarStyle
+import com.darkxvenom.itune.ui.player.studio.SeekBarTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -921,14 +926,7 @@ fun PlayerStyleSelectorOverlay(
                         label = "Edit",
                         enabled = active && canCustomize,
                         dimmed = !canCustomize,
-                        onClick = {
-                            if (focusedItem.id == SettingsStore.PLAYER_STYLE_FLAGSHIP) {
-                                controller.selectAndClose(SettingsStore.PLAYER_STYLE_FLAGSHIP, 0f)
-                                MusicPlayerState.flagshipEditorOpen = true
-                            } else {
-                                controller.customizeStyleId = focusedItem.id
-                            }
-                        },
+                        onClick = { controller.customizeStyleId = focusedItem.id },
                         modifier = Modifier.weight(1f),
                     )
                     SelectorActionButton(
@@ -1064,9 +1062,9 @@ private fun PlayerStyleCustomizeSheet(
                             modifier = Modifier.weight(1f),
                         ) {
                             listOf(
-                                "cover" to "Cover & Backdrop",
-                                "controls" to "Control Icons",
-                                "menu" to "Chevron Popup",
+                                "cover" to "Background & Cover",
+                                "controls" to "Icons & Seek Bar",
+                                "menu" to "Menu & Side Button",
                                 "bar" to "Bottom Bar & Card",
                             ).forEach { (partKey, partLabel) ->
                                 val active = flagshipTab == partKey
@@ -1095,7 +1093,7 @@ private fun PlayerStyleCustomizeSheet(
                     when (flagshipTab) {
                         "cover" -> {
                             CustomizeChipsRow(
-                                label = "Backdrop",
+                                label = "Background",
                                 options = listOf(
                                     SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
                                     SettingsStore.FLAGSHIP_BACKDROP_GRADIENT,
@@ -1114,6 +1112,19 @@ private fun PlayerStyleCustomizeSheet(
                                 selected = state.flagshipCoverStyle,
                                 onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_COVER_STYLE, it) },
                             )
+                            Spacer(Modifier.height(8.dp))
+                            CustomizeToggleRow(
+                                label = "Animated Artwork",
+                                subtitle = "Play animated covers and Canvas artwork on player",
+                                checked = state.animatedArtwork,
+                                onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_ANIMATED_ARTWORK, it) },
+                            )
+                            CustomizeToggleRow(
+                                label = "Prioritize Spotify Canvas",
+                                subtitle = "Prefer vertical Canvas loop when available",
+                                checked = state.prioritizeSpotifyCanvas,
+                                onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_PRIORITIZE_SPOTIFY_CANVAS, it) },
+                            )
                         }
                         "controls" -> {
                             CustomizeChipsRow(
@@ -1126,7 +1137,79 @@ private fun PlayerStyleCustomizeSheet(
                                 selected = state.flagshipTransportLayout,
                                 onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_TRANSPORT, it) },
                             )
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = "Seek Bar Style",
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontFamily = SFProDisplay,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                            )
                             Spacer(Modifier.height(8.dp))
+                            val currentSeekStyle = SeekBarStyle.fromPref(state.flagshipSeekBarStyle)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SeekBarStyle.entries.forEach { seekOption ->
+                                    val selected = currentSeekStyle == seekOption
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color.White.copy(alpha = if (selected) 0.14f else 0.06f))
+                                            .border(
+                                                width = if (selected) 1.dp else 0.6.dp,
+                                                color = Color.White.copy(alpha = if (selected) 0.35f else 0.10f),
+                                                shape = RoundedCornerShape(14.dp),
+                                            )
+                                            .clickable {
+                                                SettingsStore.setString(
+                                                    context,
+                                                    SettingsStore.KEY_FLAGSHIP_SEEK_BAR_STYLE,
+                                                    seekOption.prefValue,
+                                                )
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = seekOption.displayName,
+                                                color = Color.White,
+                                                fontFamily = SFProDisplay,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 12.5.sp,
+                                            )
+                                            if (selected) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(15.dp),
+                                                )
+                                            }
+                                        }
+                                        SeekBarTrack(
+                                            style = seekOption,
+                                            fractionProvider = { 0.52f },
+                                            activeColor = Color.White,
+                                            inactiveColor = Color.White.copy(alpha = 0.24f),
+                                            animateWave = selected,
+                                            clockRunning = selected,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            CustomizeToggleRow(
+                                label = "Show End Timestamp",
+                                subtitle = "Show total song duration instead of remaining time",
+                                checked = state.flagshipEndTimestamp,
+                                onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_END_TIMESTAMP, it) },
+                            )
                             CustomizeToggleRow(
                                 label = "Dynamic Artwork Colors",
                                 subtitle = "Match accent highlights to the cover palette",
@@ -1135,6 +1218,65 @@ private fun PlayerStyleCustomizeSheet(
                             )
                         }
                         "menu" -> {
+                            val currentSide = remember(state.flagshipSideButton) {
+                                FlagshipStudioMenuAction.parseSide(state.flagshipSideButton)
+                            }
+                            Text(
+                                text = "Button Beside Chevron",
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontFamily = SFProDisplay,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            FlagshipStudioMenuAction.entries.chunked(3).forEach { rowItems ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                ) {
+                                    rowItems.forEach { action ->
+                                        val selected = action == currentSide
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(34.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (selected) Color.White else Color.White.copy(alpha = 0.10f))
+                                                .clickable {
+                                                    SettingsStore.setString(
+                                                        context,
+                                                        SettingsStore.KEY_FLAGSHIP_SIDE_BUTTON,
+                                                        action.id,
+                                                    )
+                                                }
+                                                .padding(horizontal = 8.dp),
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(action.icon),
+                                                contentDescription = null,
+                                                tint = if (selected) Color.Black else Color.White,
+                                                modifier = Modifier.size(13.dp),
+                                            )
+                                            Text(
+                                                text = action.label,
+                                                color = if (selected) Color.Black else Color.White,
+                                                fontFamily = SFProDisplay,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    if (rowItems.size < 3) {
+                                        repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(6.dp))
                             val activeSlots = remember(state.flagshipMenuSlots) {
                                 state.flagshipMenuSlots.split(',').map { it.trim().uppercase() }.filter { it.isNotEmpty() }.toSet()
                             }
@@ -1146,15 +1288,7 @@ private fun PlayerStyleCustomizeSheet(
                                 fontSize = 13.sp,
                             )
                             Spacer(Modifier.height(8.dp))
-                            val menuChoices = listOf(
-                                "FAVORITE" to "Favorite",
-                                "SHUFFLE" to "Shuffle",
-                                "REPEAT" to "Repeat",
-                                "LYRICS" to "Lyrics",
-                                "QUEUE" to "Queue",
-                                "OUTPUT" to "Output",
-                                "CUSTOMIZE" to "Customize",
-                            )
+                            val menuChoices = FlagshipStudioMenuAction.entries.map { it.id to it.label }
                             menuChoices.chunked(3).forEach { rowItems ->
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1181,15 +1315,17 @@ private fun PlayerStyleCustomizeSheet(
                                                         SettingsStore.KEY_FLAGSHIP_MENU_SLOTS,
                                                         ordered.joinToString(","),
                                                     )
-                                                },
+                                                }
+                                                .padding(horizontal = 4.dp),
                                         ) {
                                             Text(
                                                 text = slotName,
                                                 color = if (selected) Color.Black else Color.White,
                                                 fontFamily = SFProDisplay,
                                                 fontWeight = FontWeight.SemiBold,
-                                                fontSize = 12.sp,
+                                                fontSize = 11.5.sp,
                                                 maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
                                     }

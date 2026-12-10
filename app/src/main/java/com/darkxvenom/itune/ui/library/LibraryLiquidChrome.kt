@@ -123,6 +123,7 @@ import com.darkxvenom.itune.data.library.DownloadedPlaylistItem
 import com.darkxvenom.itune.data.library.DownloadedPlaylistStore
 import com.darkxvenom.itune.data.library.LibraryDestination
 import com.darkxvenom.itune.data.library.LibraryStore
+import com.darkxvenom.itune.data.library.PlaybackPlaylistOrigin
 import com.darkxvenom.itune.data.library.SavedCollectionEntry
 import com.darkxvenom.itune.data.library.PlaylistStorageHelper
 import com.darkxvenom.itune.data.library.SavedSongMetadata
@@ -415,8 +416,16 @@ class LibraryHostController internal constructor(
         sortMenuRequest = LibrarySortMenuRequest(songSort)
     }
 
-    fun playSongs(songs: List<Song>, index: Int = 0, shuffle: Boolean = false) {
+    fun playSongs(
+        songs: List<Song>,
+        index: Int = 0,
+        shuffle: Boolean = false,
+        playlistOrigin: PlaybackPlaylistOrigin? = null,
+    ) {
         if (songs.isEmpty()) return
+        if (playlistOrigin != null) {
+            MusicPlayerState.setPlaylistOrigin(playlistOrigin)
+        }
         val tracks = songs.map { it.toMusicTrack() }
         val queue = if (shuffle) tracks.shuffled() else tracks
         val targetIdx = if (shuffle) 0 else index.coerceIn(queue.indices)
@@ -534,6 +543,39 @@ class LibraryHostController internal constructor(
 
     fun downloadSong(song: Song) {
         if (downloadingIds[song.videoId] == true) return
+        when (currentDestination) {
+            LibraryDestination.USER_PLAYLIST -> {
+                val pl = activeUserPlaylistId?.let { id -> LibraryStore.userPlaylists.value.firstOrNull { it.id == id } }
+                if (pl != null) {
+                    val subtitle = when {
+                        pl.isSpotifyAccount -> "Spotify Playlist"
+                        pl.isGoogleAccount -> "YouTube Music"
+                        else -> "Local Playlist"
+                    }
+                    DownloadedPlaylistStore.recordPlaylistTrackDownload(
+                        context = context,
+                        playlistId = pl.id,
+                        playlistName = pl.name,
+                        subtitle = subtitle,
+                        thumbnailUrl = pl.leadArtwork,
+                        track = song.toMusicTrack(),
+                        knownPlaylistSongs = pl.songs.map { it.toSong() },
+                    )
+                }
+            }
+            LibraryDestination.LIKED_SONGS -> {
+                DownloadedPlaylistStore.recordPlaylistTrackDownload(
+                    context = context,
+                    playlistId = "yt_liked_songs",
+                    playlistName = "Liked Songs",
+                    subtitle = "YouTube Music",
+                    thumbnailUrl = LibraryStore.likedSongs.value.firstOrNull { it.thumbnailUrl.isNotBlank() }?.thumbnailUrl,
+                    track = song.toMusicTrack(),
+                    knownPlaylistSongs = LibraryStore.likedSongs.value.map { it.toSong() },
+                )
+            }
+            else -> Unit
+        }
         downloadingIds[song.videoId] = true
         showToast("Preparing download for ${song.title}...")
         scope.launch {
@@ -1363,13 +1405,49 @@ fun LibraryScreenOverlayPopups(
                     onPlay = {
                         controller.clearMenus()
                         controller.withCollectionSongs(entry) { list ->
-                            controller.playSongs(list, 0)
+                            val origin = if (entry.type == BrowseType.PLAYLIST) {
+                                DownloadedPlaylistStore.cachePlaylistMetadata(
+                                    context = controller.context,
+                                    id = entry.browseId,
+                                    name = entry.title,
+                                    subtitle = entry.subtitle,
+                                    thumbnailUrl = entry.thumbnailUrl,
+                                    songs = list,
+                                )
+                                PlaybackPlaylistOrigin(
+                                    id = entry.browseId,
+                                    name = entry.title,
+                                    subtitle = entry.subtitle,
+                                    thumbnailUrl = entry.thumbnailUrl,
+                                    trackIds = list.mapTo(HashSet()) { it.videoId },
+                                    trackTitles = list.mapNotNull { it.title.takeIf(String::isNotBlank)?.lowercase() }.toSet(),
+                                )
+                            } else null
+                            controller.playSongs(list, 0, playlistOrigin = origin)
                         }
                     },
                     onShuffle = {
                         controller.clearMenus()
                         controller.withCollectionSongs(entry) { list ->
-                            controller.playSongs(list, 0, shuffle = true)
+                            val origin = if (entry.type == BrowseType.PLAYLIST) {
+                                DownloadedPlaylistStore.cachePlaylistMetadata(
+                                    context = controller.context,
+                                    id = entry.browseId,
+                                    name = entry.title,
+                                    subtitle = entry.subtitle,
+                                    thumbnailUrl = entry.thumbnailUrl,
+                                    songs = list,
+                                )
+                                PlaybackPlaylistOrigin(
+                                    id = entry.browseId,
+                                    name = entry.title,
+                                    subtitle = entry.subtitle,
+                                    thumbnailUrl = entry.thumbnailUrl,
+                                    trackIds = list.mapTo(HashSet()) { it.videoId },
+                                    trackTitles = list.mapNotNull { it.title.takeIf(String::isNotBlank)?.lowercase() }.toSet(),
+                                )
+                            } else null
+                            controller.playSongs(list, 0, shuffle = true, playlistOrigin = origin)
                         }
                     },
                     onStartRadio = if (entry.type == BrowseType.ARTIST) {
@@ -1503,11 +1581,42 @@ fun LibraryScreenOverlayPopups(
                         hasSongs = plSongs.isNotEmpty(),
                         onPlay = {
                             controller.clearMenus()
-                            controller.playSongs(plSongs, 0)
+                            controller.playSongs(
+                                plSongs,
+                                0,
+                                playlistOrigin = PlaybackPlaylistOrigin(
+                                    id = pl.id,
+                                    name = pl.name,
+                                    subtitle = when {
+                                        pl.isSpotifyAccount -> "Spotify Playlist"
+                                        pl.isGoogleAccount -> "YouTube Music"
+                                        else -> "Local Playlist"
+                                    },
+                                    thumbnailUrl = pl.leadArtwork,
+                                    trackIds = plSongs.mapTo(HashSet()) { it.videoId },
+                                    trackTitles = plSongs.mapNotNull { it.title.takeIf(String::isNotBlank)?.lowercase() }.toSet(),
+                                ),
+                            )
                         },
                         onShuffle = {
                             controller.clearMenus()
-                            controller.playSongs(plSongs, 0, shuffle = true)
+                            controller.playSongs(
+                                plSongs,
+                                0,
+                                shuffle = true,
+                                playlistOrigin = PlaybackPlaylistOrigin(
+                                    id = pl.id,
+                                    name = pl.name,
+                                    subtitle = when {
+                                        pl.isSpotifyAccount -> "Spotify Playlist"
+                                        pl.isGoogleAccount -> "YouTube Music"
+                                        else -> "Local Playlist"
+                                    },
+                                    thumbnailUrl = pl.leadArtwork,
+                                    trackIds = plSongs.mapTo(HashSet()) { it.videoId },
+                                    trackTitles = plSongs.mapNotNull { it.title.takeIf(String::isNotBlank)?.lowercase() }.toSet(),
+                                ),
+                            )
                         },
                         onStartRadio = {
                             controller.clearMenus()
@@ -1674,7 +1783,16 @@ fun LibraryScreenOverlayPopups(
                                             thumbnailUrl = pl.leadArtwork,
                                             songs = req.songs,
                                         )
-                                    }
+                                    } ?: if (req.destination == LibraryDestination.LIKED_SONGS && req.songs.isNotEmpty()) {
+                                        DownloadedPlaylistStore.recordWholePlaylistDownload(
+                                            context = controller.context,
+                                            id = "yt_liked_songs",
+                                            name = "Liked Songs",
+                                            subtitle = "YouTube Music",
+                                            thumbnailUrl = req.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                                            songs = req.songs,
+                                        )
+                                    } else Unit
                                     controller.downloadSongs(req.songs)
                                 },
                             )

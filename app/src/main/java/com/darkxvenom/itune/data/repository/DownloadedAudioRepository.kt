@@ -76,20 +76,30 @@ internal object DownloadedAudioRepository {
         }
         entries.firstOrNull { AudioDownloader.matchesDownloadedFileName(title, artists, it.fileName) }?.let { return it }
 
-        val normTitle = normalizeMatchText(title)
+        val normTitle = normalizeMatchTitle(title)
         if (normTitle.isBlank()) return null
-        val normArtist = normalizeMatchText(artists.substringBefore(",").trim().ifBlank { artists })
+        val targetArtists = tokenizeArtists(artists)
         return entries.firstOrNull { entry ->
-            val entryTitle = normalizeMatchText(entry.song.title)
+            val entryTitle = normalizeMatchTitle(entry.song.title)
             if (entryTitle != normTitle) return@firstOrNull false
-            if (normArtist.isBlank()) return@firstOrNull true
-            val entryArtist = normalizeMatchText(entry.song.artist)
-            entryArtist.isBlank() || entryArtist.contains(normArtist) || normArtist.contains(entryArtist)
+            if (targetArtists.isEmpty()) return@firstOrNull true
+            val entryArtists = tokenizeArtists(entry.song.artist)
+            if (entryArtists.isEmpty()) return@firstOrNull true
+            entryArtists.any { ea -> targetArtists.any { ta -> ea.contains(ta) || ta.contains(ea) } }
         }
     }
 
-    private fun normalizeMatchText(raw: String): String =
-        raw.lowercase().replace(Regex("[^a-z0-9\\p{L}]"), "")
+    private fun normalizeMatchTitle(raw: String): String {
+        val stripped = raw
+            .replace(Regex("\\s*[\\(\\[](official\\s*(music\\s*)?(video|audio|lyric\\s*video|visualizer)|lyrics?|audio|hd|4k)[\\)\\]]", RegexOption.IGNORE_CASE), "")
+            .trim()
+        return stripped.lowercase().replace(Regex("[^a-z0-9\\p{L}]"), "")
+    }
+
+    private fun tokenizeArtists(raw: String): List<String> =
+        raw.split(Regex("[,&•]|\\bfeat\\.?\\b|\\bft\\.?\\b", RegexOption.IGNORE_CASE))
+            .map { it.lowercase().replace(Regex("[^a-z0-9\\p{L}]"), "") }
+            .filter { it.isNotBlank() }
 
     private fun loadFromCustomDirectory(context: Context): List<DownloadedAudioEntry> {
         val customUriStr = SettingsStore.state.value.downloadedSongsPathUri
@@ -131,14 +141,13 @@ internal object DownloadedAudioRepository {
             MediaStore.Downloads.SIZE,
             MediaStore.Downloads.DATE_ADDED,
         )
-        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/iTune/"
         val entries = mutableListOf<DownloadedAudioEntry>()
 
         context.contentResolver.query(
             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
             projection,
-            "${MediaStore.MediaColumns.RELATIVE_PATH}=?",
-            arrayOf(relativePath),
+            "${MediaStore.Downloads.IS_PENDING} = 0 AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
+            arrayOf("%iTune%"),
             "${MediaStore.Downloads.DATE_ADDED} DESC",
         )?.use { cursor ->
             val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)

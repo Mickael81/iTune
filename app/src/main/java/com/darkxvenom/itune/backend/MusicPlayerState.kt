@@ -163,7 +163,6 @@ object MusicPlayerState : Player.Listener {
     var queueOpen by mutableStateOf(false)
     var lyricsOpen by mutableStateOf(false)
     var pendingOpenStyleStudio by mutableStateOf(false)
-    var flagshipEditorOpen by mutableStateOf(false)
 
     // Sleep Timer & Navigation Intents
     var sleepTimerRemainingMs by mutableLongStateOf(0L)
@@ -172,6 +171,18 @@ object MusicPlayerState : Player.Listener {
         private set
     var pendingArtistSearch by mutableStateOf<String?>(null)
     var pendingArtistNav by mutableStateOf<PendingArtistNav?>(null)
+
+    @Volatile
+    var activePlaylistOrigin: com.darkxvenom.itune.data.library.PlaybackPlaylistOrigin? = null
+        private set
+
+    fun setPlaylistOrigin(origin: com.darkxvenom.itune.data.library.PlaybackPlaylistOrigin?) {
+        activePlaylistOrigin = origin
+    }
+
+    fun clearPlaylistOrigin() {
+        activePlaylistOrigin = null
+    }
 
     var lyrics by mutableStateOf<List<LyricsLine>>(emptyList())
         private set
@@ -635,6 +646,9 @@ object MusicPlayerState : Player.Listener {
         preResolvedUrl: String? = null,
     ) {
         autoSkipFailedTrackIds.remove(track.id)
+        if (activePlaylistOrigin?.containsTrack(track) != true) {
+            activePlaylistOrigin = null
+        }
         ensureProgressLoopRunning()
         if (AutoSleepTimerManager.isSleepWindowActive()) {
             appContext?.let {
@@ -1596,6 +1610,7 @@ object MusicPlayerState : Player.Listener {
         track: MusicTrack,
         expandPlayer: Boolean = false,
     ) {
+        clearPlaylistOrigin()
         play(
             track = track,
             newQueue = listOf(track),

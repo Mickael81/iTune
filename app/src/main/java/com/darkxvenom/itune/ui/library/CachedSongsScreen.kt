@@ -164,6 +164,7 @@ fun CachedSongsScreen(
     val dlRev by AudioDownloader.downloadRevision.collectAsStateWithLifecycle()
     val userPlaylists by LibraryStore.userPlaylists.collectAsStateWithLifecycle()
     val savedPlaylists by LibraryStore.savedPlaylists.collectAsStateWithLifecycle()
+    val likedSongsMeta by LibraryStore.likedSongs.collectAsStateWithLifecycle()
     val trackedPlaylists by DownloadedPlaylistStore.playlists.collectAsStateWithLifecycle()
 
     var showClearDialog by remember { mutableStateOf(false) }
@@ -189,13 +190,14 @@ fun CachedSongsScreen(
     val downloadedSongs = remember(downloadedEntries) {
         downloadedEntries.map { it.song }
     }
-    val downloadedPlaylists = remember(downloadedEntries, userPlaylists, savedPlaylists, trackedPlaylists) {
+    val downloadedPlaylists = remember(downloadedEntries, userPlaylists, savedPlaylists, likedSongsMeta, trackedPlaylists) {
         if (selectedSection == CachedSongsSection.DOWNLOADS) {
             DownloadedPlaylistStore.buildDownloadedPlaylists(
                 context = context,
                 entries = downloadedEntries,
                 userPlaylists = userPlaylists,
                 savedPlaylists = savedPlaylists,
+                likedSongs = likedSongsMeta,
             )
         } else {
             emptyList()

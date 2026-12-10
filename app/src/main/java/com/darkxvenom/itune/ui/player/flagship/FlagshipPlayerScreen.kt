@@ -110,24 +110,11 @@ import com.darkxvenom.itune.ui.artist.canvas.CanvasContentMode
 import com.darkxvenom.itune.ui.player.CanvasKineticLyricsOverlay
 import com.darkxvenom.itune.ui.player.SFProDisplay
 import com.darkxvenom.itune.ui.player.rememberTrackCanvasArtwork
-import com.darkxvenom.itune.ui.player.studio.EditTiles
-import com.darkxvenom.itune.ui.player.studio.FlagshipLayoutTweaks
 import com.darkxvenom.itune.ui.player.studio.FlagshipStudioMenuAction
-import com.darkxvenom.itune.ui.player.studio.PlayerStudioState
 import com.darkxvenom.itune.ui.player.studio.SeekBarStyle
-import com.darkxvenom.itune.ui.player.studio.StudioAnchors
-import com.darkxvenom.itune.ui.player.studio.StudioCapture
-import com.darkxvenom.itune.ui.player.studio.StudioEditOverlay
-import com.darkxvenom.itune.ui.player.studio.StudioParts
-import com.darkxvenom.itune.ui.player.studio.StudioPieces
-import com.darkxvenom.itune.ui.player.studio.StudioSheet
-import com.darkxvenom.itune.ui.player.studio.StudioStage
+import com.darkxvenom.itune.ui.player.studio.SeekBarTrack
 import com.darkxvenom.itune.ui.player.studio.rememberFlagshipLayoutTweaks
 import com.darkxvenom.itune.ui.player.studio.rememberFlagshipMenuLayout
-import com.darkxvenom.itune.ui.player.studio.rememberPlayerStudioState
-import com.darkxvenom.itune.ui.player.studio.studioAnchor
-import com.darkxvenom.itune.ui.player.studio.studioCaptureSource
-import com.darkxvenom.itune.ui.player.studio.studioPiece
 import com.darkxvenom.itune.ui.player.styles.makeStyleTimeString
 import com.darkxvenom.itune.ui.player.toggleCanvasControlsOnTap
 import kotlinx.coroutines.delay
@@ -266,22 +253,13 @@ fun FlagshipPlayerScreen(
     )
 
     var expandMenuOpen by remember { mutableStateOf(false) }
-    val flagshipEditorOpen = MusicPlayerState.flagshipEditorOpen
-    val studioCapture = remember { StudioCapture() }
-    val studioAnchors = remember { StudioAnchors() }
-    val studioPieces = remember { StudioPieces() }
     val menuLayout = rememberFlagshipMenuLayout()
-    val studio = rememberPlayerStudioState(onDone = { MusicPlayerState.flagshipEditorOpen = false })
-    LaunchedEffect(flagshipEditorOpen) {
-        if (flagshipEditorOpen) studio.openEditor()
-    }
     var lyricsImmersive by remember { mutableStateOf(false) }
     var queueImmersive by remember { mutableStateOf(false) }
     if (!isLyricsOpen) lyricsImmersive = false
     if (!isQueueOpen) queueImmersive = false
-    LaunchedEffect(track.id, anyPopupOpen, spSettled, flagshipEditorOpen) {
-        if (!spSettled || anyPopupOpen || flagshipEditorOpen) expandMenuOpen = false
-        if (!spSettled && MusicPlayerState.flagshipEditorOpen) MusicPlayerState.flagshipEditorOpen = false
+    LaunchedEffect(track.id, anyPopupOpen, spSettled) {
+        if (!spSettled || anyPopupOpen) expandMenuOpen = false
     }
 
     // ── Canvas Video State & One-Tap Control Minimize ──
@@ -302,7 +280,7 @@ fun FlagshipPlayerScreen(
     val isPortraitCanvas = !isSpotifyCanvas && canvas != null && canvasAspect > 0f && canvasAspect < 0.92f
     val hasRenderedCanvas = canvas != null && canvasRendered
     val canvasPresentation = hasRenderedCanvas && !isPageOpen && spOver85
-    val canMinimizePlayer = canvasPresentation && !isPageOpen && spOver85 && !anyPopupOpen && !expandMenuOpen && !flagshipEditorOpen
+    val canMinimizePlayer = canvasPresentation && !isPageOpen && spOver85 && !anyPopupOpen && !expandMenuOpen
 
     // Extract live colorful ambient grid from Canvas video frames continuously
     LaunchedEffect(liveCanvasFrame, hasRenderedCanvas) {
@@ -325,11 +303,10 @@ fun FlagshipPlayerScreen(
         isPageOpen,
         anyPopupOpen,
         expandMenuOpen,
-        flagshipEditorOpen,
     ) {
         if (!canvasPresentation || controlsMinimized ||
             !settingsState.spotifyCanvasAutoHide || !isPlaying ||
-            isPageOpen || anyPopupOpen || expandMenuOpen || flagshipEditorOpen
+            isPageOpen || anyPopupOpen || expandMenuOpen
         ) return@LaunchedEffect
         delay(5_000L)
         controlsMinimized = true
@@ -414,30 +391,6 @@ fun FlagshipPlayerScreen(
         )
         val controlsShiftPx = layoutTweaks.controlsOffset()
         val cardGrowthPx = layoutTweaks.cardGrowth()
-        val studioParts = remember(studio, studioAnchors, layoutTweaks, settingsState) {
-            StudioParts(
-                studio = studio,
-                anchors = studioAnchors,
-                tweaks = layoutTweaks,
-                onPickPart = { idx ->
-                    when (idx) {
-                        0 -> studio.openCover(
-                            initialIndex = if (settingsState.flagshipCoverStyle == SettingsStore.FLAGSHIP_COVER_SQUARED) 1 else 0,
-                            backdropIdx = when (settingsState.flagshipBackdrop) {
-                                SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> 1
-                                SettingsStore.FLAGSHIP_BACKDROP_BLACK -> 2
-                                else -> 0
-                            },
-                        )
-                        1 -> studio.openMiddle()
-                        2 -> studio.openSheet(StudioSheet.CONTROLS)
-                        3 -> studio.openBar(
-                            initialIndex = if (settingsState.flagshipBarStyle == SettingsStore.FLAGSHIP_BAR_VOLUME) 1 else 0,
-                        )
-                    }
-                },
-            )
-        }
 
         // Mini player start geometry (matching FlagshipMiniPlayerBar)
         val miniMarginPx = with(density) { FlagshipMiniHorizontalMargin.toPx() }
@@ -512,9 +465,8 @@ fun FlagshipPlayerScreen(
                     shape = sheetClipShape
                     clip = sp < 0.999f || cornerPx > 0.5f
                 }
-                .studioCaptureSource(studioCapture)
                 .toggleCanvasControlsOnTap(
-                    enabled = canMinimizePlayer && !flagshipEditorOpen,
+                    enabled = canMinimizePlayer,
                     onToggle = { controlsMinimized = !controlsMinimized },
                 ),
         ) {
@@ -640,7 +592,6 @@ fun FlagshipPlayerScreen(
                             clip = true
                         }
                         .background(Color.White.copy(alpha = 0.06f))
-                        .studioAnchor(studioAnchors) { a, r -> if (!flagshipEditorOpen) a.cover = r }
                         .flagshipCoverSwipe(
                             carousel = carousel,
                             enabled = { !isPageOpen && spOver85 && !anyPopupOpen },
@@ -674,7 +625,7 @@ fun FlagshipPlayerScreen(
                                         }
                                     },
                                     onLongPress = {
-                                        if (sheetProgressProvider() > 0.85f && !isPageOpen && !anyPopupOpen && !expandMenuOpen && !flagshipEditorOpen) {
+                                        if (sheetProgressProvider() > 0.85f && !isPageOpen && !anyPopupOpen && !expandMenuOpen) {
                                             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                             onOpenStyleSelector()
                                         }
@@ -1132,7 +1083,6 @@ fun FlagshipPlayerScreen(
                         Box(
                             modifier = Modifier
                                 .offset { IntOffset(0, controlsShiftPx.roundToInt()) }
-                                .studioAnchor(studioAnchors) { a, r -> if (!flagshipEditorOpen) a.songInfo = r }
                                 .graphicsLayer {
                                     alpha = playerOnlyAlpha
                                     letTouchesThroughWhenHidden()
@@ -1166,16 +1116,13 @@ fun FlagshipPlayerScreen(
                                         FlagshipStudioMenuAction.OTHER_MENU, FlagshipStudioMenuAction.SLEEP_TIMER -> {
                                             onOpenMoreMenu(chevronBounds.center.x, chevronBounds.top)
                                         }
+                                        FlagshipStudioMenuAction.CUSTOMIZE -> onOpenCustomize()
                                     }
                                 },
                                 onToggleMenu = { ax, ay ->
                                     chevronBounds = Rect(ax - 18f, ay, ax + 18f, ay + 36f)
                                     expandMenuOpen = !expandMenuOpen
                                 },
-                                sideModifier = Modifier.studioPiece(studioPieces, StudioPieces.SIDE, studioAnchors),
-                                chevronModifier = Modifier.studioPiece(studioPieces, StudioPieces.CHEVRON, studioAnchors),
-                                onSidePlaced = { if (!studio.editing) studioAnchors.capture({ studioAnchors.sideButton = it }, it) },
-                                onChevronPlaced = { if (!studio.editing) studioAnchors.capture({ studioAnchors.chevron = it }, it) },
                                 onTitlePositioned = { titleSourceRect = it },
                             )
                         }
@@ -1195,13 +1142,8 @@ fun FlagshipPlayerScreen(
                                 showEndTimestamp = settingsState.flagshipEndTimestamp,
                                 isPlaying = isPlaying,
                                 isLoading = isLoading,
-                                seekBarModifier = Modifier.studioPiece(studioPieces, StudioPieces.SEEK_BAR, studioAnchors),
-                                endTimeModifier = Modifier.studioPiece(studioPieces, StudioPieces.END_TIME, studioAnchors),
-                                onSeekBarPlaced = { if (!studio.editing) studioAnchors.capture({ studioAnchors.seekBar = it }, it) },
-                                onEndTimePlaced = { if (!studio.editing) studioAnchors.capture({ studioAnchors.endTime = it }, it) },
                                 modifier = Modifier
-                                    .offset { IntOffset(0, controlsShiftPx.roundToInt()) }
-                                    .studioAnchor(studioAnchors) { a, r -> if (!flagshipEditorOpen) a.slider = r },
+                                    .offset { IntOffset(0, controlsShiftPx.roundToInt()) },
                             )
 
                             val showVolume = !settingsState.hideVolumeBar
@@ -1238,9 +1180,7 @@ fun FlagshipPlayerScreen(
                                 },
                                 onToggleRepeat = { MusicPlayerState.toggleRepeat() },
                                 modifier = Modifier
-                                    .offset { IntOffset(0, ((controlsShiftPx + cardGrowthPx) * 0.5f).roundToInt()) }
-                                    .studioAnchor(studioAnchors) { a, r -> if (!flagshipEditorOpen) a.transport = r }
-                                    .studioPiece(studioPieces, StudioPieces.TRANSPORT, studioAnchors),
+                                    .offset { IntOffset(0, ((controlsShiftPx + cardGrowthPx) * 0.5f).roundToInt()) },
                             )
 
                             // Lower deck (Volume slider + Bottom Card Deck / Pill Bar): slides down & fades cleanly in minimized Canvas mode
@@ -1286,9 +1226,7 @@ fun FlagshipPlayerScreen(
                                             onLyricsPillBounds = { lyricsPillBounds = it },
                                             onQueuePillBounds = { queuePillBounds = it },
                                             modifier = Modifier
-                                                .padding(bottom = navBottomDp + 16.dp)
-                                                .studioAnchor(studioAnchors) { a, r -> if (!flagshipEditorOpen) a.volumeBar = r }
-                                                .studioPiece(studioPieces, StudioPieces.VOLUME_BAR, studioAnchors),
+                                                .padding(bottom = navBottomDp + 16.dp),
                                         )
                                     } else {
                                         FlagshipPlayerCardDeck(
@@ -1325,9 +1263,7 @@ fun FlagshipPlayerScreen(
                                                     start = 26.dp,
                                                     end = 26.dp,
                                                     bottom = (navBottomDp + 18.dp).coerceAtLeast(18.dp),
-                                                )
-                                                .studioAnchor(studioAnchors) { a, r -> if (!flagshipEditorOpen) a.card = r }
-                                                .studioPiece(studioPieces, StudioPieces.CARD_STACK, studioAnchors),
+                                                ),
                                         )
                                     }
                                 }
@@ -1403,7 +1339,7 @@ fun FlagshipPlayerScreen(
             }
 
             // ── Layer 7: Top Bending Pull-Down Handle ──
-            if (spOver72 && !flagshipEditorOpen) {
+            if (spOver72) {
                 FlagshipPlayerHandle(
                     isSettledExpanded = spSettled,
                     statusTop = statusTopDp,
@@ -1421,13 +1357,9 @@ fun FlagshipPlayerScreen(
                 )
             }
 
-            if (flagshipEditorOpen && spSettled) {
-                EditTiles(parts = studioParts, modifier = Modifier.fillMaxSize())
-            }
-
             // Floating circular chevron action menu
             FlagshipExpandMenuOverlay(
-                visible = expandMenuOpen && spSettled && !flagshipEditorOpen,
+                visible = expandMenuOpen && spSettled,
                 chevronRect = chevronBounds,
                 isFavorite = isFavorite,
                 shuffleEnabled = shuffleEnabled,
@@ -1461,31 +1393,11 @@ fun FlagshipPlayerScreen(
                 },
                 onOpenCustomize = {
                     expandMenuOpen = false
-                    MusicPlayerState.flagshipEditorOpen = true
+                    onOpenCustomize()
                 },
                 onOpenMoreOptions = { onOpenMoreMenu(chevronBounds.center.x, chevronBounds.top) },
                 modifier = Modifier.fillMaxSize(),
             )
-
-            if (flagshipEditorOpen && spSettled) {
-                val previewLyric = MusicPlayerState.lyrics.firstOrNull { it.timeMs <= positionMs }?.text
-                    ?: MusicPlayerState.lyrics.firstOrNull()?.text
-                    ?: "Lyrics & Queue Card"
-                StudioEditOverlay(
-                    studio = studio,
-                    capture = studioCapture,
-                    anchors = studioAnchors,
-                    pieces = studioPieces,
-                    tweaks = layoutTweaks,
-                    menuLayout = menuLayout,
-                    settingsState = settingsState,
-                    artUrl = artUrl,
-                    previewLine = previewLyric,
-                    deviceName = audioOutputState.activeDevice?.name ?: audioOutputState.activeSummary,
-                    deviceIcon = audioOutputState.capsuleIconRes,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
         }
     }
 }
@@ -1694,16 +1606,45 @@ fun FlagshipSelectorPreviewCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    val sideAction = remember(settingsState.flagshipSideButton) {
+                        FlagshipStudioMenuAction.parseSide(settingsState.flagshipSideButton)
+                    }
+                    val menuSlots = remember(settingsState.flagshipMenuSlots) {
+                        FlagshipStudioMenuAction.parseSlots(settingsState.flagshipMenuSlots)
+                    }
+                    if (highlightedPart == "menu") {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.46f))
+                                .border(0.8.dp, highlightStroke.copy(alpha = 0.7f), CircleShape)
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                        ) {
+                            menuSlots.forEach { slotAction ->
+                                Icon(
+                                    painter = painterResource(slotAction.icon),
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.9f),
+                                    modifier = Modifier.size(10.dp),
+                                )
+                            }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .size(24.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.14f)),
+                                .background(
+                                    if (highlightedPart == "menu") highlightStroke.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.14f),
+                                ),
                         ) {
                             Icon(
-                                painter = painterResource(R.drawable.flagship_heart_outline),
+                                painter = painterResource(sideAction.icon),
                                 contentDescription = null,
                                 tint = Color.White.copy(alpha = 0.9f),
                                 modifier = Modifier.size(13.dp),
@@ -1728,13 +1669,34 @@ fun FlagshipSelectorPreviewCard(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(4.dp)) {
-                    val cr = androidx.compose.ui.geometry.CornerRadius(2.5f, 2.5f)
-                    drawRoundRect(Color.White.copy(alpha = 0.24f), cornerRadius = cr)
-                    drawRoundRect(
-                        Color.White.copy(alpha = 0.85f),
-                        size = androidx.compose.ui.geometry.Size(size.width * frac, size.height),
-                        cornerRadius = cr,
+                val seekStyle = remember(settingsState.flagshipSeekBarStyle) {
+                    SeekBarStyle.fromPref(settingsState.flagshipSeekBarStyle)
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (highlightedPart == "controls" || highlightedPart == "seekbar") {
+                                Modifier
+                                    .border(1.1.dp, highlightStroke.copy(alpha = 0.75f), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            } else Modifier,
+                        )
+                        .then(
+                            if (onSelectPart != null) Modifier.clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { onSelectPart("controls") } else Modifier,
+                        ),
+                ) {
+                    SeekBarTrack(
+                        style = seekStyle,
+                        fractionProvider = { frac },
+                        activeColor = Color.White,
+                        inactiveColor = Color.White.copy(alpha = 0.24f),
+                        animateWave = isPlaying || highlightedPart == "controls" || highlightedPart == "seekbar",
+                        clockRunning = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 Spacer(Modifier.height(4.dp))
@@ -1749,7 +1711,11 @@ fun FlagshipSelectorPreviewCard(
                         fontSize = 9.5.sp,
                     )
                     Text(
-                        text = "-${makeStyleTimeString((dur - pos).coerceAtLeast(0L))}",
+                        text = if (settingsState.flagshipEndTimestamp) {
+                            makeStyleTimeString(dur)
+                        } else {
+                            "-${makeStyleTimeString((dur - pos).coerceAtLeast(0L))}"
+                        },
                         color = Color.White.copy(alpha = 0.65f),
                         fontFamily = SFProDisplay,
                         fontSize = 9.5.sp,
@@ -1893,20 +1859,22 @@ fun FlagshipSelectorPreviewCard(
                         }
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(4.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.22f)),
-                            ) {
+                            if (!settingsState.hideVolumeBar) {
                                 Box(
                                     Modifier
-                                        .fillMaxWidth(0.58f)
-                                        .fillMaxHeight()
+                                        .fillMaxWidth()
+                                        .height(4.dp)
                                         .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.85f)),
-                                )
+                                        .background(Color.White.copy(alpha = 0.22f)),
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth(0.58f)
+                                            .fillMaxHeight()
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.85f)),
+                                    )
+                                }
                             }
                             Row(
                                 horizontalArrangement = if (showOutputPill) Arrangement.SpaceBetween else Arrangement.Center,

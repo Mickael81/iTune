@@ -528,6 +528,7 @@ fun ITuneMusicPlayer(
         if (MusicPlayerState.pendingOpenStyleStudio) {
             MusicPlayerState.pendingOpenStyleStudio = false
             studioController.open()
+            studioController.customizeStyleId = settingsState.playerStyle
         }
     }
 
@@ -2392,7 +2393,8 @@ fun ITuneMusicPlayer(
                     isAudioEnginePopupOpen = true
                 },
                 onOpenCustomize = {
-                    MusicPlayerState.flagshipEditorOpen = true
+                    studioController.open()
+                    studioController.customizeStyleId = SettingsStore.PLAYER_STYLE_FLAGSHIP
                 },
                 onOpenStyleSelector = {
                     context.playHoldRampHaptic()

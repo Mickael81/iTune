@@ -324,12 +324,8 @@ private fun CustomSectionBody(
             Spacer(Modifier.height(12.dp))
             ActionPillTile(
                 icon = Icons.Rounded.Tune,
-                title = "Customize Live in Player",
-                subtitle = if (settings.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP) {
-                    "Opens the interactive live Flagship studio directly inside the player"
-                } else {
-                    "Customize active player layout directly inside the player"
-                },
+                title = "Customize Player Style",
+                subtitle = "Opens the customization popup with live preview",
                 trailing = settings.playerStyle,
                 onClick = onOpenLivePlayerStudio,
                 modifier = Modifier.padding(horizontal = CustomisePageMargin),
@@ -348,7 +344,7 @@ private fun CustomSectionBody(
                 preview = { PlayerStyleLivePreview(styleKey = settings.playerStyle, settings = settings) },
             ) {
                 Text(
-                    text = "BACKDROP",
+                    text = if (settings.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP) "FLAGSHIP BACKGROUND" else "BACKDROP",
                     fontFamily = fontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 9.5.sp,
@@ -356,17 +352,36 @@ private fun CustomSectionBody(
                     color = LabColors.Secondary,
                     modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
                 )
-                MiniSegmented(
-                    options = listOf("Dynamic", "Static"),
-                    selectedIndex = if (settings.playerType == "Static") 1 else 0,
-                    onSelect = { idx ->
-                        SettingsStore.setString(
-                            context,
-                            SettingsStore.KEY_PLAYER_TYPE,
-                            if (idx == 1) "Static" else "Dynamic",
-                        )
-                    },
-                )
+                if (settings.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP) {
+                    val backdropChoices = listOf(
+                        SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
+                        SettingsStore.FLAGSHIP_BACKDROP_GRADIENT,
+                        SettingsStore.FLAGSHIP_BACKDROP_BLACK,
+                    )
+                    MiniSegmented(
+                        options = listOf("Ambient", "Gradient", "Black"),
+                        selectedIndex = backdropChoices.indexOf(settings.flagshipBackdrop).coerceAtLeast(0),
+                        onSelect = { idx ->
+                            SettingsStore.setString(
+                                context,
+                                SettingsStore.KEY_FLAGSHIP_BACKDROP,
+                                backdropChoices.getOrElse(idx) { SettingsStore.FLAGSHIP_BACKDROP_AMBIENT },
+                            )
+                        },
+                    )
+                } else {
+                    MiniSegmented(
+                        options = listOf("Dynamic", "Static"),
+                        selectedIndex = if (settings.playerType == "Static") 1 else 0,
+                        onSelect = { idx ->
+                            SettingsStore.setString(
+                                context,
+                                SettingsStore.KEY_PLAYER_TYPE,
+                                if (idx == 1) "Static" else "Dynamic",
+                            )
+                        },
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 MiniPillSwitchRow(
                     title = "Full Cover Art",

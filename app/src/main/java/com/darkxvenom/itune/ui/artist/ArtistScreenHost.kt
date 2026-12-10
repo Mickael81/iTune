@@ -97,6 +97,7 @@ import com.darkxvenom.itune.data.artist.ArtistStateStore
 import com.darkxvenom.itune.data.artist.keyColors
 import com.darkxvenom.itune.data.library.DownloadedPlaylistStore
 import com.darkxvenom.itune.data.library.LibraryStore
+import com.darkxvenom.itune.data.library.PlaybackPlaylistOrigin
 import com.darkxvenom.itune.data.library.SavedSongMetadata
 import com.darkxvenom.itune.ui.library.IosInMenuPlaylistHost
 import com.darkxvenom.itune.ui.library.PendingPlaylistPayload
@@ -502,9 +503,7 @@ class ArtistHostController internal constructor(
                             }
                             nextToken = nextPage.continuation
                         }
-                        if (resolvedType == BrowseType.PLAYLIST &&
-                            (ArtistStateStore.isReleaseSaved(browseId) || DownloadedPlaylistStore.hasRecord(context, browseId))
-                        ) {
+                        if (resolvedType == BrowseType.PLAYLIST) {
                             detailStack.lastOrNull { it.browseId == browseId }?.let { finalPage ->
                                 val finalSongs = (finalPage.songs as? UiState.Success)?.data.orEmpty()
                                 if (finalSongs.isNotEmpty()) {
@@ -560,6 +559,26 @@ class ArtistHostController internal constructor(
 
     fun playSongs(songs: List<Song>, index: Int, page: DetailPage? = null, shuffle: Boolean = false) {
         if (songs.isEmpty()) return
+        if (page?.type == BrowseType.PLAYLIST) {
+            DownloadedPlaylistStore.cachePlaylistMetadata(
+                context = context,
+                id = page.browseId,
+                name = page.title,
+                subtitle = page.subtitle,
+                thumbnailUrl = page.thumbnailUrl,
+                songs = songs,
+            )
+            MusicPlayerState.setPlaylistOrigin(
+                PlaybackPlaylistOrigin(
+                    id = page.browseId,
+                    name = page.title,
+                    subtitle = page.subtitle,
+                    thumbnailUrl = page.thumbnailUrl,
+                    trackIds = songs.mapTo(HashSet()) { it.videoId },
+                    trackTitles = songs.mapNotNull { it.title.takeIf(String::isNotBlank)?.lowercase() }.toSet(),
+                ),
+            )
+        }
         if (songs.any { it.videoId.startsWith("sp:") || it.videoId.startsWith("spe:") }) {
             // Spotify tracks: find each on YouTube Music (tapped song + next 25) then play
             scope.launch {
@@ -695,13 +714,14 @@ class ArtistHostController internal constructor(
         val topPlaylist = detailStack.lastOrNull()?.takeIf { it.type == BrowseType.PLAYLIST }
         val topPlaylistSongs = (topPlaylist?.songs as? UiState.Success)?.data.orEmpty()
         if (topPlaylist != null && topPlaylistSongs.isNotEmpty()) {
-            DownloadedPlaylistStore.cachePlaylistMetadata(
+            DownloadedPlaylistStore.recordPlaylistTrackDownload(
                 context = context,
-                id = topPlaylist.browseId,
-                name = topPlaylist.title,
+                playlistId = topPlaylist.browseId,
+                playlistName = topPlaylist.title,
                 subtitle = topPlaylist.subtitle,
                 thumbnailUrl = topPlaylist.thumbnailUrl,
-                songs = topPlaylistSongs,
+                track = song.toMusicTrack(),
+                knownPlaylistSongs = topPlaylistSongs,
             )
         }
         downloadingIds[song.videoId] = true

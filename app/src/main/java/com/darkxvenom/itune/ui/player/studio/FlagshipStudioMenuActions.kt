@@ -38,7 +38,8 @@ enum class FlagshipStudioMenuAction(
     OUTPUT("OUTPUT", "Device output", R.drawable.ic_cast),
     EQUALIZER("EQUALIZER", "Audio Engine", R.drawable.ic_settings_equalizer),
     DOWNLOAD("DOWNLOAD", "Download", R.drawable.ic_menu_download),
-    TRANSLATE_LYRICS("TRANSLATE_LYRICS", "Translate lyrics", R.drawable.ic_sparkles);
+    TRANSLATE_LYRICS("TRANSLATE_LYRICS", "Translate lyrics", R.drawable.ic_sparkles),
+    CUSTOMIZE("CUSTOMIZE", "Customize", R.drawable.ic_itune_waves);
 
     companion object {
         val DefaultSlots = listOf(OTHER_MENU, SLEEP_TIMER, LYRICS, REPEAT)

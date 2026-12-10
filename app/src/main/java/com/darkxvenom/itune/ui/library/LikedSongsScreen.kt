@@ -63,6 +63,7 @@ import com.darkxvenom.itune.data.auth.GoogleAuthStore
 import com.darkxvenom.itune.data.auth.YouTubeLibrarySyncManager
 import com.darkxvenom.itune.data.library.LibraryDestination
 import com.darkxvenom.itune.data.library.LibraryStore
+import com.darkxvenom.itune.data.library.PlaybackPlaylistOrigin
 import com.darkxvenom.itune.data.library.SavedSongMetadata
 import com.darkxvenom.itune.data.model.HEADER_ART_PX
 import com.darkxvenom.itune.data.model.ROW_ART_PX
@@ -172,8 +173,35 @@ fun LikedSongsScreen(
                     sortLabel = sort.label,
                     hasSongs = visibleSongs.isNotEmpty(),
                     onSortClick = controller::openSortMenu,
-                    onPlay = { controller.playSongs(visibleSongs, 0) },
-                    onShuffle = { controller.playSongs(visibleSongs, 0, shuffle = true) },
+                    onPlay = {
+                        controller.playSongs(
+                            visibleSongs,
+                            0,
+                            playlistOrigin = PlaybackPlaylistOrigin(
+                                id = "yt_liked_songs",
+                                name = "Liked Songs",
+                                subtitle = "YouTube Music",
+                                thumbnailUrl = artworkUrls.firstOrNull(),
+                                trackIds = visibleSongs.mapTo(HashSet()) { it.videoId },
+                                trackTitles = visibleSongs.mapNotNull { it.title.takeIf(String::isNotBlank)?.lowercase() }.toSet(),
+                            ),
+                        )
+                    },
+                    onShuffle = {
+                        controller.playSongs(
+                            visibleSongs,
+                            0,
+                            shuffle = true,
+                            playlistOrigin = PlaybackPlaylistOrigin(
+                                id = "yt_liked_songs",
+                                name = "Liked Songs",
+                                subtitle = "YouTube Music",
+                                thumbnailUrl = artworkUrls.firstOrNull(),
+                                trackIds = visibleSongs.mapTo(HashSet()) { it.videoId },
+                                trackTitles = visibleSongs.mapNotNull { it.title.takeIf(String::isNotBlank)?.lowercase() }.toSet(),
+                            ),
+                        )
+                    },
                     onStartRadio = {
                         controller.startRadioFromSongs(
                             songs = visibleSongs.ifEmpty { sortedSongs },
@@ -270,7 +298,20 @@ fun LikedSongsScreen(
                     val isCurrent = song.videoId == currentSongId
                     SongRow(
                         song = song,
-                        onClick = { controller.playSongs(visibleSongs, index) },
+                        onClick = {
+                            controller.playSongs(
+                                visibleSongs,
+                                index,
+                                playlistOrigin = PlaybackPlaylistOrigin(
+                                    id = "yt_liked_songs",
+                                    name = "Liked Songs",
+                                    subtitle = "YouTube Music",
+                                    thumbnailUrl = artworkUrls.firstOrNull(),
+                                    trackIds = visibleSongs.mapTo(HashSet()) { it.videoId },
+                                    trackTitles = visibleSongs.mapNotNull { it.title.takeIf(String::isNotBlank)?.lowercase() }.toSet(),
+                                ),
+                            )
+                        },
                         onLongPress = { controller.openSongMenu(song) },
                         onMore = { controller.openSongMenu(song) },
                         onSwipeToQueue = {

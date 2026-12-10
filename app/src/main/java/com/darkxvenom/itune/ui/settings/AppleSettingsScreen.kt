@@ -1235,9 +1235,6 @@ fun AppleSettingsScreen(
                         onOpenLivePlayerStudio = {
                             if (MusicPlayerState.currentTrack == null) {
                                 Toast.makeText(context, "Play any song first to customize player live", Toast.LENGTH_SHORT).show()
-                            } else if (state.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP) {
-                                MusicPlayerState.expanded = true
-                                MusicPlayerState.flagshipEditorOpen = true
                             } else {
                                 MusicPlayerState.expanded = true
                                 MusicPlayerState.pendingOpenStyleStudio = true

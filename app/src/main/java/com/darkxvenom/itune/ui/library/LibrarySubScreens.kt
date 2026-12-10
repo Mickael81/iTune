@@ -100,6 +100,7 @@ import com.darkxvenom.itune.data.library.DownloadedPlaylistItem
 import com.darkxvenom.itune.data.library.DownloadedPlaylistStore
 import com.darkxvenom.itune.data.library.LibraryDestination
 import com.darkxvenom.itune.data.library.LibraryStore
+import com.darkxvenom.itune.data.library.PlaybackPlaylistOrigin
 import com.darkxvenom.itune.data.library.PlaylistStorageHelper
 import com.darkxvenom.itune.data.library.SavedCollectionEntry
 import com.darkxvenom.itune.data.library.SavedSongMetadata
@@ -1372,6 +1373,14 @@ fun UserPlaylistDetailScreen(
                         currentSong = currentSong,
                         isPlaying = isPlaying,
                         onSongClick = { queue, index ->
+                            val origin = PlaybackPlaylistOrigin(
+                                id = playlist.id,
+                                name = playlist.name,
+                                subtitle = playlistSubtitle,
+                                thumbnailUrl = playlist.leadArtwork,
+                                trackIds = sortedSongs.mapTo(HashSet()) { it.videoId },
+                                trackTitles = sortedSongs.mapNotNull { it.title.takeIf(String::isNotBlank)?.lowercase() }.toSet(),
+                            )
                             val tapped = queue.getOrNull(index)
                             if (tapped != null && SpotifyLibrarySyncManager.isUnresolvedSpotifyTrackId(tapped.videoId)) {
                                 val meta = rawMeta.firstOrNull { it.id == tapped.videoId }
@@ -1384,6 +1393,12 @@ fun UserPlaylistDetailScreen(
                                                 if (i == index) resolved else if (SpotifyLibrarySyncManager.isUnresolvedSpotifyTrackId(s.videoId)) null else s.toMusicTrack()
                                             }.filterNotNull()
                                             val targetIdx = playableQueue.indexOfFirst { it.id == resolved.id }.coerceAtLeast(0)
+                                            MusicPlayerState.setPlaylistOrigin(
+                                                origin.copy(
+                                                    trackIds = origin.trackIds + resolved.id,
+                                                    trackTitles = origin.trackTitles + resolved.title.lowercase(),
+                                                ),
+                                            )
                                             MusicPlayerState.play(resolved, playableQueue, expandPlayer = true)
                                             if (targetIdx < 0) Unit
                                         } else {
@@ -1395,7 +1410,7 @@ fun UserPlaylistDetailScreen(
                                 val playable = queue.filterNot { SpotifyLibrarySyncManager.isUnresolvedSpotifyTrackId(it.videoId) }
                                 val mappedIdx = tapped?.let { t -> playable.indexOfFirst { it.videoId == t.videoId } }?.takeIf { it >= 0 } ?: 0
                                 if (playable.isNotEmpty()) {
-                                    controller.playSongs(playable, mappedIdx)
+                                    controller.playSongs(playable, mappedIdx, playlistOrigin = origin)
                                 }
                             }
                         },
@@ -1404,7 +1419,21 @@ fun UserPlaylistDetailScreen(
                             MusicPlayerState.playNext(song.toMusicTrack())
                             controller.showToast("Playing \"${song.title}\" next")
                         },
-                        onShuffle = { queue -> controller.playSongs(queue, 0, shuffle = true) },
+                        onShuffle = { queue ->
+                            controller.playSongs(
+                                queue,
+                                0,
+                                shuffle = true,
+                                playlistOrigin = PlaybackPlaylistOrigin(
+                                    id = playlist.id,
+                                    name = playlist.name,
+                                    subtitle = playlistSubtitle,
+                                    thumbnailUrl = playlist.leadArtwork,
+                                    trackIds = sortedSongs.mapTo(HashSet()) { it.videoId },
+                                    trackTitles = sortedSongs.mapNotNull { it.title.takeIf(String::isNotBlank)?.lowercase() }.toSet(),
+                                ),
+                            )
+                        },
                         onSectionItemClick = {},
                         onArtistClick = { artistId, artistName ->
                             controller.openDetail(
@@ -1618,11 +1647,12 @@ private fun DownloadedPlaylistDetailScreen(
     val dlRev by AudioDownloader.downloadRevision.collectAsStateWithLifecycle()
     val userPlaylists by LibraryStore.userPlaylists.collectAsStateWithLifecycle()
     val savedPlaylists by LibraryStore.savedPlaylists.collectAsStateWithLifecycle()
+    val likedSongsMeta by LibraryStore.likedSongs.collectAsStateWithLifecycle()
     val trackedPlaylists by DownloadedPlaylistStore.playlists.collectAsStateWithLifecycle()
 
     var livePlaylist by remember(playlist) { mutableStateOf(playlist) }
 
-    LaunchedEffect(playlist?.id, dlRev, userPlaylists, savedPlaylists, trackedPlaylists) {
+    LaunchedEffect(playlist?.id, dlRev, userPlaylists, savedPlaylists, likedSongsMeta, trackedPlaylists) {
         val target = playlist ?: return@LaunchedEffect
         val refreshed = withContext(Dispatchers.IO) {
             val entries = DownloadedAudioRepository.loadEntries(context)
@@ -1631,6 +1661,7 @@ private fun DownloadedPlaylistDetailScreen(
                 entries = entries,
                 userPlaylists = userPlaylists,
                 savedPlaylists = savedPlaylists,
+                likedSongs = likedSongsMeta,
             ).firstOrNull { it.id == target.id }
         }
         if (refreshed != null) {
