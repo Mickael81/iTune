@@ -62,11 +62,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.backend.MusicCacheManager
 import com.darkxvenom.itune.data.library.SettingsUiState
 import com.darkxvenom.itune.data.updates.AppUpdateManager
@@ -178,14 +180,18 @@ private fun PlaybackStudioHero(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = if (state.losslessAudio) "Lossless Signal Path" else "${state.audioQuality} Stream Tier",
+                    text = if (state.losslessAudio) {
+                        stringResource(R.string.studio_lossless_path)
+                    } else {
+                        stringResource(R.string.studio_stream_tier, state.audioQuality)
+                    },
                     fontFamily = fontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
                     color = LabColors.Primary,
                 )
                 Text(
-                    text = "Output: $activeOutputName · Download: ${state.downloadQuality}",
+                    text = stringResource(R.string.studio_output_download, activeOutputName, state.downloadQuality),
                     fontFamily = fontFamily,
                     fontSize = 12.sp,
                     color = LabColors.Secondary,
@@ -228,13 +234,13 @@ private fun PlaybackStudioHero(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             CategoryQuickPill(
                 icon = Icons.Rounded.Extension,
-                label = "Sources & Addons",
+                label = stringResource(R.string.studio_sources_addons),
                 onClick = onOpenSources,
                 modifier = Modifier.weight(1f),
             )
             CategoryQuickPill(
                 icon = Icons.Rounded.Tune,
-                label = "Audio Lab Studio",
+                label = stringResource(R.string.settings_audio_lab_studio),
                 onClick = onOpenAudioLab,
                 modifier = Modifier.weight(1f),
             )
@@ -247,11 +253,13 @@ private fun ContentLocaleHero(state: SettingsUiState) {
     HeroBannerCard(
         icon = Icons.Rounded.Language,
         accent = Color(0xFF5AC8FA),
-        title = "Catalogue & Locale",
-        subtitle = "Country: ${state.contentCountry} · Language: ${state.contentLanguage}",
+        title = stringResource(R.string.studio_catalogue_locale),
+        subtitle = stringResource(R.string.studio_country_language, state.contentCountry, state.contentLanguage),
         chips = listOf(
-            "Explicit" to if (state.hideExplicitContent) "Filtered" else "Allowed",
-            "Region" to state.contentCountry.take(12),
+            stringResource(R.string.studio_explicit) to stringResource(
+                if (state.hideExplicitContent) R.string.studio_filtered else R.string.studio_allowed
+            ),
+            stringResource(R.string.studio_region) to state.contentCountry.take(12),
         ),
     )
 }
@@ -269,7 +277,7 @@ private fun StorageAllocationHero(state: SettingsUiState) {
         2048L -> "2 GB"
         5120L -> "5 GB"
         10240L -> "10 GB"
-        else -> "Unlimited"
+        else -> stringResource(R.string.settings_unlimited)
     }
     val fraction by animateFloatAsState(
         targetValue = if (limitMb <= 0L) {
@@ -295,14 +303,14 @@ private fun StorageAllocationHero(state: SettingsUiState) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = "$cachedLabel Cached",
+                    text = stringResource(R.string.studio_cached_label, cachedLabel),
                     fontFamily = fontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
                     color = LabColors.Primary,
                 )
                 Text(
-                    text = "$cachedSongs offline tracks · Limit: $limitLabel · Buffer: ${state.cachedSizeLabel}",
+                    text = stringResource(R.string.studio_cached_meta, cachedSongs, limitLabel, state.cachedSizeLabel),
                     fontFamily = fontFamily,
                     fontSize = 12.sp,
                     color = LabColors.Secondary,
@@ -329,8 +337,18 @@ private fun StorageAllocationHero(state: SettingsUiState) {
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatusChip(label = "Wi-Fi Only", value = if (state.downloadOverWifiOnly) "On" else "Any", active = state.downloadOverWifiOnly, modifier = Modifier.weight(1f))
-            StatusChip(label = "Auto Save", value = if (state.automaticDownloads) "On" else "Off", active = state.automaticDownloads, modifier = Modifier.weight(1f))
+            StatusChip(
+                label = stringResource(R.string.studio_wifi_only),
+                value = stringResource(if (state.downloadOverWifiOnly) R.string.on else R.string.settings_any),
+                active = state.downloadOverWifiOnly,
+                modifier = Modifier.weight(1f),
+            )
+            StatusChip(
+                label = stringResource(R.string.studio_auto_save),
+                value = stringResource(if (state.automaticDownloads) R.string.on else R.string.off),
+                active = state.automaticDownloads,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -340,12 +358,22 @@ private fun LibrarySyncHero(state: SettingsUiState) {
     HeroBannerCard(
         icon = Icons.Rounded.CloudDone,
         accent = Color(0xFF6BD9C4),
-        title = "Library & Activity",
-        subtitle = if (state.syncLibrary) "Cloud library & tastes stay synced in real time" else "Local device storage only",
+        title = stringResource(R.string.studio_library_activity),
+        subtitle = stringResource(
+            if (state.syncLibrary) R.string.studio_cloud_sync_active_sub else R.string.studio_local_only_sub
+        ),
         chips = listOf(
-            "Cloud Sync" to if (state.syncLibrary) "Active" else "Paused",
-            "History" to if (state.useListeningHistory) "Enabled" else "Off",
-            "Local Likes" to if (state.addFavoriteSongs) "Saved" else "Cloud",
+            stringResource(R.string.studio_cloud_sync) to stringResource(
+                if (state.syncLibrary) R.string.studio_active else R.string.studio_paused
+            ),
+            stringResource(R.string.studio_history) to stringResource(
+                if (state.useListeningHistory) R.string.on else R.string.off
+            ),
+            stringResource(R.string.studio_local_likes) to stringResource(
+                if (state.addFavoriteSongs) R.string.studio_cloud else R.string.studio_cloud
+            ).let {
+                if (state.addFavoriteSongs) stringResource(R.string.settings_configured) else stringResource(R.string.studio_cloud)
+            },
         ),
     )
 }
@@ -355,11 +383,13 @@ private fun BackupVaultHero(autoBackupEnabled: Boolean) {
     HeroBannerCard(
         icon = Icons.Rounded.Backup,
         accent = Color(0xFF0A84FF),
-        title = "Encrypted iTune Vault",
-        subtitle = "Accounts, playlists, Audio Lab DSP presets & history in one portable archive",
+        title = stringResource(R.string.studio_encrypted_vault),
+        subtitle = stringResource(R.string.studio_encrypted_vault_sub),
         chips = listOf(
-            "Auto Daily" to if (autoBackupEnabled) "Scheduled" else "Off",
-            "Encryption" to "AES",
+            stringResource(R.string.studio_auto_daily) to stringResource(
+                if (autoBackupEnabled) R.string.studio_scheduled else R.string.off
+            ),
+            stringResource(R.string.studio_encryption) to "AES",
         ),
     )
 }
@@ -374,27 +404,44 @@ private fun PrivacyShieldHero(state: SettingsUiState) {
     HeroBannerCard(
         icon = if (activeShields > 0) Icons.Rounded.Shield else Icons.Rounded.Lock,
         accent = Color(0xFFBF5AF2),
-        title = if (activeShields == 0) "Standard Privacy" else "$activeShields Privacy Shields Active",
-        subtitle = "Search logging, listening history & capture protection controls",
+        title = if (activeShields == 0) {
+            stringResource(R.string.studio_standard_privacy)
+        } else {
+            stringResource(R.string.studio_shields_active, activeShields)
+        },
+        subtitle = stringResource(R.string.studio_privacy_sub),
         chips = listOf(
-            "Search" to if (state.pauseSearchHistory) "Paused" else "Saved",
-            "History" to if (state.pauseListeningHistory) "Paused" else "Recorded",
-            "Screen" to if (state.disableScreenshot) "Blocked" else "Open",
+            stringResource(R.string.search) to stringResource(
+                if (state.pauseSearchHistory) R.string.studio_paused else R.string.studio_recorded
+            ),
+            stringResource(R.string.studio_history) to stringResource(
+                if (state.pauseListeningHistory) R.string.studio_paused else R.string.studio_recorded
+            ),
+            stringResource(R.string.studio_screen) to stringResource(
+                if (state.disableScreenshot) R.string.studio_blocked else R.string.open
+            ),
         ),
     )
 }
 
 @Composable
 private fun SystemStatusHero(state: SettingsUiState) {
+    val statusText = stringResource(
+        if (state.offlineMode) R.string.studio_offline_active else R.string.studio_online_ready
+    )
     HeroBannerCard(
         icon = Icons.Rounded.NotificationsActive,
         accent = Color(0xFFFF9F0A),
         title = "iTune v${AppUpdateManager.installedVersion}",
-        subtitle = "Build ${AppUpdateManager.installedVersionCode} · ${if (state.offlineMode) "Offline Mode Active" else "Online Ready"}",
+        subtitle = stringResource(R.string.studio_build_status, AppUpdateManager.installedVersionCode, statusText),
         chips = listOf(
-            "Proxy" to if (state.proxyEnabled) state.proxyType else "Direct",
-            "Sleep Schedule" to if (state.autoSleepTimerEnabled) "Active" else "Off",
-            "Dev Mode" to if (state.developerMode) "On" else "Off",
+            stringResource(R.string.studio_proxy) to if (state.proxyEnabled) state.proxyType else stringResource(R.string.studio_direct),
+            stringResource(R.string.studio_sleep_schedule) to stringResource(
+                if (state.autoSleepTimerEnabled) R.string.studio_active else R.string.off
+            ),
+            stringResource(R.string.studio_dev_mode) to stringResource(
+                if (state.developerMode) R.string.on else R.string.off
+            ),
         ),
     )
 }

@@ -509,7 +509,7 @@ fun IShareScreen(
                     title = stringResource(R.string.ui_ishare),
                     collapse = collapse,
                     hazeState = hazeState,
-                    backLabel = "Settings",
+                    backLabel = stringResource(R.string.ui_settings),
                     onBack = {
                         haptics.play(Haptic.Tap)
                         onBack()

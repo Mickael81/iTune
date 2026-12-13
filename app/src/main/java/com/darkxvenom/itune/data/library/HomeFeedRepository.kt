@@ -12,6 +12,7 @@
 package com.darkxvenom.itune.data.library
 
 import android.content.Context
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.backend.MusicBackend
 import com.darkxvenom.itune.backend.MusicTrack
 import com.darkxvenom.itune.backend.NewReleaseAlbum
@@ -167,6 +168,7 @@ object HomeFeedRepository {
     fun refreshPersonal(context: Context) {
         ListeningProfileStore.ensureInit(context)
         LibraryStore.ensureInit(context)
+        val localeKey = context.resources.configuration.locales.toLanguageTags()
         personalJob?.cancel()
         personalJob = scope.launch {
             val shelves = mutableListOf<HomeFeedShelf>()
@@ -175,7 +177,7 @@ object HomeFeedRepository {
             if (recent.isNotEmpty()) {
                 shelves += HomeFeedShelf(
                     key = "personal:recent",
-                    title = "Recently Played",
+                    title = context.getString(R.string.home_recently_played),
                     items = recent.map { it.toMusicTrack().toItem() }.distinctBy { it.stableKey },
                     group = HomeShelfGroup.PERSONAL,
                 )
@@ -186,7 +188,10 @@ object HomeFeedRepository {
                 HomeFeedItem(
                     kind = HomeItemKind.ARTIST,
                     title = it.name,
-                    subtitle = "${it.plays} ${if (it.plays == 1) "play" else "plays"}",
+                    subtitle = context.getString(
+                        if (it.plays == 1) R.string.home_play_count_one else R.string.home_play_count_other,
+                        it.plays,
+                    ),
                     thumbnailUrl = it.photoUrl ?: ListeningProfileStore.topSongs(100)
                         .firstOrNull { s -> s.id == it.topSongId }?.thumbnailUrl,
                     browseId = it.artistId,
@@ -197,8 +202,8 @@ object HomeFeedRepository {
             if (artistItems.size >= 2) {
                 shelves += HomeFeedShelf(
                     key = "personal:top_artists",
-                    title = "Your Top Artists",
-                    strapline = "BASED ON WHAT YOU PLAY",
+                    title = context.getString(R.string.home_your_top_artists),
+                    strapline = context.getString(R.string.home_based_on_what_you_play),
                     items = artistItems,
                     group = HomeShelfGroup.PERSONAL,
                 )
@@ -207,18 +212,20 @@ object HomeFeedRepository {
             resolveArtistPhotos(topArtists)
 
             // "Because you listened to …" — radio seeded by the user's most-played songs
+            val becauseStrapline = context.getString(R.string.home_because_you_listened_to)
             val seeds = ListeningProfileStore.topSongs(2)
             val radioShelves = seeds.mapIndexedNotNull { idx, song ->
-                radioCache[song.id] ?: run {
+                val cachedKey = "${song.id}|$localeKey"
+                radioCache[cachedKey] ?: run {
                     val tracks = runCatching { MusicBackend.fetchRadioQueue(song.id) }.getOrDefault(emptyList())
                         .filter { it.id != song.id }.take(15)
                     if (tracks.size < 4) null else HomeFeedShelf(
                         key = "personal:radio:$idx:${song.id}",
                         title = song.title,
-                        strapline = "BECAUSE YOU LISTENED TO",
+                        strapline = becauseStrapline,
                         items = tracks.map { it.toItem() },
                         group = HomeShelfGroup.PERSONAL,
-                    ).also { radioCache[song.id] = it }
+                    ).also { radioCache[cachedKey] = it }
                 }
             }
             _personalShelves.value = shelves + radioShelves
@@ -264,6 +271,7 @@ object HomeFeedRepository {
      * a chart/trending pick, the user's top artist and a podcast.
      */
     fun buildHeroCards(
+        context: Context,
         remote: List<HomeFeedShelf>,
         personal: List<HomeFeedShelf>,
         releases: List<NewReleaseAlbum>,
@@ -286,7 +294,9 @@ object HomeFeedRepository {
                 add(
                     HomeHeroCard(
                         id = if (idx == 0) "hero_feed" else "hero_feed_$idx",
-                        category = if (signedIn) "Made for you" else "Featured",
+                        category = context.getString(
+                            if (signedIn) R.string.home_hero_made_for_you else R.string.home_hero_featured
+                        ),
                         title = item.title, subtitle = feedPick.title,
                         caption = item.subtitle.ifBlank { feedPick.strapline.ifBlank { feedPick.title } },
                         imageUrl = item.thumbnailUrl, item = item,
@@ -298,7 +308,7 @@ object HomeFeedRepository {
         releases.firstOrNull()?.let { r ->
             add(
                 HomeHeroCard(
-                    id = "hero_new", category = "New release",
+                    id = "hero_new", category = context.getString(R.string.home_hero_new_release),
                     title = r.title, subtitle = r.artist.ifBlank { r.releaseType.label },
                     caption = r.subtitleLine, imageUrl = r.thumbnailUrl,
                     item = HomeFeedItem(
@@ -317,9 +327,14 @@ object HomeFeedRepository {
         trending?.items?.firstOrNull { it.thumbnailUrl != null }?.let { item ->
             add(
                 HomeHeroCard(
-                    id = "hero_trending", category = if (trending.group == HomeShelfGroup.TRENDING) "Trending now" else trending.title,
+                    id = "hero_trending",
+                    category = if (trending.group == HomeShelfGroup.TRENDING) {
+                        context.getString(R.string.home_hero_trending_now)
+                    } else {
+                        trending.title
+                    },
                     title = item.title, subtitle = item.artistName.ifBlank { item.subtitle },
-                    caption = "Play ${trending.title} starting with ${item.title}",
+                    caption = context.getString(R.string.home_hero_play_starting_with, trending.title, item.title),
                     imageUrl = item.thumbnailUrl, item = item, queue = trending.items,
                 ),
             )
@@ -331,9 +346,14 @@ object HomeFeedRepository {
         (topArtist ?: chartArtist)?.let { item ->
             add(
                 HomeHeroCard(
-                    id = "hero_artist", category = if (topArtist != null) "Your top artist" else "Popular artist",
+                    id = "hero_artist",
+                    category = context.getString(
+                        if (topArtist != null) R.string.home_hero_your_top_artist else R.string.home_hero_popular_artist
+                    ),
                     title = item.title, subtitle = item.subtitle,
-                    caption = if (topArtist != null) "Because you keep coming back" else "Trending on YouTube Music",
+                    caption = context.getString(
+                        if (topArtist != null) R.string.home_hero_because_keep_coming_back else R.string.home_hero_trending_ytm
+                    ),
                     imageUrl = item.thumbnailUrl, item = item,
                 ),
             )
@@ -344,8 +364,11 @@ object HomeFeedRepository {
             ?.items?.firstOrNull { it.kind == HomeItemKind.PODCAST }?.let { item ->
                 add(
                     HomeHeroCard(
-                        id = "hero_podcast", category = "Podcast", title = item.title,
-                        subtitle = item.subtitle, caption = "Popular on YouTube Music",
+                        id = "hero_podcast",
+                        category = context.getString(R.string.home_hero_podcast),
+                        title = item.title,
+                        subtitle = item.subtitle,
+                        caption = context.getString(R.string.home_hero_popular_ytm),
                         imageUrl = item.thumbnailUrl, item = item,
                     ),
                 )

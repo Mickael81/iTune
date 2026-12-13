@@ -126,6 +126,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -564,6 +565,8 @@ fun AppleSettingsScreen(
         }
     }
 
+    val configuration = LocalConfiguration.current
+    val localeTag = configuration.locales.toLanguageTags()
     val sections = remember(
         state,
         searchHistory.size,
@@ -582,6 +585,7 @@ fun AppleSettingsScreen(
         availableUpdate?.tag,
         latestRelease?.tag,
         isCheckingForUpdate,
+        localeTag,
     ) {
         buildSettingsSections(
             context = context,
@@ -763,20 +767,24 @@ fun AppleSettingsScreen(
                             .layerBackdrop(appBackdrop),
                     )
 
+                    val currentLocaleTag = LocalConfiguration.current.locales.toLanguageTags()
                     val recommendedItems = remember(
                         iShareSession,
                         iShareMode,
                         dynamicIslandConfig.enabled,
                         state.aodEnabled,
+                        currentLocaleTag,
                     ) {
                         listOf(
                             SettingsQuickPick(
                                 title = context.getString(R.string.settings_ishare),
                                 subtitle = if (iShareSession != null) {
-                                    val modeTag = if (iShareMode == IShareConnectionMode.LAN) "Wi-Fi LAN" else "Pairing Code"
-                                    "Live ($modeTag) • ${iShareSession?.code}"
+                                    val modeTag = context.getString(
+                                        if (iShareMode == IShareConnectionMode.LAN) R.string.settings_wifi_lan else R.string.settings_pairing_code
+                                    )
+                                    context.getString(R.string.settings_ishare_live, modeTag, iShareSession?.code.orEmpty())
                                 } else {
-                                    "Listen together via Pairing Code & Wi-Fi LAN"
+                                    context.getString(R.string.settings_ishare_subtitle)
                                 },
                                 iconRes = R.drawable.ic_settings_ishare,
                                 onClick = onOpenIShare,
@@ -784,7 +792,7 @@ fun AppleSettingsScreen(
                             SettingsQuickPick(
                                 title = context.getString(R.string.settings_dynamic_island),
                                 subtitle = if (dynamicIslandConfig.enabled && (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || android.provider.Settings.canDrawOverlays(context))) {
-                                    "Active floating pill controller"
+                                    context.getString(R.string.settings_dynamic_island_active)
                                 } else {
                                     context.getString(R.string.settings_floating_water_bubble_controller_outside_itune)
                                 },
@@ -793,94 +801,92 @@ fun AppleSettingsScreen(
                             ),
                             SettingsQuickPick(
                                 title = context.getString(R.string.settings_always_on_display),
-                                subtitle = if (state.aodEnabled) {
-                                    "StandBy clock & ambient screen enabled"
-                                } else {
-                                    "StandBy ambient clock & minimal battery burn"
-                                },
+                                subtitle = context.getString(
+                                    if (state.aodEnabled) R.string.settings_aod_enabled_sub else R.string.settings_aod_disabled_sub
+                                ),
                                 iconRes = R.drawable.ic_settings_animated_art,
                                 onClick = { showAodSettings = true },
                             ),
                         )
                     }
 
-                    val categoryItems = remember(festivalActive) {
+                    val categoryItems = remember(festivalActive, currentLocaleTag) {
                         listOf(
                             SettingsCategoryItem(
                                 id = "cat_audio_lab",
-                                title = "Audio Engine & Effects",
+                                title = context.getString(R.string.settings_audio_engine_effects),
                                 iconRes = R.drawable.ic_settings_equalizer,
                                 onClick = { openAudioLab(EnginePopupPage.MAIN, SettingsAudioLabTarget.DEFAULT) },
                             ),
                             SettingsCategoryItem(
                                 id = "cat_playback",
-                                title = "Playback & Quality",
+                                title = context.getString(R.string.settings_playback_quality),
                                 iconRes = R.drawable.ic_settings_lossless,
                                 onClick = { activeSectionId = "audio_playback" },
                             ),
                             SettingsCategoryItem(
                                 id = "cat_customisation",
-                                title = "Customisation & Glass",
+                                title = context.getString(R.string.settings_customisation_glass),
                                 iconRes = R.drawable.ic_settings_liquid_glass,
                                 onClick = { openCustomizationStudio("") },
                             ),
                             SettingsCategoryItem(
                                 id = "cat_widgets",
-                                title = "Widget Customisation",
+                                title = context.getString(R.string.settings_widget_customization),
                                 iconRes = R.drawable.ic_settings_animated_art,
                                 onClick = { showWidgetSettings = true },
                             ),
                             SettingsCategoryItem(
                                 id = "cat_lyrics",
-                                title = "Lyrics & Translation",
+                                title = context.getString(R.string.settings_lyrics_translation),
                                 iconRes = R.drawable.ic_settings_lyrics,
                                 onClick = { showLyricsSettings = true },
                             ),
                             SettingsCategoryItem(
                                 id = "cat_content",
-                                title = "Content",
+                                title = context.getString(R.string.settings_content),
                                 iconRes = R.drawable.ic_settings_content_language,
                                 onClick = { activeSectionId = "content_settings" },
                             ),
                             SettingsCategoryItem(
                                 id = "cat_downloads",
-                                title = "Downloads & Storage",
+                                title = context.getString(R.string.settings_downloads_storage),
                                 iconRes = R.drawable.ic_settings_downloads,
                                 onClick = { activeSectionId = "downloads_storage" },
                             ),
                             SettingsCategoryItem(
                                 id = "cat_library",
-                                title = "Library & Listening",
+                                title = context.getString(R.string.settings_library_listening),
                                 iconRes = R.drawable.ic_settings_history,
                                 onClick = { activeSectionId = "library_activity" },
                             ),
                             SettingsCategoryItem(
                                 id = "cat_backup",
-                                title = "Backup & Restore",
+                                title = context.getString(R.string.settings_backup_restore),
                                 iconRes = R.drawable.ic_settings_sync_library,
                                 onClick = { activeSectionId = "backup_restore" },
                             ),
                             SettingsCategoryItem(
                                 id = "cat_privacy",
-                                title = "Privacy & Proxy",
+                                title = context.getString(R.string.settings_privacy_proxy),
                                 iconRes = R.drawable.ic_settings_proxy,
                                 onClick = { activeSectionId = "privacy_card" },
                             ),
                             SettingsCategoryItem(
                                 id = "cat_general",
-                                title = "Notifications & General",
+                                title = context.getString(R.string.settings_notifications_general),
                                 iconRes = R.drawable.ic_settings_notifications,
                                 onClick = { activeSectionId = "notifications_general" },
                             ),
                             SettingsCategoryItem(
                                 id = "cat_dev_news",
-                                title = "Developer News",
+                                title = context.getString(R.string.settings_developer_news),
                                 iconRes = R.drawable.newspaper,
                                 onClick = { showDeveloperNews = true },
                             ),
                             SettingsCategoryItem(
                                 id = "cat_about",
-                                title = "About iTune",
+                                title = context.getString(R.string.settings_about_itune),
                                 iconRes = R.drawable.ic_itune_waves,
                                 onClick = { showAboutDialog = true },
                             ),
@@ -963,7 +969,7 @@ fun AppleSettingsScreen(
                                             }
                                             Spacer(Modifier.height(14.dp))
                                             Text(
-                                                text = "No Settings Found",
+                                                text = stringResource(R.string.settings_no_results_title),
                                                 fontFamily = LocalAppFontFamily.current,
                                                 color = Color.White,
                                                 fontSize = 17.sp,
@@ -971,7 +977,7 @@ fun AppleSettingsScreen(
                                             )
                                             Spacer(Modifier.height(6.dp))
                                             Text(
-                                                text = "No options matched \"$trimmedQuery\". Try searching Audio, Lyrics, Blur, or Avatar.",
+                                                text = stringResource(R.string.settings_no_results_subtitle, trimmedQuery),
                                                 fontFamily = LocalAppFontFamily.current,
                                                 color = Color(0xFF8E8E93),
                                                 fontSize = 14.sp,
@@ -986,7 +992,7 @@ fun AppleSettingsScreen(
                                                     .padding(horizontal = 20.dp, vertical = 10.dp),
                                             ) {
                                                 Text(
-                                                    text = "Clear Search",
+                                                    text = stringResource(R.string.settings_clear_search),
                                                     fontFamily = LocalAppFontFamily.current,
                                                     color = AppleMusicRed,
                                                     fontSize = 14.sp,
@@ -1158,7 +1164,7 @@ fun AppleSettingsScreen(
                         title = openSection.title,
                         collapse = subCollapse,
                         hazeState = hazeState,
-                        backLabel = "Settings",
+                        backLabel = stringResource(R.string.ui_settings),
                         onBack = {
                             haptics.play(Haptic.Tap)
                             activeSectionId = null
@@ -1733,7 +1739,7 @@ private fun SettingsSearchGlassTopBar(
                         )
                     }
                     Text(
-                        text = "Settings",
+                        text = stringResource(R.string.ui_settings),
                         fontFamily = fontFamily,
                         color = if (festivalActive) festivalColor else Color.White,
                         fontSize = 34.sp,
@@ -1766,7 +1772,7 @@ private fun SettingsSearchGlassTopBar(
             ) {
                 Icon(
                     imageVector = ITubeIcons.Search,
-                    contentDescription = "Search Settings",
+                    contentDescription = stringResource(R.string.settings_search_cd),
                     tint = Color.White.copy(alpha = 0.56f),
                     modifier = Modifier.size(18.dp),
                 )
@@ -1777,7 +1783,7 @@ private fun SettingsSearchGlassTopBar(
                 ) {
                     if (query.isEmpty()) {
                         Text(
-                            text = "Search settings...",
+                            text = stringResource(R.string.settings_search_placeholder),
                             fontFamily = fontFamily,
                             color = Color(0xFF8E8E93),
                             fontSize = 16.sp,
@@ -1818,7 +1824,7 @@ private fun SettingsSearchGlassTopBar(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Clear Search",
+                            contentDescription = stringResource(R.string.settings_clear_search),
                             tint = Color.White.copy(alpha = 0.85f),
                             modifier = Modifier.size(14.dp),
                         )
@@ -1862,7 +1868,7 @@ private fun SettingsRecommendedCard(
             .padding(horizontal = SettingsHorizontalPadding),
     ) {
         Text(
-            text = "RECOMMENDED",
+            text = stringResource(R.string.settings_recommended_header),
             fontFamily = fontFamily,
             color = Color(0xFF8E8E93),
             fontSize = 12.sp,
@@ -4029,7 +4035,7 @@ private fun buildSettingsSections(
             entries = listOf(
                 SettingsEntry.Action(
                     id = "audio_lab_studio",
-                    title = "Audio Lab Studio",
+                    title = context.getString(R.string.settings_audio_lab_studio),
                     subtitle = buildString {
                         if (audioEngine.bypassAllEffects) {
                             append("Pure Direct Bypass active")
@@ -4057,7 +4063,7 @@ private fun buildSettingsSections(
                     },
                     iconRes = R.drawable.ic_settings_equalizer,
                     keywords = listOf("audio engine", "sound effects", "audio lab", "studio", "equalizer", "fx", "reverb", "8d", "atmos", "spatial", "low-pass", "transition", "bit perfect", "autoeq"),
-                    trailingValue = "Open",
+                    trailingValue = context.getString(R.string.open),
                     onAction = { onOpenAudioEffect(EnginePopupPage.MAIN) },
                 ),
                 SettingsEntry.Action(
@@ -4341,7 +4347,7 @@ private fun buildSettingsSections(
         ),
     SettingsSection(
         id = "lyrics_translation",
-        title = "Lyrics & Translation",
+        title = context.getString(R.string.settings_lyrics_translation),
         entries = listOf(
             SettingsEntry.Action(
                 id = "lyrics_providers",
@@ -4358,8 +4364,8 @@ private fun buildSettingsSections(
             ),
             SettingsEntry.Toggle(
                 id = "lyrics_translation_enabled",
-                title = "AI Lyrics Translation",
-                subtitle = "Translate song lyrics line-by-line (${state.lyricsTranslationProvider})",
+                title = context.getString(R.string.settings_ai_lyrics_translation),
+                subtitle = context.getString(R.string.settings_ai_lyrics_translation_sub, state.lyricsTranslationProvider),
                 iconRes = R.drawable.ic_settings_lyrics,
                 keywords = listOf("lyrics", "translation", "translate", "ai", "openrouter", "gemini", "openai", "claude"),
                 checked = state.lyricsTranslationEnabled,
@@ -4367,12 +4373,12 @@ private fun buildSettingsSections(
             ),
             SettingsEntry.Picker(
                 id = "lyrics_translate_language",
-                title = "Lyrics Translation Language",
+                title = context.getString(R.string.settings_lyrics_translation_language),
                 subtitle = LyricsTranslationHelper.AiTranslationLanguages[state.lyricsTranslateLanguage] ?: state.lyricsTranslateLanguage,
                 iconRes = R.drawable.ic_settings_content_language,
                 keywords = listOf("lyrics", "translation", "translate", "language", "hinglish", "hindi", "english"),
                 currentValue = LyricsTranslationHelper.AiTranslationLanguages[state.lyricsTranslateLanguage] ?: state.lyricsTranslateLanguage,
-                description = "Select target language for AI-translated lyrics in Now Playing",
+                description = context.getString(R.string.settings_lyrics_translation_language_desc),
                 options = LyricsTranslationHelper.AiTranslationLanguages.entries.map { (code, label) ->
                     SettingsOptionChoice(label, code)
                 },
@@ -4385,13 +4391,13 @@ private fun buildSettingsSections(
             ),
             SettingsEntry.Picker(
                 id = "lyrics_translate_mode",
-                title = "Translation Mode",
+                title = context.getString(R.string.settings_translation_mode),
                 subtitle = LyricsTranslationHelper.TRANSLATION_MODES.firstOrNull { it.first == state.lyricsTranslateMode }?.second
                     ?: state.lyricsTranslateMode,
                 iconRes = R.drawable.ic_settings_lyrics,
                 keywords = listOf("lyrics", "translation", "mode", "literal", "hinglish", "romanized", "transcribed"),
                 currentValue = state.lyricsTranslateMode,
-                description = "Choose how AI translates or transliterates lyrics",
+                description = context.getString(R.string.settings_translation_mode_desc),
                 options = LyricsTranslationHelper.TRANSLATION_MODES.map { (mode, desc) ->
                     SettingsOptionChoice(mode, desc)
                 },
@@ -4401,8 +4407,8 @@ private fun buildSettingsSections(
             ),
             SettingsEntry.Toggle(
                 id = "lyrics_replace_original",
-                title = "Replace Original Lyrics",
-                subtitle = "Show only translated text instead of bilingual lines",
+                title = context.getString(R.string.settings_replace_original_lyrics),
+                subtitle = context.getString(R.string.settings_replace_original_lyrics_sub),
                 iconRes = R.drawable.ic_settings_lyrics,
                 keywords = listOf("lyrics", "replace", "original", "translation", "bilingual"),
                 checked = state.lyricsReplaceOriginal,
@@ -4410,11 +4416,13 @@ private fun buildSettingsSections(
             ),
             SettingsEntry.Action(
                 id = "lyrics_ai_setup",
-                title = "Translation API & Model Setup",
+                title = context.getString(R.string.settings_translation_api_setup),
                 subtitle = "${state.lyricsTranslationProvider} • ${state.lyricsTranslationModel.ifBlank { LyricsTranslationHelper.defaultModel(state.lyricsTranslationProvider) }}",
                 iconRes = R.drawable.ic_settings_lyrics,
                 keywords = listOf("api", "key", "gemini", "openai", "claude", "openrouter", "model", "prompt", "translation"),
-                trailingValue = if (state.lyricsTranslationApiKey.isNotBlank()) "Configured" else "Setup",
+                trailingValue = context.getString(
+                    if (state.lyricsTranslationApiKey.isNotBlank()) R.string.settings_configured else R.string.settings_setup
+                ),
                 onAction = onOpenLyricsSettings,
             ),
             SettingsEntry.Toggle(
@@ -4428,12 +4436,12 @@ private fun buildSettingsSections(
             ),
             SettingsEntry.Picker(
                 id = "lyrics_animation_style",
-                title = "Lyrics animation style",
+                title = context.getString(R.string.settings_lyrics_animation_style),
                 subtitle = "${SettingsStore.lyricsAnimationLabel(state.lyricsAnimationStyle)} • ${SettingsStore.lyricsAnimationSummary(state.lyricsAnimationStyle)}",
                 iconRes = R.drawable.ic_settings_lyrics,
                 keywords = listOf("lyrics", "animation", "style", "classic", "apple", "wave", "rise", "plain", "karaoke", "spring", "glow", "sing"),
                 currentValue = state.lyricsAnimationStyle,
-                description = "Choose how time-synced lyrics animate word by word during playback",
+                description = context.getString(R.string.settings_lyrics_animation_style_desc),
                 options = listOf(
                     SettingsOptionChoice(
                         SettingsStore.LYRICS_ANIM_APPLE,
@@ -4462,7 +4470,7 @@ private fun buildSettingsSections(
     ),
     SettingsSection(
         id = "content_settings",
-        title = "Content",
+        title = context.getString(R.string.settings_content),
         entries = listOf(
             SettingsEntry.Picker(
                 id = "content_language",
@@ -4513,27 +4521,31 @@ private fun buildSettingsSections(
         entries = listOfNotNull(
             SettingsEntry.Action(
                 id = "customization_studio",
-                title = "Now Playing & Liquid Glass Studio",
-                subtitle = "Live card previews • ${state.playerStyle} • ${state.coverCornerRadius}dp radius • Swipe & Gestures",
+                title = context.getString(R.string.settings_now_playing_glass_studio),
+                subtitle = context.getString(R.string.settings_now_playing_glass_studio_sub, state.playerStyle, state.coverCornerRadius),
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf(
                     "now playing", "liquid glass", "customization", "studio", "player style",
                     "cover rounding", "blur", "progressive blur", "element blur", "typography",
                     "font", "swipe", "gestures", "home card", "status bar", "canvas", "lyrics motion",
                 ),
-                trailingValue = "Open",
+                trailingValue = context.getString(R.string.open),
                 onAction = { onOpenCustomizationStudio("") },
             ),
             SettingsEntry.Action(
                 id = "swipes_gestures_studio",
-                title = "Swipes & Gestures Studio",
-                subtitle = "Swipe Right: ${SongSwipeAction.fromKey(state.swipeRightAction).title} · Swipe Left: ${SongSwipeAction.fromKey(state.swipeLeftAction).title}",
+                title = context.getString(R.string.settings_swipes_gestures_studio),
+                subtitle = context.getString(
+                    R.string.settings_swipes_gestures_studio_sub,
+                    SongSwipeAction.fromKey(state.swipeRightAction).title,
+                    SongSwipeAction.fromKey(state.swipeLeftAction).title,
+                ),
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf(
                     "swipe", "gestures", "swipe right", "swipe left", "play next", "queue",
                     "swipe down", "pull up", "mini player", "volume side",
                 ),
-                trailingValue = "Studio",
+                trailingValue = context.getString(R.string.settings_studio),
                 onAction = { onOpenCustomizationStudio("Swipe") },
             ),
             SettingsEntry.Toggle(
@@ -4730,8 +4742,8 @@ private fun buildSettingsSections(
             ),
             SettingsEntry.Toggle(
                 id = "disable_blur_effects",
-                title = "Disable blur effects",
-                subtitle = "Full black 3-dot popups, plain nav bar & mini player while keeping player & artist artwork",
+                title = context.getString(R.string.settings_disable_blur_effects),
+                subtitle = context.getString(R.string.settings_disable_blur_effects_sub),
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf("disable", "blur", "off", "black", "popup", "nav", "mini", "player", "glass"),
                 checked = state.disableBlurEffects,
@@ -4753,8 +4765,8 @@ private fun buildSettingsSections(
             ),
             SettingsEntry.Toggle(
                 id = "hide_status_bar",
-                title = "Hide status bar",
-                subtitle = "Hide the system status bar across the app without shifting screen layouts",
+                title = context.getString(R.string.settings_hide_status_bar),
+                subtitle = context.getString(R.string.settings_hide_status_bar_sub),
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf("status", "bar", "hide", "fullscreen", "notch", "top", "system", "clock", "battery"),
                 checked = state.hideStatusBar,
@@ -4762,8 +4774,8 @@ private fun buildSettingsSections(
             ),
             SettingsEntry.Toggle(
                 id = "hide_system_nav_in_player",
-                title = "Hide system navs in player",
-                subtitle = "Hide Android 3-button or gesture navigation bar inside the full player",
+                title = context.getString(R.string.settings_hide_system_nav_player),
+                subtitle = context.getString(R.string.settings_hide_system_nav_player_sub),
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf("navigation", "nav", "bar", "3 button", "gesture", "hide", "system", "player", "fullscreen", "minimise", "minimize"),
                 checked = state.hideSystemNavInPlayer,
@@ -4771,12 +4783,12 @@ private fun buildSettingsSections(
             ),
             SettingsEntry.Picker(
                 id = "switch_style",
-                title = "Switch style",
+                title = context.getString(R.string.settings_switch_style),
                 subtitle = SettingsStore.switchStyleSummary(state.switchStyle),
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf("switch", "toggle", "on", "off", "apple", "green", "dynamic", "pill", "style"),
                 currentValue = SettingsStore.switchStyleLabel(state.switchStyle),
-                description = "Choose the on/off switch style used across all screens, settings & popups",
+                description = context.getString(R.string.settings_switch_style_desc),
                 options = listOf(
                     SettingsOptionChoice(
                         SettingsStore.SWITCH_STYLE_APPLE,
@@ -4866,7 +4878,9 @@ private fun buildSettingsSections(
                 },
                 iconRes = R.drawable.ic_settings_downloads,
                 keywords = listOf("download", "path", "folder", "directory", "storage", "location", "songs", "offline"),
-                trailingValue = if (state.downloadedSongsPath.isBlank()) "Default" else "Custom",
+                trailingValue = context.getString(
+                    if (state.downloadedSongsPath.isBlank()) R.string.settings_default else R.string.settings_custom
+                ),
                 onAction = onOpenDownloadedSongsPath,
             ),
             SettingsEntry.Toggle(
@@ -4880,12 +4894,14 @@ private fun buildSettingsSections(
             ),
             SettingsEntry.Toggle(
                 id = "cache_lyrics_with_songs",
-                title = "Cache Lyrics",
-                subtitle = if (MusicCacheManager.cacheLyricsEnabled.value) {
-                    "Save lyrics offline whenever a song is cached"
-                } else {
-                    "Off · Only audio and artwork are cached"
-                },
+                title = context.getString(R.string.settings_cache_lyrics),
+                subtitle = context.getString(
+                    if (MusicCacheManager.cacheLyricsEnabled.value) {
+                        R.string.settings_cache_lyrics_on_sub
+                    } else {
+                        R.string.settings_cache_lyrics_off_sub
+                    }
+                ),
                 iconRes = R.drawable.ic_settings_lyrics,
                 keywords = listOf("cache", "lyrics", "offline", "songs", "lrc", "synced"),
                 checked = MusicCacheManager.cacheLyricsEnabled.value,
@@ -5260,7 +5276,7 @@ private fun buildSettingsSections(
     ),
     SettingsSection(
         id = "home_screen_widget",
-        title = "Widget Customisation",
+        title = context.getString(R.string.settings_widget_customization),
         entries = listOf(
             SettingsEntry.Action(
                 id = "widget_customization",
@@ -5268,7 +5284,7 @@ private fun buildSettingsSections(
                 subtitle = context.getString(R.string.settings_choose_a_size_preview_artwork_controls_and_widge),
                 iconRes = R.drawable.ic_settings_about,
                 keywords = listOf("widget", "home screen", "player", "artwork", "controls", "style", "customize"),
-                trailingValue = "Customize",
+                trailingValue = context.getString(R.string.settings_customize),
                 onAction = onOpenWidgetSettings,
             ),
         ),
@@ -5283,7 +5299,7 @@ private fun buildSettingsSections(
                 subtitle = context.getString(R.string.settings_encrypted_daily_backups_downloads_itune_backups),
                 iconRes = R.drawable.ic_settings_storage,
                 keywords = listOf("automatic", "daily", "backup", "password", "encrypted"),
-                trailingValue = "Configure",
+                trailingValue = context.getString(R.string.settings_configure),
                 onAction = onOpenAutoBackup,
             ),
             SettingsEntry.Action(
@@ -5292,7 +5308,7 @@ private fun buildSettingsSections(
                 subtitle = context.getString(R.string.settings_save_accounts_all_settings_audio_effects_library),
                 iconRes = R.drawable.ic_settings_storage,
                 keywords = listOf("backup", "export", "save", "encrypted", "account", "playlist", "history", "stats"),
-                trailingValue = "Create",
+                trailingValue = context.getString(R.string.ui_create),
                 onAction = onOpenBackup,
             ),
             SettingsEntry.Action(
@@ -5301,7 +5317,7 @@ private fun buildSettingsSections(
                 subtitle = context.getString(R.string.settings_restore_settings_audio_effects_accounts_or_libra),
                 iconRes = R.drawable.ic_settings_history,
                 keywords = listOf("restore", "import", "backup", "itune", "account", "library"),
-                trailingValue = "Choose File",
+                trailingValue = context.getString(R.string.settings_choose_file),
                 onAction = onOpenRestore,
             ),
         ),
@@ -5325,7 +5341,7 @@ private fun buildSettingsSections(
                 subtitle = context.getString(R.string.settings_remove_recent_queries_from_search),
                 iconRes = R.drawable.ic_settings_clear_history,
                 keywords = listOf("search", "recent", "queries", "clear", "delete", "privacy"),
-                trailingValue = if (searchHistoryCount == 0) "Empty" else "$searchHistoryCount saved",
+                trailingValue = if (searchHistoryCount == 0) context.getString(R.string.settings_empty) else context.getString(R.string.settings_saved_count, searchHistoryCount),
                 onAction = onClearSearchHistory,
             ),
             SettingsEntry.Toggle(
@@ -5343,7 +5359,7 @@ private fun buildSettingsSections(
                 subtitle = context.getString(R.string.settings_remove_playback_history_and_reset_taste_profile),
                 iconRes = R.drawable.ic_settings_history,
                 keywords = listOf("clear", "listening", "history", "reset", "privacy", "taste"),
-                trailingValue = "Clear",
+                trailingValue = context.getString(R.string.ui_clear),
                 onAction = onClearListeningHistory,
             ),
             SettingsEntry.Toggle(

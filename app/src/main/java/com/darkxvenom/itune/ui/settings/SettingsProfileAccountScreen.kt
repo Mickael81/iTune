@@ -934,7 +934,7 @@ fun SettingsProfileAccountScreen(
                                 onBack()
                             })
                             Text(
-                                text = "Settings",
+                                text = stringResource(R.string.ui_settings),
                                 fontFamily = fontFamily,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp,

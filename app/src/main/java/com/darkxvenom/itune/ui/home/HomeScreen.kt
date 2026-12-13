@@ -81,6 +81,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -234,6 +235,7 @@ fun HomeScreen(
     onAddNewAccount: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val uiLocaleTag = LocalConfiguration.current.locales.toLanguageTags()
     val availableUpdate by AppUpdateManager.availableUpdate.collectAsStateWithLifecycle()
     var dismissedUpdateTag by remember { mutableStateOf<String?>(null) }
     val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
@@ -265,14 +267,14 @@ fun HomeScreen(
     val tasteKey = remember(recentSongs, profileSongs) {
         "${recentSongs.firstOrNull()?.id}|${profileSongs.take(2).joinToString { it.id }}"
     }
-    LaunchedEffect(tasteKey) {
+    LaunchedEffect(tasteKey, uiLocaleTag) {
         HomeFeedRepository.refreshPersonal(context)
     }
 
     val spotifyLinked = settingsState.spotifySpdcToken.isNotBlank()
     val spotifyShelves by SpotifyHomeRepository.shelves.collectAsStateWithLifecycle()
-    LaunchedEffect(spotifyLinked) {
-        if (spotifyLinked) SpotifyHomeRepository.refresh() else SpotifyHomeRepository.clear()
+    LaunchedEffect(spotifyLinked, uiLocaleTag) {
+        if (spotifyLinked) SpotifyHomeRepository.refresh(context) else SpotifyHomeRepository.clear()
     }
     val hideExplicit = settingsState.hideExplicitContent
     val allHomePlaylistRefs = remember(personalizedPlaylists, featuredPlaylists, ytAccountState.isSignedIn) {
@@ -334,8 +336,8 @@ fun HomeScreen(
     val rollPreviewCovers = remember(rollPool) {
         rollPool.mapNotNull { it.thumbnailUrl }.distinct().take(6)
     }
-    val heroCards = remember(visibleRemote, visiblePersonal, newReleases, ytAccountState.isSignedIn) {
-        val live = HomeFeedRepository.buildHeroCards(visibleRemote, visiblePersonal, newReleases, ytAccountState.isSignedIn)
+    val heroCards = remember(visibleRemote, visiblePersonal, newReleases, ytAccountState.isSignedIn, uiLocaleTag) {
+        val live = HomeFeedRepository.buildHeroCards(context, visibleRemote, visiblePersonal, newReleases, ytAccountState.isSignedIn)
         if (live.isNotEmpty()) live else {
             MusicRepository.featuredCards.map { fc ->
                 HomeHeroCard(
@@ -779,11 +781,11 @@ fun HomeScreen(
                             ),
                         ) {
                             ContinueWithGoogleRedCard(
-                                title = "Continue with Google",
+                                title = stringResource(R.string.ui_continue_with_google),
                                 subtitlePhrases = listOf(
-                                    "Sync your YouTube Music playlists",
-                                    "Sync liked songs, artists & history",
-                                    "Personalize your feed in real time",
+                                    stringResource(R.string.home_google_sync_phrase_1),
+                                    stringResource(R.string.home_google_sync_phrase_2),
+                                    stringResource(R.string.home_google_sync_phrase_3),
                                 ),
                                 onClick = { showHomeGoogleLogin = true },
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
@@ -849,7 +851,7 @@ fun HomeScreen(
                             isLoading = feedLoading || heroCards.isEmpty() && !feedFailed,
                             isPortrait = isPortrait,
                             isApple = isApple,
-                            sectionTitle = "Top Picks for You",
+                            sectionTitle = stringResource(R.string.home_top_picks_for_you),
                             modifier = Modifier.padding(top = 4.dp),
                             onCardClick = { card -> onFeedItemClick(card.item, card.queue) },
                             onCardMenuClick = { card, offset -> onFeedItemMenuClick(card.item, offset) },
@@ -874,11 +876,11 @@ fun HomeScreen(
                             ),
                         ) {
                             ContinueWithGoogleRedCard(
-                                title = "Continue with Google",
+                                title = stringResource(R.string.ui_continue_with_google),
                                 subtitlePhrases = listOf(
-                                    "Sync your YouTube Music playlists",
-                                    "Sync liked songs, artists & history",
-                                    "Personalize your feed in real time",
+                                    stringResource(R.string.home_google_sync_phrase_1),
+                                    stringResource(R.string.home_google_sync_phrase_2),
+                                    stringResource(R.string.home_google_sync_phrase_3),
                                 ),
                                 onClick = { showHomeGoogleLogin = true },
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
@@ -2078,7 +2080,7 @@ private fun HomeFeedShelfRow(
                         MusicPlayerState.pendingArtistNav = PendingArtistNav(
                             browseId = "home_shelf:${shelf.key}",
                             name = title,
-                            subtitle = "${tracks.size} songs",
+                            subtitle = context.getString(R.string.home_songs_count, tracks.size),
                             thumbnailUrl = tracks.firstOrNull()?.thumbnailUrl,
                             initialType = BrowseType.PLAYLIST,
                             preloadedSongs = tracks,

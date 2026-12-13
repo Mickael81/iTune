@@ -549,12 +549,13 @@ fun LiveFeaturedHeroCarousel(
     modifier: Modifier = Modifier,
     isPortrait: Boolean = false,
     isApple: Boolean = false,
-    sectionTitle: String = "Top Picks for You",
+    sectionTitle: String = "",
     rollPreviewCovers: List<String> = emptyList(),
     onOpenRollPopup: (autoRoll: Boolean) -> Unit = {},
     onCardClick: (HomeHeroCard) -> Unit,
     onCardMenuClick: (HomeHeroCard, Offset) -> Unit = { _, _ -> },
 ) {
+    val resolvedSectionTitle = sectionTitle.ifBlank { stringResource(R.string.home_top_picks_for_you) }
     if (isPortrait || isApple) {
         Column(modifier = modifier.fillMaxWidth()) {
             Row(
@@ -564,7 +565,7 @@ fun LiveFeaturedHeroCarousel(
                     .padding(horizontal = 20.dp, vertical = 6.dp),
             ) {
                 Text(
-                    text = sectionTitle,
+                    text = resolvedSectionTitle,
                     style = TextStyle(
                         fontFamily = LocalAppFontFamily.current,
                         fontSize = 22.sp,
@@ -951,7 +952,7 @@ private fun LandscapeRollHeroCardItem(
             .clickable(onClick = onOpenPopup),
     ) {
         Text(
-            text = "GACHA HERE!",
+            text = stringResource(R.string.home_gacha_eyebrow),
             color = AppleTextSecondary,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
@@ -960,7 +961,7 @@ private fun LandscapeRollHeroCardItem(
         )
         Spacer(Modifier.height(2.dp))
         Text(
-            text = "Random plays",
+            text = stringResource(R.string.home_random_plays),
             color = AppleTextPrimary,
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
@@ -969,7 +970,7 @@ private fun LandscapeRollHeroCardItem(
         )
         Spacer(Modifier.height(1.dp))
         Text(
-            text = "Spin for a surprise pick from your mixes",
+            text = stringResource(R.string.home_random_plays_subtitle),
             color = AppleTextSecondary,
             fontSize = 15.sp,
             maxLines = 1,
@@ -1027,7 +1028,7 @@ private fun PortraitRollHeroCardItem(
                 .padding(horizontal = 18.dp, vertical = 18.dp),
         ) {
             Text(
-                text = "Gacha here!",
+                text = stringResource(R.string.home_gacha_eyebrow),
                 style = TextStyle(
                     fontFamily = LocalAppFontFamily.current,
                     fontWeight = FontWeight.Bold,
@@ -1038,7 +1039,7 @@ private fun PortraitRollHeroCardItem(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "Random plays",
+                text = stringResource(R.string.home_random_plays),
                 style = TextStyle(
                     fontFamily = LocalAppFontFamily.current,
                     fontWeight = FontWeight.Bold,
@@ -1064,7 +1065,7 @@ private fun AppleRollHeroCardItem(
 ) {
     Column(modifier = Modifier.width(AppleHeroWidth)) {
         Text(
-            text = "Gacha here!",
+            text = stringResource(R.string.home_gacha_eyebrow),
             style = TextStyle(
                 fontFamily = LocalAppFontFamily.current,
                 fontWeight = FontWeight.Medium,
@@ -1090,7 +1091,7 @@ private fun AppleRollHeroCardItem(
                     .padding(14.dp),
             ) {
                 Text(
-                    text = "Random plays",
+                    text = stringResource(R.string.home_random_plays),
                     style = TextStyle(
                         fontFamily = LocalAppFontFamily.current,
                         fontWeight = FontWeight.Bold,

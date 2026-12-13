@@ -439,7 +439,7 @@ fun FloatingNavBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AppleNavTabItem(
-                    label = "Home",
+                    label = stringResource(R.string.nav_home),
                     iconRes = R.drawable.ic_nav_home,
                     isHighlighted = !isSearchActive && (if (isHolding) hoveredIndex == 0 else selectedTab == NavTab.HOME),
                     isHolding = isHolding,
@@ -447,7 +447,7 @@ fun FloatingNavBar(
                 )
 
                 AppleNavTabItem(
-                    label = "New",
+                    label = stringResource(R.string.ui_new),
                     iconRes = R.drawable.ic_nav_new,
                     isHighlighted = !isSearchActive && (if (isHolding) hoveredIndex == 1 else selectedTab == NavTab.NEW),
                     isHolding = isHolding,
@@ -455,7 +455,7 @@ fun FloatingNavBar(
                 )
 
                 AppleNavTabItem(
-                    label = "Radio",
+                    label = stringResource(R.string.ui_radio),
                     iconRes = R.drawable.ic_nav_radio,
                     isHighlighted = !isSearchActive && (if (isHolding) hoveredIndex == 2 else selectedTab == NavTab.RADIO),
                     isHolding = isHolding,
@@ -463,7 +463,7 @@ fun FloatingNavBar(
                 )
 
                 AppleNavTabItem(
-                    label = "Library",
+                    label = stringResource(R.string.ui_library),
                     iconRes = R.drawable.ic_nav_library,
                     isHighlighted = !isSearchActive && (if (isHolding) hoveredIndex == 3 else selectedTab == NavTab.LIBRARY),
                     isHolding = isHolding,

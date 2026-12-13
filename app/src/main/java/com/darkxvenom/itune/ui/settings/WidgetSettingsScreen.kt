@@ -84,8 +84,8 @@ fun WidgetSettingsScreen(
     }
 
     LabSubSettingsScaffold(
-        title = "Widget Customisation",
-        backLabel = "Settings",
+        title = stringResource(R.string.settings_widget_customization),
+        backLabel = stringResource(R.string.ui_settings),
         hasMiniPlayer = hasMiniPlayer,
         onBack = {
             haptics.play(Haptic.Tap)
@@ -102,7 +102,7 @@ fun WidgetSettingsScreen(
 
         LabCard(padding = 16.dp) {
             Text(
-                text = "LIVE PREVIEW",
+                text = stringResource(R.string.widget_live_preview),
                 fontFamily = fontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 11.sp,
@@ -128,10 +128,10 @@ fun WidgetSettingsScreen(
             )
         }
 
-        LabSectionLabel("LAYOUT & THEME")
+        LabSectionLabel(stringResource(R.string.widget_layout_theme))
         LabCard(padding = 16.dp) {
             Text(
-                text = "SIZE",
+                text = stringResource(R.string.widget_size_label),
                 fontFamily = fontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 11.sp,
@@ -139,7 +139,11 @@ fun WidgetSettingsScreen(
                 color = LabColors.Secondary,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
-            val sizeOptions = listOf("Compact", "Standard", "Expanded")
+            val sizeOptions = listOf(
+                stringResource(R.string.widget_size_compact),
+                stringResource(R.string.widget_size_standard),
+                stringResource(R.string.widget_size_expanded),
+            )
             val sizeIdx = when (size) {
                 WidgetPreferences.SIZE_COMPACT -> 0
                 WidgetPreferences.SIZE_EXPANDED -> 2
@@ -163,7 +167,7 @@ fun WidgetSettingsScreen(
             Spacer(Modifier.height(16.dp))
 
             Text(
-                text = "APPEARANCE",
+                text = stringResource(R.string.widget_appearance_label),
                 fontFamily = fontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 11.sp,
@@ -171,7 +175,11 @@ fun WidgetSettingsScreen(
                 color = LabColors.Secondary,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
-            val styleOptions = listOf("Artwork", "Dark", "Light")
+            val styleOptions = listOf(
+                stringResource(R.string.widget_style_artwork),
+                stringResource(R.string.widget_style_dark),
+                stringResource(R.string.widget_style_light),
+            )
             val styleIdx = when (style) {
                 WidgetPreferences.STYLE_DARK -> 1
                 WidgetPreferences.STYLE_LIGHT -> 2
@@ -193,11 +201,11 @@ fun WidgetSettingsScreen(
             )
         }
 
-        LabSectionLabel("COMPONENTS")
+        LabSectionLabel(stringResource(R.string.widget_components_label))
         LabCard(padding = 14.dp) {
             LabToggleRow(
-                title = "Album artwork",
-                subtitle = "Show the current song cover",
+                title = stringResource(R.string.widget_album_artwork),
+                subtitle = stringResource(R.string.widget_album_artwork_sub),
                 checked = artwork,
                 onCheckedChange = {
                     haptics.play(if (it) Haptic.ToggleOn else Haptic.ToggleOff)
@@ -207,8 +215,8 @@ fun WidgetSettingsScreen(
                 },
             )
             LabToggleRow(
-                title = "Playback controls",
-                subtitle = "Play, pause, previous and next",
+                title = stringResource(R.string.widget_playback_controls),
+                subtitle = stringResource(R.string.widget_playback_controls_sub),
                 checked = controls,
                 onCheckedChange = {
                     haptics.play(if (it) Haptic.ToggleOn else Haptic.ToggleOff)
@@ -218,8 +226,8 @@ fun WidgetSettingsScreen(
                 },
             )
             LabToggleRow(
-                title = "Favorite button",
-                subtitle = "Like the current song directly from the widget",
+                title = stringResource(R.string.widget_favorite_button),
+                subtitle = stringResource(R.string.widget_favorite_button_sub),
                 checked = favorite,
                 onCheckedChange = {
                     haptics.play(if (it) Haptic.ToggleOn else Haptic.ToggleOff)
@@ -229,8 +237,8 @@ fun WidgetSettingsScreen(
                 },
             )
             LabToggleRow(
-                title = "Blurred artwork background",
-                subtitle = "Use a softened cover image behind the player",
+                title = stringResource(R.string.widget_blurred_artwork_bg),
+                subtitle = stringResource(R.string.widget_blurred_artwork_bg_sub),
                 checked = blurredArtwork,
                 onCheckedChange = {
                     haptics.play(if (it) Haptic.ToggleOn else Haptic.ToggleOff)

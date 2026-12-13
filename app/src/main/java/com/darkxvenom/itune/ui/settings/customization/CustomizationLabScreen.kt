@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.library.SettingsUiState
@@ -272,10 +274,10 @@ internal fun CustomizationLabScreen(
                 }
 
                 LabCollapsingTopBar(
-                    title = "Now Playing",
+                    title = stringResource(R.string.ui_now_playing),
                     collapse = collapse,
                     hazeState = hazeState,
-                    backLabel = "Settings",
+                    backLabel = stringResource(R.string.ui_settings),
                     horizontalPadding = CustomisePageMargin,
                     onBack = onBack,
                     modifier = Modifier.align(Alignment.TopCenter),

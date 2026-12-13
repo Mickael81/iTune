@@ -98,7 +98,7 @@ fun AlwaysOnDisplaySettingsScreen(
 
     LabSubSettingsScaffold(
         title = stringResource(R.string.ui_always_on_display),
-        backLabel = "Settings",
+        backLabel = stringResource(R.string.ui_settings),
         hasMiniPlayer = hasMiniPlayer,
         onBack = {
             haptics.play(Haptic.Tap)

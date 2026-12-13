@@ -11,6 +11,8 @@
 
 package com.darkxvenom.itune.data.spotify
 
+import android.content.Context
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.backend.MusicBackend
 import com.darkxvenom.itune.backend.MusicTrack
 import com.darkxvenom.itune.data.model.BrowseType
@@ -57,6 +59,7 @@ object SpotifyHomeRepository {
     private val matchCache = ConcurrentHashMap<String, MusicTrack>()
     private val gate = Semaphore(4)
     @Volatile private var loaded = false
+    @Volatile private var loadedLocaleTag: String? = null
 
     // YouTube track id → Spotify uri it was matched from, and the ids of the queue the user
     // started from Spotify data (these are logged to Spotify history, everything else to YouTube).
@@ -90,12 +93,15 @@ object SpotifyHomeRepository {
 
     fun clear() {
         loaded = false
+        loadedLocaleTag = null
         _shelves.value = emptyList()
     }
 
-    suspend fun refresh(force: Boolean = false) {
-        if (loaded && !force) return
+    suspend fun refresh(context: Context, force: Boolean = false) {
+        val localeTag = context.resources.configuration.locales.toLanguageTags()
+        if (loaded && loadedLocaleTag == localeTag && !force) return
         loaded = true
+        loadedLocaleTag = localeTag
         _loading.value = true
         try {
             coroutineScope {
@@ -105,28 +111,28 @@ object SpotifyHomeRepository {
                     if (s != null && s.items.isNotEmpty()) publish(s)
                 }
                 listOf(
-                    shelf("sp_top_tracks") { songShelf("sp_top_tracks", "Your Top Songs", "/me/top/tracks?limit=20&time_range=short_term", "items") { it } },
-                    shelf("sp_recent") { songShelf("sp_recent", "Recently Played on Spotify", "/me/player/recently-played?limit=30", "items") { it.obj("track") } },
-                    shelf("sp_liked") { songShelf("sp_liked", "Your Liked Songs", "/me/tracks?limit=20", "items") { it.obj("track") } },
+                    shelf("sp_top_tracks") { songShelf("sp_top_tracks", context.getString(R.string.spotify_home_your_top_songs), "/me/top/tracks?limit=20&time_range=short_term", "items") { it } },
+                    shelf("sp_recent") { songShelf("sp_recent", context.getString(R.string.spotify_home_recently_played), "/me/player/recently-played?limit=30", "items") { it.obj("track") } },
+                    shelf("sp_liked") { songShelf("sp_liked", context.getString(R.string.spotify_home_your_liked_songs), "/me/tracks?limit=20", "items") { it.obj("track") } },
                     shelf("sp_trending") {
                         if (homeJob.await() > 0) return@shelf null
                         val (_, tracks) = SpotifyLibrary.fetchPlaylistDetails(charts[0].first)
                         songItems(tracks.take(20))?.let {
-                            HomeFeedShelf("sp_trending", "Trending on Spotify", "Top 50 Global", it, HomeShelfGroup.TRENDING)
+                            HomeFeedShelf("sp_trending", context.getString(R.string.spotify_home_trending), "Top 50 Global", it, HomeShelfGroup.TRENDING)
                         }
                     },
-                    shelf("sp_charts") { if (homeJob.await() > 0) null else chartsShelf() },
-                    shelf("sp_top_artists") { artistShelf("sp_top_artists", "Your Top Artists", "/me/top/artists?limit=20") { it } },
-                    shelf("sp_following") { artistShelf("sp_following", "Artists You Follow", "/me/following?type=artist&limit=20") { it } },
+                    shelf("sp_charts") { if (homeJob.await() > 0) null else chartsShelf(context) },
+                    shelf("sp_top_artists") { artistShelf(context, "sp_top_artists", context.getString(R.string.home_your_top_artists), "/me/top/artists?limit=20") { it } },
+                    shelf("sp_following") { artistShelf(context, "sp_following", context.getString(R.string.spotify_home_following_artists), "/me/following?type=artist&limit=20") { it } },
                     shelf("sp_playlists") {
                         val items = SpotifyLibrary.playlists().filter { it.id != SpotifyLibrary.LIKED_ID }.take(20).map {
                             HomeFeedItem(HomeItemKind.PLAYLIST, it.name, it.owner.orEmpty(), it.imageUrl, browseId = "${PREFIX}playlist:${it.id}")
                         }
-                        HomeFeedShelf("sp_playlists", "Your Spotify Playlists", "", items)
+                        HomeFeedShelf("sp_playlists", context.getString(R.string.spotify_home_your_playlists), "", items)
                     },
-                    shelf("sp_new_releases") { if (homeJob.await() > 0) null else albumShelf("sp_new_releases", "New on Spotify", "/browse/new-releases?limit=20", "albums") { it } },
-                    shelf("sp_albums") { albumShelf("sp_albums", "Your Saved Albums", "/me/albums?limit=20", "items") { it.obj("album") } },
-                    shelf("sp_podcasts") { podcastShelf() },
+                    shelf("sp_new_releases") { if (homeJob.await() > 0) null else albumShelf("sp_new_releases", context.getString(R.string.spotify_home_new_releases), "/browse/new-releases?limit=20", "albums") { it } },
+                    shelf("sp_albums") { albumShelf("sp_albums", context.getString(R.string.spotify_home_saved_albums), "/me/albums?limit=20", "items") { it.obj("album") } },
+                    shelf("sp_podcasts") { podcastShelf(context) },
                 ).forEach { it.await() }
                 homeJob.await()
             }
@@ -273,12 +279,13 @@ object SpotifyHomeRepository {
         return m
     }
 
-    private suspend fun artistShelf(key: String, title: String, path: String, pick: (JsonObject) -> JsonObject?): HomeFeedShelf? {
+    private suspend fun artistShelf(context: Context, key: String, title: String, path: String, pick: (JsonObject) -> JsonObject?): HomeFeedShelf? {
         val root = SpotifyLibrary.restGet(path)
         val list = root.arr("items") ?: root.obj("artists")?.arr("items")
+        val artistLabel = context.getString(R.string.ui_artist)
         val items = list?.mapNotNull { (it as? JsonObject)?.let(pick) }?.mapNotNull { a ->
             val id = a.str("id") ?: return@mapNotNull null
-            HomeFeedItem(HomeItemKind.ARTIST, a.str("name").orEmpty(), "Artist", a.images(), browseId = "${PREFIX}artist:$id")
+            HomeFeedItem(HomeItemKind.ARTIST, a.str("name").orEmpty(), artistLabel, a.images(), browseId = "${PREFIX}artist:$id")
         }.orEmpty()
         return HomeFeedShelf(key, title, "", items)
     }
@@ -297,20 +304,20 @@ object SpotifyHomeRepository {
         return HomeFeedShelf(key, title, "", items, HomeShelfGroup.TRENDING.takeIf { key == "sp_new_releases" } ?: HomeShelfGroup.FEED)
     }
 
-    private suspend fun podcastShelf(): HomeFeedShelf? {
+    private suspend fun podcastShelf(context: Context): HomeFeedShelf? {
         val root = SpotifyLibrary.restGet("/me/shows?limit=20")
         val items = root.arr("items")?.mapNotNull { (it as? JsonObject)?.obj("show") }?.mapNotNull { s ->
             val id = s.str("id") ?: return@mapNotNull null
             HomeFeedItem(HomeItemKind.PODCAST, s.str("name").orEmpty(), s.str("publisher").orEmpty(), s.images(), browseId = "${PREFIX}show:$id")
         }.orEmpty()
-        return HomeFeedShelf("sp_podcasts", "Your Podcasts", "", items, HomeShelfGroup.PODCASTS)
+        return HomeFeedShelf("sp_podcasts", context.getString(R.string.spotify_home_your_podcasts), "", items, HomeShelfGroup.PODCASTS)
     }
 
-    private suspend fun chartsShelf(): HomeFeedShelf? = coroutineScope {
+    private suspend fun chartsShelf(context: Context): HomeFeedShelf? = coroutineScope {
         val items = charts.map { (id, name) ->
             async { HomeFeedItem(HomeItemKind.PLAYLIST, name, "Spotify", runCatching { SpotifyLibrary.cover(id) }.getOrNull(), browseId = "${PREFIX}playlist:$id") }
         }.map { it.await() }
-        HomeFeedShelf("sp_charts", "Spotify Charts", "", items, HomeShelfGroup.CHARTS)
+        HomeFeedShelf("sp_charts", context.getString(R.string.spotify_home_charts), "", items, HomeShelfGroup.CHARTS)
     }
 
     // ── Tap handling: Spotify entity → YouTube data ──────────────────────────

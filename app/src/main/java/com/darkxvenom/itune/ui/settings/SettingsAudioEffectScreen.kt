@@ -32,8 +32,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.audio.AudioEngineManager
 import com.darkxvenom.itune.audio.AudioOutputManager
 import com.darkxvenom.itune.audio.mixer.MixerStore
@@ -181,7 +183,7 @@ fun SettingsAudioEffectScreen(
     val backLabel = if (routeStack.size > 1) {
         routeStack[routeStack.size - 2].parentLabel()
     } else {
-        "Settings"
+        stringResource(R.string.ui_settings)
     }
 
     ITubeArtistTheme {

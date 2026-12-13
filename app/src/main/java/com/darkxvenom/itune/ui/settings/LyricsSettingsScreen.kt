@@ -183,7 +183,7 @@ fun LyricsSettingsScreen(
             ) {
                 // General display switch
                 item(key = "general_header") {
-                    LyricsSectionHeader(title = "PLAYBACK DISPLAY")
+                    LyricsSectionHeader(title = stringResource(R.string.lyrics_section_playback_display))
                 }
                 item(key = "general_card") {
                     LyricsUniformCard {
@@ -314,14 +314,14 @@ fun LyricsSettingsScreen(
                             Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Cache Lyrics",
+                                    text = stringResource(R.string.settings_cache_lyrics),
                                     color = Color.White,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "Automatically save lyrics offline when songs are cached",
+                                    text = stringResource(R.string.settings_cache_lyrics_settings_sub),
                                     color = AppleTextSecondary,
                                     fontSize = 12.sp,
                                     lineHeight = 15.sp,
@@ -343,7 +343,7 @@ fun LyricsSettingsScreen(
                         )
                         LyricsActionRow(
                             icon = Icons.Rounded.AutoAwesome,
-                            title = "Lyrics Animation Style",
+                            title = stringResource(R.string.settings_lyrics_animation_style),
                             value = SettingsStore.lyricsAnimationLabel(settingsState.lyricsAnimationStyle),
                             onClick = {
                                 haptics.play(Haptic.Select)
@@ -422,7 +422,7 @@ fun LyricsSettingsScreen(
                 // AI Lyrics Translation Section
                 item(key = "ai_translation_header") {
                     Spacer(modifier = Modifier.height(20.dp))
-                    LyricsSectionHeader(title = "AI LYRICS TRANSLATION")
+                    LyricsSectionHeader(title = stringResource(R.string.lyrics_section_ai_translation))
                 }
 
                 item(key = "ai_translation_card") {
@@ -452,7 +452,7 @@ fun LyricsSettingsScreen(
                                 Spacer(modifier = Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Enable Lyrics Translation",
+                                        text = stringResource(R.string.lyrics_enable_translation),
                                         color = Color.White,
                                         fontSize = 15.5.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -491,7 +491,7 @@ fun LyricsSettingsScreen(
                             // Provider selector row
                             LyricsActionRow(
                                 icon = Icons.Rounded.SmartToy,
-                                title = "AI Provider",
+                                title = stringResource(R.string.lyrics_ai_provider),
                                 value = currentProviderLabel,
                                 onClick = {
                                     haptics.play(Haptic.Select)
@@ -514,7 +514,7 @@ fun LyricsSettingsScreen(
                             }
                             LyricsActionRow(
                                 icon = Icons.Rounded.Key,
-                                title = "API Key",
+                                title = stringResource(R.string.lyrics_api_key),
                                 value = keyPreview,
                                 valueColor = if (hasKey) AppleTextSecondary else Color(0xFFFF9F0A),
                                 onClick = {
@@ -534,11 +534,11 @@ fun LyricsSettingsScreen(
                             val urlPreview = if (hasCustomUrl) {
                                 settingsState.lyricsTranslationBaseUrl
                             } else {
-                                "Default"
+                                stringResource(R.string.settings_default)
                             }
                             LyricsActionRow(
                                 icon = Icons.Rounded.Link,
-                                title = "Base URL",
+                                title = stringResource(R.string.lyrics_base_url),
                                 value = urlPreview,
                                 onClick = {
                                     haptics.play(Haptic.Select)
@@ -558,7 +558,7 @@ fun LyricsSettingsScreen(
                             }
                             LyricsActionRow(
                                 icon = Icons.Rounded.SmartToy,
-                                title = "Model",
+                                title = stringResource(R.string.lyrics_model),
                                 value = if (settingsState.lyricsTranslationModel.isBlank()) "$effectiveModel (default)" else effectiveModel,
                                 onClick = {
                                     haptics.play(Haptic.Select)
@@ -577,7 +577,7 @@ fun LyricsSettingsScreen(
                                 ?: settingsState.lyricsTranslateLanguage
                             LyricsActionRow(
                                 icon = Icons.Rounded.Language,
-                                title = "Target Language",
+                                title = stringResource(R.string.lyrics_target_language),
                                 value = currentLangName,
                                 onClick = {
                                     haptics.play(Haptic.Select)
@@ -594,7 +594,7 @@ fun LyricsSettingsScreen(
                             // Translation Mode row
                             LyricsActionRow(
                                 icon = Icons.Rounded.Translate,
-                                title = "Translation Mode",
+                                title = stringResource(R.string.settings_translation_mode),
                                 value = settingsState.lyricsTranslateMode,
                                 onClick = {
                                     haptics.play(Haptic.Select)
@@ -610,10 +610,12 @@ fun LyricsSettingsScreen(
 
                             // Translation Prompt row
                             val hasCustomPrompt = settingsState.lyricsTranslationCustomPrompt.isNotBlank()
-                            val promptPreview = if (hasCustomPrompt) "Custom Prompt" else "Default"
+                            val promptPreview = stringResource(
+                                if (hasCustomPrompt) R.string.settings_custom else R.string.settings_default
+                            )
                             LyricsActionRow(
                                 icon = Icons.Rounded.Edit,
-                                title = "Custom Prompt Instructions",
+                                title = stringResource(R.string.lyrics_custom_prompt),
                                 value = promptPreview,
                                 onClick = {
                                     haptics.play(Haptic.Select)
@@ -739,10 +741,10 @@ fun LyricsSettingsScreen(
             )
 
             LabCollapsingTopBar(
-                title = "Lyrics & Translation",
+                title = stringResource(R.string.settings_lyrics_translation),
                 collapse = collapse,
                 hazeState = hazeState,
-                backLabel = "Settings",
+                backLabel = stringResource(R.string.ui_settings),
                 onBack = {
                     haptics.play(Haptic.Tap)
                     onBack()

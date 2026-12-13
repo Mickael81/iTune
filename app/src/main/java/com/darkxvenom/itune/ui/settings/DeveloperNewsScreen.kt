@@ -390,7 +390,7 @@ private fun DeveloperNewsListContent(
             title = stringResource(R.string.ui_news_from_dev),
             collapse = collapse,
             hazeState = hazeState,
-            backLabel = "Settings",
+            backLabel = stringResource(R.string.ui_settings),
             onBack = onBack,
             modifier = Modifier.align(Alignment.TopCenter),
             actions = {
