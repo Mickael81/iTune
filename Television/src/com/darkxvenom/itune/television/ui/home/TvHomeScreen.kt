@@ -135,7 +135,7 @@ fun TvHomeScreen(
     val hideExplicit = settingsState.hideExplicitContent
 
     val heroCards = remember(remoteShelves, personalShelves, newReleases, ytAccountState.isSignedIn) {
-        val live = HomeFeedRepository.buildHeroCards(remoteShelves, personalShelves, newReleases, ytAccountState.isSignedIn)
+        val live = HomeFeedRepository.buildHeroCards(context, remoteShelves, personalShelves, newReleases, ytAccountState.isSignedIn)
         if (live.isNotEmpty()) live else {
             MusicRepository.featuredCards.map { fc ->
                 HomeHeroCard(

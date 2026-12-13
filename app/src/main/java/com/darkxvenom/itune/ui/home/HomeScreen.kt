@@ -2066,6 +2066,7 @@ private fun HomeFeedShelfRow(
     when {
         shelf.isSongShelf -> {
             val tracks = remember(shelf) { shelf.items.mapNotNull { it.toMusicTrack() } }
+            val songsCountLabel = stringResource(R.string.home_songs_count, tracks.size)
             val title = if (shelf.strapline.isBlank()) {
                 shelf.title
             } else {
@@ -2080,7 +2081,7 @@ private fun HomeFeedShelfRow(
                         MusicPlayerState.pendingArtistNav = PendingArtistNav(
                             browseId = "home_shelf:${shelf.key}",
                             name = title,
-                            subtitle = context.getString(R.string.home_songs_count, tracks.size),
+                            subtitle = songsCountLabel,
                             thumbnailUrl = tracks.firstOrNull()?.thumbnailUrl,
                             initialType = BrowseType.PLAYLIST,
                             preloadedSongs = tracks,
