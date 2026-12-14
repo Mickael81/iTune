@@ -1,14 +1,18 @@
 /**
- * iTune Live Music Shelves (Best New Songs + New This Week)
- * Fetches real live charts via public CORS-enabled endpoints (itunes.apple.com RSS)
- * with region detection + US fallback, horizontal arrow controls, and live audio preview.
+ * iTune Live Music Shelves (Best New Songs, New This Week, Trending Artists, Trending Videos)
+ * Fetches real live public chart data (CORS-enabled itunes.apple.com RSS + lookup previews),
+ * supports interactive category/region pills, horizontal arrows, and dynamic ScrollCard hooks.
  */
 (() => {
   'use strict';
 
   const songsTrackEl = document.getElementById('live-songs-grid');
   const albumsTrackEl = document.getElementById('live-albums-grid');
-  if (!songsTrackEl && !albumsTrackEl) return;
+  const artistsTrackEl = document.getElementById('live-artists-grid');
+  const videosTrackEl = document.getElementById('live-videos-grid');
+  const filterButtons = Array.from(document.querySelectorAll('[data-chart-filter]'));
+
+  if (!songsTrackEl && !albumsTrackEl && !artistsTrackEl && !videosTrackEl) return;
 
   const SUPPORTED_COUNTRIES = new Set(['us', 'gb', 'in', 'ca', 'au', 'de', 'fr', 'jp', 'kr', 'br', 'mx']);
   let previewAudio = null;
@@ -23,58 +27,66 @@
     return 'us';
   }
 
-  function scaleArtwork(url, size) {
+  function scaleArtwork(url, w, h) {
     if (!url || typeof url !== 'string') return '';
-    return url.replace(/\/\d+x\d+bb(\.(?:jpg|png|webp))$/i, `/${size}x${size}bb.jpg`);
+    const height = h || w;
+    return url.replace(/\/\d+x\d+bb(\.(?:jpg|png|webp))$/i, `/${w}x${height}bb.jpg`);
   }
 
-  function parseRssEntries(data, isAlbum) {
+  function parseRssEntries(data, imgW, imgH) {
     const entries = data && data.feed && Array.isArray(data.feed.entry) ? data.feed.entry : [];
-    return entries.map((entry) => {
-      const id = entry?.id?.attributes?.['im:id'] || '';
-      const rawTitle = entry?.['im:name']?.label || entry?.title?.label || '';
-      const rawArtist = entry?.['im:artist']?.label || '';
-      const images = Array.isArray(entry?.['im:image']) ? entry['im:image'] : [];
-      const bestImg = images.length ? images[images.length - 1]?.label : '';
-      const rating = (entry?.['im:contentAdvisoryRating']?.label || '').toLowerCase();
-      const isExplicit = rating === 'explicit';
-      return {
-        id,
-        title: rawTitle,
-        artist: rawArtist,
-        artwork: scaleArtwork(bestImg, isAlbum ? 440 : 180),
-        explicit: isExplicit,
-        ytUrl: `https://music.youtube.com/search?q=${encodeURIComponent(`${rawTitle} ${rawArtist}`.trim())}`,
-      };
-    }).filter((item) => item.title);
+    return entries
+      .map((entry) => {
+        const id = entry?.id?.attributes?.['im:id'] || '';
+        const rawTitle = entry?.['im:name']?.label || entry?.title?.label || '';
+        const rawArtist = entry?.['im:artist']?.label || '';
+        const images = Array.isArray(entry?.['im:image']) ? entry['im:image'] : [];
+        const bestImg = images.length ? images[images.length - 1]?.label : '';
+        const rating = (entry?.['im:contentAdvisoryRating']?.label || '').toLowerCase();
+        const isExplicit = rating === 'explicit';
+        const genre = entry?.category?.attributes?.label || '';
+        return {
+          id,
+          title: rawTitle,
+          artist: rawArtist,
+          genre,
+          artwork: scaleArtwork(bestImg, imgW, imgH),
+          explicit: isExplicit,
+          ytUrl: `https://music.youtube.com/search?q=${encodeURIComponent(`${rawTitle} ${rawArtist}`.trim())}`,
+          ytArtistUrl: `https://music.youtube.com/search?q=${encodeURIComponent(rawArtist.trim())}`,
+        };
+      })
+      .filter((item) => item.title);
   }
 
-  async function fetchFeed(type, country, limit) {
-    const url = `https://itunes.apple.com/${country}/rss/${type}/limit=${limit}/explicit=true/json`;
+  async function fetchFeed(type, country, limit, genreId) {
+    const genreSegment = genreId ? `/genre=${genreId}` : '';
+    const url = `https://itunes.apple.com/${country}/rss/${type}/limit=${limit}${genreSegment}/explicit=true/json`;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
   }
 
-  async function fetchChartItems(type, limit, isAlbum) {
-    const country = detectCountry();
+  async function fetchChartItems(type, limit, imgW, imgH, opts = {}) {
+    const country = opts.country || detectCountry();
+    const genreId = opts.genreId || '';
     try {
-      const data = await fetchFeed(type, country, limit);
-      const parsed = parseRssEntries(data, isAlbum);
+      const data = await fetchFeed(type, country, limit, genreId);
+      const parsed = parseRssEntries(data, imgW, imgH);
       if (parsed.length > 0) return parsed;
     } catch (_) {}
 
     if (country !== 'us') {
-      const fallback = await fetchFeed(type, 'us', limit);
-      return parseRssEntries(fallback, isAlbum);
+      const fallback = await fetchFeed(type, 'us', limit, genreId);
+      return parseRssEntries(fallback, imgW, imgH);
     }
     return [];
   }
 
   function clearPlayingState() {
-    document.querySelectorAll('.yt-song-item.is-playing, .yt-album-card.is-playing').forEach((el) => {
-      el.classList.remove('is-playing');
-    });
+    document
+      .querySelectorAll('.yt-song-item.is-playing, .yt-album-card.is-playing, .yt-video-card.is-playing')
+      .forEach((el) => el.classList.remove('is-playing'));
   }
 
   function stopHeroAudioIfAny() {
@@ -138,13 +150,21 @@
     return badge;
   }
 
+  function refreshScrollMotion() {
+    if (typeof window.__refreshScrollCards === 'function') {
+      window.__refreshScrollCards();
+    }
+  }
+
   function renderSongs(items) {
     if (!songsTrackEl) return;
     songsTrackEl.innerHTML = '';
 
-    items.forEach((item) => {
+    items.forEach((item, index) => {
       const card = document.createElement('div');
       card.className = 'yt-song-item';
+      card.setAttribute('data-scroll-card', '');
+      card.setAttribute('data-card-index', String(index));
       card.setAttribute('role', 'button');
       card.setAttribute('tabindex', '0');
       card.setAttribute('aria-label', `${item.title} by ${item.artist}`);
@@ -203,9 +223,11 @@
     if (!albumsTrackEl) return;
     albumsTrackEl.innerHTML = '';
 
-    items.forEach((item) => {
+    items.forEach((item, index) => {
       const card = document.createElement('a');
       card.className = 'yt-album-card';
+      card.setAttribute('data-scroll-card', '');
+      card.setAttribute('data-card-index', String(index));
       card.href = item.ytUrl;
       card.target = '_blank';
       card.rel = 'noopener noreferrer';
@@ -237,6 +259,106 @@
     });
   }
 
+  function renderArtists(songs, albums) {
+    if (!artistsTrackEl) return;
+    const seen = new Set();
+    const artists = [];
+    const combined = [...songs, ...albums];
+
+    for (const item of combined) {
+      const primaryName = (item.artist || '').split(/,|&|feat\.|ft\.| x /i)[0].trim();
+      const key = primaryName.toLowerCase();
+      if (!key || seen.has(key) || /various artists/i.test(primaryName)) continue;
+      seen.add(key);
+      artists.push({
+        name: primaryName,
+        sub: item.genre || 'Trending Artist',
+        artwork: scaleArtwork(item.artwork, 360, 360),
+        url: `https://music.youtube.com/search?q=${encodeURIComponent(primaryName)}`,
+      });
+      if (artists.length >= 16) break;
+    }
+
+    artistsTrackEl.innerHTML = '';
+    artists.forEach((artist, index) => {
+      const card = document.createElement('a');
+      card.className = 'yt-artist-card';
+      card.setAttribute('data-scroll-card', '');
+      card.setAttribute('data-card-index', String(index));
+      card.href = artist.url;
+      card.target = '_blank';
+      card.rel = 'noopener noreferrer';
+      card.setAttribute('aria-label', `${artist.name} on YouTube Music`);
+
+      const avatar = document.createElement('div');
+      avatar.className = 'yt-artist-avatar';
+      const img = document.createElement('img');
+      img.src = artist.artwork;
+      img.alt = artist.name;
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      avatar.appendChild(img);
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'yt-artist-name';
+      nameEl.textContent = artist.name;
+
+      const subEl = document.createElement('div');
+      subEl.className = 'yt-artist-sub';
+      subEl.textContent = artist.sub;
+
+      card.append(avatar, nameEl, subEl);
+      artistsTrackEl.appendChild(card);
+    });
+  }
+
+  function renderVideos(items) {
+    if (!videosTrackEl) return;
+    videosTrackEl.innerHTML = '';
+
+    items.forEach((item, index) => {
+      const card = document.createElement('a');
+      card.className = 'yt-video-card';
+      card.setAttribute('data-scroll-card', '');
+      card.setAttribute('data-card-index', String(index));
+      card.href = item.ytUrl;
+      card.target = '_blank';
+      card.rel = 'noopener noreferrer';
+      card.setAttribute('aria-label', `${item.title} music video by ${item.artist}`);
+
+      const thumb = document.createElement('div');
+      thumb.className = 'yt-video-thumb';
+      const img = document.createElement('img');
+      img.src = item.artwork;
+      img.alt = `${item.title} music video`;
+      img.loading = 'lazy';
+      img.decoding = 'async';
+
+      const playIcon = document.createElement('span');
+      playIcon.className = 'yt-video-play';
+      playIcon.setAttribute('aria-hidden', 'true');
+      playIcon.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg>';
+
+      thumb.append(img, playIcon);
+
+      const titleRow = document.createElement('div');
+      titleRow.className = 'yt-title-row';
+      const title = document.createElement('span');
+      title.className = 'yt-item-title';
+      title.textContent = item.title;
+      titleRow.appendChild(title);
+      if (item.explicit) titleRow.appendChild(createExplicitBadge());
+
+      const artist = document.createElement('div');
+      artist.className = 'yt-item-artist';
+      artist.textContent = item.artist;
+
+      card.append(thumb, titleRow, artist);
+      videosTrackEl.appendChild(card);
+    });
+  }
+
   function wireShelfArrows() {
     document.querySelectorAll('[data-shelf-nav]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -250,15 +372,20 @@
     });
   }
 
-  async function init() {
-    wireShelfArrows();
+  async function loadAllShelves(opts = {}) {
     try {
-      const [songs, albums] = await Promise.all([
-        fetchChartItems('topsongs', 24, false),
-        fetchChartItems('topalbums', 16, true),
+      const [songs, albums, videos] = await Promise.all([
+        fetchChartItems('topsongs', 24, 180, 180, opts),
+        fetchChartItems('topalbums', 18, 440, 440, opts),
+        fetchChartItems('topmusicvideos', 16, 480, 360, opts),
       ]);
+
       if (songs.length) renderSongs(songs);
       if (albums.length) renderAlbums(albums);
+      if (songs.length || albums.length) renderArtists(songs, albums);
+      if (videos.length) renderVideos(videos);
+
+      refreshScrollMotion();
     } catch (_) {
       if (songsTrackEl && !songsTrackEl.children.length) {
         songsTrackEl.innerHTML = '<p class="yt-shelf-empty">Unable to reach public chart feeds right now.</p>';
@@ -267,6 +394,40 @@
         albumsTrackEl.innerHTML = '<p class="yt-shelf-empty">Unable to reach public release feeds right now.</p>';
       }
     }
+  }
+
+  function wireFilterPills() {
+    filterButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        filterButtons.forEach((b) => {
+          b.classList.remove('is-active');
+          b.setAttribute('aria-pressed', 'false');
+        });
+        btn.classList.add('is-active');
+        btn.setAttribute('aria-pressed', 'true');
+
+        const mode = btn.getAttribute('data-chart-filter') || 'all';
+        if (mode === 'in') {
+          loadAllShelves({ country: 'in' });
+        } else if (mode === 'us') {
+          loadAllShelves({ country: 'us' });
+        } else if (mode === 'pop') {
+          loadAllShelves({ genreId: '14' });
+        } else if (mode === 'hiphop') {
+          loadAllShelves({ genreId: '18' });
+        } else if (mode === 'electronic') {
+          loadAllShelves({ genreId: '7' });
+        } else {
+          loadAllShelves({});
+        }
+      });
+    });
+  }
+
+  function init() {
+    wireShelfArrows();
+    wireFilterPills();
+    loadAllShelves({});
   }
 
   if (document.readyState === 'loading') {

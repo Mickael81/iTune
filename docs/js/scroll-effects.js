@@ -26,7 +26,13 @@
   const manifestoBand = document.querySelector('.manifesto-band');
   const manifestoRowOne = document.querySelector('.manifesto-row--one');
   const manifestoRowTwo = document.querySelector('.manifesto-row--two');
-  const scrollCards = Array.from(document.querySelectorAll('[data-scroll-card]'));
+  let scrollCards = Array.from(document.querySelectorAll('[data-scroll-card]'));
+
+  function refreshScrollCards() {
+    scrollCards = Array.from(document.querySelectorAll('[data-scroll-card]'));
+    updateScrollEffects();
+  }
+  window.__refreshScrollCards = refreshScrollCards;
 
   let lenis = null;
   let rafId = 0;
@@ -346,16 +352,19 @@
       for (let i = 0; i < scrollCards.length; i++) {
         const card = scrollCards[i];
         const rect = card.getBoundingClientRect();
-        if (rect.bottom < -120 || rect.top > vh + 120) continue;
+        if (rect.bottom < -140 || rect.top > vh + 140) continue;
 
-        const enter = Math.min(1, Math.max(0, (vh - rect.top) / Math.max(180, vh * 0.42)));
+        const cardIdx = parseInt(card.getAttribute('data-card-index') || String(i), 10);
+        const cascadeDelay = Math.min(0.24, (cardIdx % 5) * 0.045);
+        const rawEnter = (vh - rect.top) / Math.max(180, vh * 0.44);
+        const enter = Math.min(1, Math.max(0, (rawEnter - cascadeDelay) / (1 - cascadeDelay)));
         const eased = 1 - Math.pow(1 - enter, 2.2);
-        const baseLift = (1 - eased) * 26;
+        const baseLift = (1 - eased) * 28;
         const parallaxShift = desktop
-          ? ((rect.top + rect.height / 2 - vh / 2) / vh) * (i % 2 === 0 ? -14 : 14)
+          ? ((rect.top + rect.height / 2 - vh / 2) / vh) * (cardIdx % 2 === 0 ? -12 : 12)
           : 0;
-        const scale = 0.96 + eased * 0.04;
-        const opacity = 0.68 + eased * 0.32;
+        const scale = 0.94 + eased * 0.06;
+        const opacity = 0.56 + eased * 0.44;
 
         card.style.setProperty('--sc-y', `${(baseLift + parallaxShift).toFixed(1)}px`);
         card.style.setProperty('--sc-scale', scale.toFixed(4));

@@ -6,10 +6,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0D0D24">
   <link rel="icon" href="./images/ic-itune-waves.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./css/CardSwap.css?v=20261214-charts">
-  <link rel="stylesheet" href="./css/SpecularButton.css?v=20261214-charts">
-  <link rel="stylesheet" href="./css/release-modal.css?v=20261214-charts">
-  <link rel="stylesheet" href="./css/scroll-effect.css?v=20261214-charts">
+  <link rel="stylesheet" href="./css/CardSwap.css?v=20261214-ytmore">
+  <link rel="stylesheet" href="./css/SpecularButton.css?v=20261214-ytmore">
+  <link rel="stylesheet" href="./css/release-modal.css?v=20261214-ytmore">
+  <link rel="stylesheet" href="./css/scroll-effect.css?v=20261214-ytmore">
   <title>iTune — Android Music Player with Synchronized Lyrics</title>
   <meta name="description" content="Discover iTune, an open-source Android music player with synchronized lyrics, offline listening, an equalizer, radio, and a customizable full-screen player.">
   <meta name="robots" content="index, follow, max-image-preview:large">
@@ -1759,11 +1759,26 @@
             </div>
           </section>
 
-          <!-- Live Public Charts Showcase (Best New Songs + New This Week) -->
-          <section class="yt-charts-section" id="live-music" data-scroll-card aria-label="Live trending songs and releases">
-            <div class="yt-shelf">
+          <!-- Live Public Charts Showcase (Best New Songs + New This Week + Trending Artists + Videos) -->
+          <section class="yt-charts-section" id="live-music" aria-label="Live trending songs, artists, videos, and releases">
+            <div class="yt-charts-topbar" data-scroll-card>
+              <div>
+                <p class="yt-charts-kicker">Live Catalog Feed</p>
+                <h2 class="yt-charts-heading">Trending across music charts</h2>
+              </div>
+              <div class="yt-filter-pills" role="group" aria-label="Filter music charts">
+                <button class="yt-filter-pill is-active" type="button" data-chart-filter="all" aria-pressed="true">All Charts</button>
+                <button class="yt-filter-pill" type="button" data-chart-filter="pop" aria-pressed="false">Pop</button>
+                <button class="yt-filter-pill" type="button" data-chart-filter="hiphop" aria-pressed="false">Hip-Hop &amp; Rap</button>
+                <button class="yt-filter-pill" type="button" data-chart-filter="electronic" aria-pressed="false">Electronic</button>
+                <button class="yt-filter-pill" type="button" data-chart-filter="in" aria-pressed="false">India</button>
+                <button class="yt-filter-pill" type="button" data-chart-filter="us" aria-pressed="false">Global US</button>
+              </div>
+            </div>
+
+            <div class="yt-shelf" data-scroll-card>
               <div class="yt-shelf-header">
-                <h2 class="yt-shelf-title">Best New Songs</h2>
+                <h3 class="yt-shelf-title">Best New Songs</h3>
                 <div class="yt-shelf-arrows">
                   <button class="yt-arrow-btn" type="button" data-shelf-nav data-target="live-songs-grid" data-dir="prev" aria-label="Previous songs">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
@@ -1778,9 +1793,9 @@
               </div>
             </div>
 
-            <div class="yt-shelf">
+            <div class="yt-shelf" data-scroll-card>
               <div class="yt-shelf-header">
-                <h2 class="yt-shelf-title">New This Week</h2>
+                <h3 class="yt-shelf-title">New This Week</h3>
                 <div class="yt-shelf-arrows">
                   <button class="yt-arrow-btn" type="button" data-shelf-nav data-target="live-albums-grid" data-dir="prev" aria-label="Previous releases">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
@@ -1792,6 +1807,40 @@
               </div>
               <div class="yt-albums-grid" id="live-albums-grid" aria-live="polite">
                 <p class="yt-shelf-empty">Loading new releases…</p>
+              </div>
+            </div>
+
+            <div class="yt-shelf" data-scroll-card>
+              <div class="yt-shelf-header">
+                <h3 class="yt-shelf-title">Trending Artists</h3>
+                <div class="yt-shelf-arrows">
+                  <button class="yt-arrow-btn" type="button" data-shelf-nav data-target="live-artists-grid" data-dir="prev" aria-label="Previous artists">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                  </button>
+                  <button class="yt-arrow-btn" type="button" data-shelf-nav data-target="live-artists-grid" data-dir="next" aria-label="Next artists">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="yt-artists-grid" id="live-artists-grid" aria-live="polite">
+                <p class="yt-shelf-empty">Loading trending artists…</p>
+              </div>
+            </div>
+
+            <div class="yt-shelf" data-scroll-card>
+              <div class="yt-shelf-header">
+                <h3 class="yt-shelf-title">Trending Music Videos</h3>
+                <div class="yt-shelf-arrows">
+                  <button class="yt-arrow-btn" type="button" data-shelf-nav data-target="live-videos-grid" data-dir="prev" aria-label="Previous videos">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                  </button>
+                  <button class="yt-arrow-btn" type="button" data-shelf-nav data-target="live-videos-grid" data-dir="next" aria-label="Next videos">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="yt-videos-grid" id="live-videos-grid" aria-live="polite">
+                <p class="yt-shelf-empty">Loading trending music videos…</p>
               </div>
             </div>
           </section>
@@ -2831,9 +2880,9 @@
       }
     })();
   </script>
-  <script src="./js/github-releases.js?v=20261214-charts" defer></script>
-  <script src="./js/live-charts.js?v=20261214-charts" defer></script>
-  <script src="./js/lenis.min.js?v=20261214-charts"></script>
-  <script src="./js/scroll-effects.js?v=20261214-charts" defer></script>
+  <script src="./js/github-releases.js?v=20261214-ytmore" defer></script>
+  <script src="./js/live-charts.js?v=20261214-ytmore" defer></script>
+  <script src="./js/lenis.min.js?v=20261214-ytmore"></script>
+  <script src="./js/scroll-effects.js?v=20261214-ytmore" defer></script>
 </body>
 </html>

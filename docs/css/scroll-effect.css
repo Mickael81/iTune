@@ -1105,6 +1105,64 @@ main [data-scroll-card] {
   gap: 16px;
 }
 
+.yt-charts-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.yt-charts-kicker {
+  margin: 0 0 6px;
+  color: var(--hermes-muted);
+  font-family: ui-monospace, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.yt-charts-heading {
+  margin: 0;
+  color: #ffffff;
+  font-family: "iTune SF", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+}
+
+.yt-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.yt-filter-pill {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(242, 242, 242, 0.8);
+  font-size: 0.78rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+.yt-filter-pill:hover {
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+}
+
+.yt-filter-pill.is-active {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #09091c;
+  font-weight: 800;
+}
+
 .yt-shelf-header {
   display: flex;
   align-items: center;
@@ -1334,6 +1392,149 @@ main [data-scroll-card] {
   margin: 0;
 }
 
+/* Circular Artist Cards */
+.yt-artists-grid {
+  display: flex;
+  gap: 20px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  padding-bottom: 6px;
+}
+
+.yt-artists-grid::-webkit-scrollbar,
+.yt-videos-grid::-webkit-scrollbar {
+  display: none;
+}
+
+.yt-artist-card {
+  flex: 0 0 clamp(134px, 14vw, 174px);
+  min-width: 0;
+  text-decoration: none;
+  color: inherit;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.yt-artist-avatar {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  background: rgba(20, 20, 50, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  transition: transform 240ms var(--lumas-snap), border-color 240ms ease;
+}
+
+.yt-artist-card:hover .yt-artist-avatar {
+  transform: translateY(-3px) scale(1.02);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.yt-artist-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.yt-artist-name {
+  width: 100%;
+  color: #ffffff;
+  font-size: 0.9rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.yt-artist-sub {
+  width: 100%;
+  color: rgba(242, 242, 242, 0.56);
+  font-size: 0.76rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: -6px;
+}
+
+/* 16:9 Trending Music Video Cards */
+.yt-videos-grid {
+  display: flex;
+  gap: 18px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  padding-bottom: 6px;
+}
+
+.yt-video-card {
+  flex: 0 0 clamp(235px, 24vw, 310px);
+  min-width: 0;
+  text-decoration: none;
+  color: inherit;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.yt-video-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(20, 20, 50, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: transform 240ms var(--lumas-snap), border-color 240ms ease;
+}
+
+.yt-video-card:hover .yt-video-thumb {
+  transform: translateY(-3px);
+  border-color: rgba(255, 255, 255, 0.38);
+}
+
+.yt-video-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.yt-video-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: rgba(9, 9, 28, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  backdrop-filter: blur(8px);
+  transition: transform 200ms var(--lumas-snap), background-color 200ms ease, color 200ms ease;
+}
+
+.yt-video-card:hover .yt-video-play {
+  transform: scale(1.08);
+  background: #ffffff;
+  color: #09091c;
+}
+
+.yt-video-play svg {
+  width: 16px;
+  height: 16px;
+  margin-left: 2px;
+}
+
 @media (max-width: 640px) {
   .yt-songs-grid {
     grid-auto-columns: minmax(230px, 84vw);
@@ -1345,6 +1546,12 @@ main [data-scroll-card] {
   .yt-album-card {
     flex: 0 0 144px;
   }
+  .yt-artist-card {
+    flex: 0 0 124px;
+  }
+  .yt-video-card {
+    flex: 0 0 228px;
+  }
 }
 
 @media (max-width: 380px) {
@@ -1353,6 +1560,16 @@ main [data-scroll-card] {
   }
   .yt-album-card {
     flex: 0 0 132px;
+  }
+  .yt-artist-card {
+    flex: 0 0 112px;
+  }
+  .yt-video-card {
+    flex: 0 0 205px;
+  }
+  .yt-filter-pill {
+    padding: 5px 11px;
+    font-size: 0.72rem;
   }
 }
 
