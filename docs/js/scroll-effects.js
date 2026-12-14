@@ -1,63 +1,19 @@
 /**
- * iTune Smooth Scroll & Parallax Engine (Hermes-Style)
- * High-performance scroll orchestration powered by Lenis & GPU CSS custom properties
+ * iTune Smooth Scroll & Parallax Engine
+ * Hybrid Lumas-pattern orchestration:
+ * - Desktop (>= 768px & fine pointer): Lenis (lerp: 0.08, smoothWheel: true)
+ * - Mobile / Touch (< 768px or coarse pointer): Native hardware touch momentum (60/120fps)
+ * - Preserves all Hermes-style sticky masthead, parallax, and curtain footer UI effects
  */
 (() => {
   'use strict';
 
-  // Check user preference for reduced motion
   const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (prefersReduced) return;
 
-  // Initialize Lenis Smooth Scroll
-  function initLenis() {
-    if (typeof window.Lenis === 'undefined') {
-      console.warn('[iTune] Lenis not detected, fallback to standard scrolling.');
-      return null;
-    }
+  const isMobileViewport = () =>
+    window.innerWidth < 768 || window.matchMedia('(pointer: coarse)').matches;
 
-    const lenis = new window.Lenis({
-      duration: 1.25,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      orientation: 'vertical',
-      gestureOrientation: 'vertical',
-      smoothWheel: true,
-      wheelMultiplier: 1.0,
-      touchMultiplier: 1.2,
-      infinite: false,
-    });
-
-    window.__lenis = lenis;
-
-    function raf(time) {
-      lenis.raf(time);
-      requestAnimationFrame(raf);
-    }
-    requestAnimationFrame(raf);
-
-    return lenis;
-  }
-
-  const lenis = initLenis();
-
-  // Splash Screen Lock Management
-  const splash = document.getElementById('site-splash');
-  if (splash && lenis) {
-    if (!splash.hidden) {
-      lenis.stop();
-
-      const observer = new MutationObserver(() => {
-        if (splash.hidden || splash.classList.contains('splash-exit')) {
-          lenis.start();
-          observer.disconnect();
-        }
-      });
-
-      observer.observe(splash, { attributes: true, attributeFilter: ['hidden', 'class'] });
-    }
-  }
-
-  // DOM references for parallax & sticky effects
   const docRoot = document.documentElement;
   const masthead = document.querySelector('.masthead');
   const heroParallax = document.querySelector('.device-frame');
@@ -69,16 +25,18 @@
   const curtainMount = document.querySelector('.site-footer-curtain-mount');
   const curtainSpacer = document.querySelector('.site-footer-curtain-spacer');
 
-  // Core RAF-Driven Scroll Updates
+  let lenis = null;
+  let rafId = 0;
+
   function updateScrollEffects() {
     const scrollY = window.scrollY || window.pageYOffset || 0;
     const vh = window.innerHeight;
 
-    // 1. Hero fade/blur progress (Hermes Agent --hw-hero-progress)
+    // 1. Hero fade/blur progress
     const heroProgress = Math.min(Math.max(scrollY / 360, 0), 1);
     docRoot.style.setProperty('--hw-hero-progress', heroProgress.toFixed(3));
 
-    // 2. Background parallax drift (Hermes deep multi-plane space)
+    // 2. Background parallax drift
     const bgOffset = (scrollY * 0.12).toFixed(1);
     docRoot.style.setProperty('--py-bg', `${bgOffset}px`);
 
@@ -112,7 +70,7 @@
       }
     }
 
-    // 6. Sticky Curtain Reveal / Footer Lift Effect
+    // 6. Sticky Curtain Reveal / Footer Lift Effect (desktop > 768px)
     if (curtainMount && curtainSpacer && window.innerWidth > 768) {
       const spacerRect = curtainSpacer.getBoundingClientRect();
       const distance = vh - spacerRect.top;
@@ -127,42 +85,114 @@
     }
   }
 
-  // Hook scroll updates
-  if (lenis) {
-    lenis.on('scroll', updateScrollEffects);
-  } else {
-    window.addEventListener('scroll', updateScrollEffects, { passive: true });
+  let ticking = false;
+  function onNativeScroll() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      updateScrollEffects();
+    });
   }
 
-  window.addEventListener('resize', updateScrollEffects, { passive: true });
-  document.addEventListener('DOMContentLoaded', updateScrollEffects);
-  updateScrollEffects();
+  function startDesktopLenis() {
+    if (lenis || typeof window.Lenis === 'undefined') return;
 
-  // Intercept anchor clicks for Lenis smooth navigation
+    lenis = new window.Lenis({
+      lerp: 0.08,
+      smoothWheel: true,
+      wheelMultiplier: 0.9,
+      touchMultiplier: 1.4,
+      orientation: 'vertical',
+      gestureOrientation: 'vertical',
+      infinite: false,
+    });
+
+    window.__lenis = lenis;
+    lenis.on('scroll', updateScrollEffects);
+
+    function raf(time) {
+      if (!lenis) return;
+      lenis.raf(time);
+      rafId = requestAnimationFrame(raf);
+    }
+    rafId = requestAnimationFrame(raf);
+  }
+
+  function stopLenis() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (lenis) {
+      lenis.destroy();
+      lenis = null;
+    }
+    window.__lenis = null;
+  }
+
+  function syncScrollEngine() {
+    if (isMobileViewport()) {
+      stopLenis();
+      window.removeEventListener('scroll', onNativeScroll);
+      window.addEventListener('scroll', onNativeScroll, { passive: true });
+    } else {
+      window.removeEventListener('scroll', onNativeScroll);
+      startDesktopLenis();
+      if (!lenis) {
+        window.addEventListener('scroll', onNativeScroll, { passive: true });
+      }
+    }
+    updateScrollEffects();
+  }
+
+  syncScrollEngine();
+
+  // Keep engine synced if desktop viewport is resized across 768px
+  let resizeTimer = null;
+  window.addEventListener(
+    'resize',
+    () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(syncScrollEngine, 120);
+      updateScrollEffects();
+    },
+    { passive: true }
+  );
+  document.addEventListener('DOMContentLoaded', updateScrollEffects);
+
+  // Smooth anchor scrolling (Lumas desktop Lenis vs native mobile momentum)
   document.addEventListener('click', (e) => {
+    if (e.defaultPrevented) return;
     const anchor = e.target.closest('a[href^="#"]');
     if (!anchor) return;
 
-    const href = anchor.getAttribute('href');
-    if (href && href.length > 1) {
-      const target = document.querySelector(href);
-      if (target) {
-        e.preventDefault();
-        if (lenis) {
-          lenis.scrollTo(target, { offset: -40, duration: 1.2 });
-        } else {
-          target.scrollIntoView({ behavior: 'smooth' });
-        }
-        try {
-          history.pushState(null, '', href);
-        } catch (_) {}
-      }
+    const hash = anchor.getAttribute('href');
+    if (!hash || hash.length <= 1) return;
+
+    const target = document.querySelector(hash);
+    if (!target) return;
+
+    e.preventDefault();
+    if (lenis) {
+      lenis.scrollTo(target, { offset: hash === '#top' ? 0 : -64 });
+    } else {
+      const top =
+        hash === '#top'
+          ? 0
+          : Math.max(0, target.getBoundingClientRect().top + window.scrollY - 56);
+      window.scrollTo({ top, behavior: 'smooth' });
     }
+    try {
+      history.pushState(null, '', hash);
+    } catch (_) {}
   });
 
   // Modal Observer: Pause Lenis when any modal or dialog is open
   const bodyObserver = new MutationObserver(() => {
-    const hasActiveModal = document.querySelector('.release-modal-backdrop, [role="dialog"][aria-modal="true"]');
+    const hasActiveModal = document.querySelector(
+      '.release-modal-backdrop, [role="dialog"][aria-modal="true"]'
+    );
     if (lenis) {
       if (hasActiveModal) {
         lenis.stop();
@@ -171,6 +201,7 @@
       }
     }
   });
-  bodyObserver.observe(document.body, { childList: true, subtree: true });
-
+  if (document.body) {
+    bodyObserver.observe(document.body, { childList: true, subtree: true });
+  }
 })();

@@ -4,12 +4,12 @@
   <meta name="google-site-verification" content="oEiOxwF7GEYw9A7E_iehGJChT0sikTbsY7Aj_FX64tU" />
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0D0D24">
+  <meta name="theme-color" content="#09090b">
   <link rel="icon" href="./images/ic-itune-waves.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./css/CardSwap.css?v=20261123-noise-fixed">
-  <link rel="stylesheet" href="./css/SpecularButton.css?v=20261123-noise-fixed">
-  <link rel="stylesheet" href="./css/release-modal.css?v=20261123-noise-fixed">
-  <link rel="stylesheet" href="./css/scroll-effect.css?v=20261123-noise-fixed">
+  <link rel="stylesheet" href="./css/CardSwap.css?v=20261214-lumas-sync">
+  <link rel="stylesheet" href="./css/SpecularButton.css?v=20261214-lumas-sync">
+  <link rel="stylesheet" href="./css/release-modal.css?v=20261214-lumas-sync">
+  <link rel="stylesheet" href="./css/scroll-effect.css?v=20261214-lumas-sync">
   <title>iTune — Android Music Player with Synchronized Lyrics</title>
   <meta name="description" content="Discover iTune, an open-source Android music player with synchronized lyrics, offline listening, an equalizer, radio, and a customizable full-screen player.">
   <meta name="robots" content="index, follow, max-image-preview:large">
@@ -65,7 +65,7 @@
     ::selection { background: #0000f280 !important; color: #fff !important; }
     ::-moz-selection { background: #0000f280 !important; color: #fff !important; }
     html.intro-pending .page > .masthead,html.intro-pending .page > main { opacity:0; }
-    html { scroll-behavior:auto; scrollbar-color:rgba(46, 48, 195, 0.6) transparent; scrollbar-width:thin; }
+    html { scroll-behavior:auto; width:100%; max-width:100vw; overflow-x:clip; scrollbar-color:rgba(46, 48, 195, 0.6) transparent; scrollbar-width:thin; }
     ::-webkit-scrollbar { width:8px; height:8px; }
     ::-webkit-scrollbar-track { background:transparent; }
     ::-webkit-scrollbar-thumb { border:2px solid transparent; border-radius:999px; background:rgba(46, 48, 195, 0.5); background-clip:padding-box; }
@@ -73,15 +73,18 @@
     ::-webkit-scrollbar-corner { background:transparent; }
     body {
       margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100vw;
       min-height: 100vh;
       overflow-x: clip;
-      background-color: #070716 !important;
+      background-color: #09090b !important;
       color: #f2f2f2;
       font: 16px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
     }
     a { color: inherit; }
 
-    /* Fixed Viewport Atmosphere with Subtle Midnight Navy Gradient & Fine-Grain Noise */
+    /* Fixed Viewport Atmosphere — Lumas Obsidian (#09090b) & Desktop Film Grain */
     .ambient {
       position: fixed !important;
       inset: 0 !important;
@@ -89,14 +92,12 @@
       height: 100vh !important;
       z-index: 0 !important;
       pointer-events: none !important;
-      background-color: #050512 !important;
+      background-color: #09090b !important;
       background-image:
-        url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.085 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E"),
-        radial-gradient(ellipse 120% 90% at 50% 18%, #11112e 0%, #0d0d24 50%, #060614 100%) !important;
-      background-repeat: repeat, no-repeat !important;
-      background-attachment: fixed !important;
+        radial-gradient(ellipse 64% 52% at 50% 24%, rgba(255, 255, 255, 0.04) 0%, transparent 72%) !important;
+      background-repeat: no-repeat !important;
     }
-    .ambient::before, .ambient::after { display: none !important; }
+    .ambient::before { display: none !important; }
 
     /* Instant Load: Disable Intro Splash Screen */
     .splash { display: none !important; }
@@ -181,7 +182,7 @@
       isolation: isolate;
       padding: clamp(90px, 14vh, 150px) 0 110px;
       background: transparent;
-      overflow: hidden;
+      overflow-x: clip;
     }
 
     /* Dedicated Section Atmospheric Backdrop (Hermes Pure #0D0D24 Void) */
@@ -812,7 +813,7 @@
     }
     .hw-teams-ghost {
       font-family: "iTune SF", -apple-system, sans-serif;
-      font-size: clamp(6.5rem, 19vw, 17rem);
+      font-size: clamp(3.4rem, 19vw, 17rem);
       font-weight: 900;
       letter-spacing: -0.06em;
       line-height: 0.82;
@@ -1007,9 +1008,33 @@
     .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 
     /* ========================================================
-       RESPONSIVE MEDIA QUERIES (MOBILE, TABLET, SMALL SCREENS)
+       RESPONSIVE MEDIA QUERIES (SMALL SCREENS, MOBILE, TABLET)
        ======================================================== */
+    @media (max-width: 1120px) {
+      .hero {
+        grid-template-columns: minmax(0, .92fr) minmax(340px, 430px);
+        gap: clamp(20px, 3vw, 44px);
+      }
+      .release-section {
+        gap: 28px;
+      }
+    }
+
     @media (max-width: 980px) {
+      .hero {
+        grid-template-columns: 1fr;
+        min-height: auto;
+        padding-top: clamp(92px, 12vh, 128px);
+        padding-bottom: 36px;
+        gap: 28px;
+      }
+      .hero-copy {
+        padding: 16px 0 0;
+      }
+      .device-frame {
+        width: min(100%, 420px);
+        margin: 8px auto 0;
+      }
       .showcase-layout {
         grid-template-columns: 1fr;
         gap: 36px;
@@ -1023,6 +1048,14 @@
         height: 380px;
         width: 100%;
         max-width: 100%;
+      }
+      .project {
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+      .release-section {
+        grid-template-columns: 1fr;
+        gap: 26px;
       }
       .footer-top {
         gap: 20px;
@@ -1098,6 +1131,7 @@
       .brand-word { font-size: 28px; }
       .site-nav a { min-height: 34px; padding: 5px 10px; font-size: 0.76rem; }
       .content { padding: 42px 0 56px; }
+      h1 { font-size: clamp(2.15rem, 10.6vw, 3.6rem); }
       .showcase-layout { gap: 22px; }
       .showcase-title { font-size: clamp(1.65rem, 8vw, 2.1rem); line-height: 1.12; }
       .showcase-lead { font-size: 0.88rem; line-height: 1.5; margin-bottom: 16px; }
@@ -1139,6 +1173,9 @@
       .project-item p { font-size: 0.82rem; }
       .release-section { padding: 16px 14px; border-radius: 18px; }
       .release-card { padding: 16px 14px; border-radius: 16px; }
+      .release-top { flex-wrap: wrap; gap: 6px; }
+      .release-actions .release-download,
+      .release-actions .release-secondary { flex: 1 1 140px; }
       .repo-facts { grid-template-columns: 1fr; gap: 8px; }
 
       /* Footer Mobile Adjustments */
@@ -1150,6 +1187,30 @@
       .footer-nav-grid { grid-template-columns: 1fr; gap: 24px; padding: 28px 0; }
       .footer-bottom-bar { flex-direction: column-reverse; align-items: stretch; gap: 18px; }
       .footer-back-to-top { width: 100%; justify-content: center; min-height: 44px; }
+    }
+
+    /* Ultra-small Screens (320px - 380px) */
+    @media (max-width: 380px) {
+      .shell { width: calc(100% - 24px); }
+      .masthead { padding-top: 14px; gap: 8px; }
+      .brand { gap: 7px; }
+      .brand img { width: 26px; height: 26px; }
+      .brand-word { font-size: 23px; }
+      .site-nav { gap: 5px; }
+      .site-nav a { min-height: 32px; padding: 4px 9px; font-size: 0.72rem; }
+      .hero { padding-top: 84px; padding-bottom: 24px; }
+      h1 { font-size: clamp(1.85rem, 10vw, 2.3rem); }
+      .actions { flex-direction: column; align-items: stretch; }
+      .actions .button { width: 100%; }
+      .device-frame { width: min(100%, 300px); }
+      .showcase-right { min-height: 280px; }
+      .features-card-swap-mount { height: 265px; }
+      .custom-swap-card { padding: 12px 13px 10px; }
+      .swap-card-heading { font-size: 0.98rem; }
+      .swap-card-description { font-size: 0.74rem; margin-bottom: 6px; }
+      .card-graphic-box { min-height: 68px; padding: 8px 10px; }
+      .release-actions .release-download,
+      .release-actions .release-secondary { width: 100%; flex-basis: 100%; }
     }
     @media(prefers-reduced-motion:reduce) {
       html { scroll-behavior:auto; }
@@ -2199,21 +2260,34 @@
 
       function getSwapDimensions() {
         const w = window.innerWidth;
-        if (w <= 480) {
-          const cardW = Math.max(260, Math.min(315, w - 44));
+        if (w <= 380) {
+          const cardW = Math.max(210, w - 88);
           return {
             width: cardW,
-            height: 265,
-            cardDistance: 14,
-            verticalDistance: 18,
-            depth: 45,
+            height: 240,
+            cardDistance: 8,
+            verticalDistance: 12,
+            depth: 32,
+            skewAmount: 2,
+            visibleCards: 3,
+            cardRadius: 16,
+            tier: 'xxs'
+          };
+        } else if (w <= 480) {
+          const cardW = Math.max(236, Math.min(298, w - 92));
+          return {
+            width: cardW,
+            height: 262,
+            cardDistance: 12,
+            verticalDistance: 16,
+            depth: 42,
             skewAmount: 2,
             visibleCards: 3,
             cardRadius: 18,
             tier: 'xs'
           };
         } else if (w < 768) {
-          const cardW = Math.max(300, Math.min(370, w - 60));
+          const cardW = Math.max(296, Math.min(370, w - 84));
           return {
             width: cardW,
             height: 290,
@@ -2300,40 +2374,24 @@
           });
         });
 
+        let lastSwapWidth = window.innerWidth;
         let resizeTimer = null;
         window.addEventListener("resize", () => {
           clearTimeout(resizeTimer);
           resizeTimer = setTimeout(() => {
+            const w = window.innerWidth;
             const currentCfg = getSwapDimensions();
-            if (currentCfg.tier !== activeTier) {
+            if (currentCfg.tier !== activeTier || (w <= 767 && Math.abs(w - lastSwapWidth) >= 24)) {
+              lastSwapWidth = w;
               createSwap();
             }
           }, 200);
         });
       }
-
-      // Smooth scroll for in-page anchors
-      document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-        anchor.addEventListener('click', function(e) {
-          const hash = this.getAttribute('href');
-          if (hash && hash !== '#') {
-            const target = document.querySelector(hash);
-            if (target) {
-              e.preventDefault();
-              if (window.__lenis) {
-                window.__lenis.scrollTo(target, { offset: -40, duration: 1.2 });
-              } else {
-                target.scrollIntoView({ behavior: 'smooth' });
-              }
-              try { history.pushState(null, '', hash); } catch(_) {}
-            }
-          }
-        });
-      });
     })();
   </script>
-  <script src="./js/github-releases.js?v=20261205-docs-fix" defer></script>
-  <script src="./js/lenis.min.js?v=20261123-hermes-final"></script>
-  <script src="./js/scroll-effects.js?v=20261123-hermes-final" defer></script>
+  <script src="./js/github-releases.js?v=20261214-lumas-sync" defer></script>
+  <script src="./js/lenis.min.js?v=20261214-lumas-sync"></script>
+  <script src="./js/scroll-effects.js?v=20261214-lumas-sync" defer></script>
 </body>
 </html>
