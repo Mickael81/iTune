@@ -1,9 +1,7 @@
 /* ========================================================
-   iTune Smooth Scroll & Parallax Architecture (Hermes-Style)
-   Powered by Lenis + GPU CSS Custom Properties
+   iTune Smooth Scroll, Midnight Navy Atmosphere & Curtain Footer
    ======================================================== */
 
-/* Hermes Agent Theme Palette */
 :root {
   --hermes-primary: #0000f2;
   --hermes-blue-dark: #0000c2;
@@ -14,9 +12,11 @@
   --hermes-white: #f2f2f2;
   --hermes-ink: #ffffff;
   --hermes-muted: #9ba3c7;
+  --lumas-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --lumas-snap: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Zero Edge Gaps & Sticky-Safe Overflow + Lenis Core Engine Styles */
+/* Zero Edge Gaps & Sticky-Safe Overflow */
 html,
 body {
   margin: 0 !important;
@@ -25,6 +25,8 @@ body {
   max-width: 100vw !important;
   overflow-x: clip !important;
   box-sizing: border-box !important;
+  background-color: #070716 !important;
+  color: var(--hermes-white, #f2f2f2) !important;
 }
 
 html.lenis,
@@ -48,78 +50,14 @@ html.lenis body {
   pointer-events: none;
 }
 
-/* Custom Scrollbar */
 html {
   scrollbar-color: rgba(46, 48, 195, 0.6) transparent;
   scrollbar-width: thin;
 }
 
 /* ========================================================
-   1. VIEWPORT AMBIENT ANIMATED BORDER FRAME (.hw-frame)
-   Matches Hermes Agent exact perimeter rail (#2e30c3)
+   1. RESTORED OLD BACKGROUND — Fine grain noise over #0D0D24
    ======================================================== */
-.hw-frame {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.hw-frame-ambient {
-  position: absolute;
-  pointer-events: none;
-  overflow: clip;
-  contain: strict;
-  background: var(--hermes-border-rail, #2e30c3);
-  box-shadow: 0 0 12px rgba(46, 48, 195, 0.85);
-}
-
-.hw-frame-top {
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-}
-
-.hw-frame-bottom {
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-}
-
-.hw-frame-left {
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 2px;
-}
-
-.hw-frame-right {
-  top: 0;
-  bottom: 0;
-  right: 0;
-  width: 2px;
-}
-
-/* ========================================================
-   2. BACKGROUND ATMOSPHERE — Lumas Monochrome Obsidian (#09090b)
-      Subtle radial top glow + desktop-only 0.035 film grain
-   ======================================================== */
-:root {
-  --bg-midnight: #09090b;
-  --color-canvas: #09090b;
-  --color-ambient-glow: rgba(255, 255, 255, 0.04);
-  --grain-opacity: 0.035;
-}
-
-html,
-body {
-  background-color: #09090b !important;
-  color: var(--hermes-white, #f2f2f2) !important;
-}
-
 .ambient {
   position: fixed !important;
   inset: 0 !important;
@@ -127,26 +65,17 @@ body {
   height: 100vh !important;
   z-index: 0 !important;
   pointer-events: none !important;
-  background-color: var(--color-canvas, #09090b) !important;
+  background-color: #050512 !important;
   background-image:
-    radial-gradient(ellipse 64% 52% at 50% 24%, var(--color-ambient-glow, rgba(255, 255, 255, 0.04)) 0%, transparent 72%) !important;
-  background-repeat: no-repeat !important;
-}
-
-.ambient::after {
-  content: "" !important;
-  display: block !important;
-  position: fixed !important;
-  inset: 0 !important;
-  pointer-events: none !important;
-  opacity: var(--grain-opacity, 0.035) !important;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") !important;
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.085 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse 120% 90% at 50% 18%, #11112e 0%, #0d0d24 50%, #060614 100%) !important;
+  background-repeat: repeat, no-repeat !important;
+  background-attachment: fixed !important;
 }
 
 @media (max-width: 767px) {
-  /* Disabled on mobile for smooth 60/120fps touch compositing (Lumas pattern) */
-  .ambient::after {
-    display: none !important;
+  .ambient {
+    background-attachment: scroll !important;
   }
 }
 
@@ -157,6 +86,7 @@ body {
 }
 
 .ambient::before,
+.ambient::after,
 .page::before,
 .section-bg-mount,
 .section-bg-mount::before,
@@ -168,14 +98,427 @@ body {
   display: none !important;
 }
 
-/* Canvas overlay removed — reference has no dot/particle pattern */
 .hermes-canvas-overlay {
   display: none !important;
   opacity: 0 !important;
 }
 
 /* ========================================================
-   3. HERO PARALLAX & PHONE LOWER EDGE MASKING
+   2. LUMAS-STYLE SCROLL-MORPHING PILL HEADER & MOBILE DRAWER
+   ======================================================== */
+.lumas-pill-header {
+  position: fixed;
+  top: 12px;
+  left: 0;
+  right: 0;
+  z-index: 120;
+  display: flex;
+  justify-content: center;
+  padding: 0 24px;
+  pointer-events: none;
+}
+
+.lumas-pill-bar {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 1240px;
+  height: 56px;
+  padding: 0 8px 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(46, 48, 195, 0.36);
+  background: rgba(13, 13, 36, 0.68);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  transform: translateY(0) scale(1);
+  transition:
+    max-width 340ms var(--lumas-ease),
+    transform 340ms var(--lumas-ease),
+    background-color 300ms ease,
+    border-color 300ms ease,
+    box-shadow 300ms ease;
+}
+
+.lumas-pill-header.is-scrolled .lumas-pill-bar {
+  max-width: 960px;
+  transform: translateY(8px) scale(0.985);
+  background: rgba(9, 9, 28, 0.90);
+  border-color: rgba(46, 48, 195, 0.68);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65), 0 0 26px rgba(46, 48, 195, 0.28);
+}
+
+.lumas-pill-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+  text-decoration: none;
+  flex: none;
+  padding-right: 6px;
+  border-radius: 999px;
+}
+
+.lumas-pill-brand-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lumas-pill-brand-mark img {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.lumas-pill-brand-name {
+  font-family: "iTune SF", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: #fff;
+}
+
+.lumas-pill-brand-name .i {
+  color: #ffc400;
+}
+
+.lumas-pill-nav {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(46, 48, 195, 0.32);
+  background: rgba(255, 255, 255, 0.04);
+  gap: 2px;
+}
+
+.lumas-pill-slider {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 999px;
+  background: #ffc400;
+  box-shadow: 0 4px 14px rgba(255, 196, 0, 0.28);
+  transition:
+    transform 320ms var(--lumas-snap),
+    width 320ms var(--lumas-snap),
+    opacity 180ms ease;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 0;
+}
+
+.lumas-pill-slider.is-ready {
+  opacity: 1;
+}
+
+.lumas-pill-link {
+  position: relative;
+  z-index: 1;
+  padding: 6px 13px;
+  border-radius: 999px;
+  color: rgba(242, 242, 242, 0.78);
+  font-size: 0.78rem;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 200ms var(--lumas-snap);
+}
+
+.lumas-pill-link:hover,
+.lumas-pill-link.is-active {
+  color: #17120a;
+}
+
+.lumas-pill-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.lumas-pill-ghost {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f2f2f2;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  transition: border-color 180ms ease, background-color 180ms ease, transform 180ms var(--lumas-snap);
+}
+
+.lumas-pill-ghost:hover {
+  border-color: rgba(255, 196, 0, 0.45);
+  background: rgba(255, 255, 255, 0.11);
+  transform: translateY(-1px);
+}
+
+.lumas-pill-cta {
+  height: 38px;
+  padding: 0 13px 0 15px;
+  border-radius: 999px;
+  background: #ffc400;
+  color: #17120a;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-shadow: 0 6px 18px rgba(255, 196, 0, 0.25);
+  transition: transform 180ms var(--lumas-snap), background-color 180ms ease;
+}
+
+.lumas-pill-cta:hover {
+  transform: translateY(-1px);
+  background: #ffd13b;
+}
+
+.lumas-pill-cta svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 180ms var(--lumas-snap);
+}
+
+.lumas-pill-cta:hover svg {
+  transform: translate(2px, -2px);
+}
+
+.lumas-mobile-toggle {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+  font-family: ui-monospace, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.lumas-mobile-toggle-icon {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  transition: transform 280ms var(--lumas-snap);
+}
+
+.lumas-mobile-toggle[aria-expanded="true"] .lumas-mobile-toggle-icon {
+  transform: rotate(225deg);
+}
+
+.lumas-mobile-toggle-icon span {
+  position: absolute;
+  left: 0;
+  top: 5px;
+  width: 12px;
+  height: 1.8px;
+  background: currentColor;
+  border-radius: 2px;
+}
+
+.lumas-mobile-toggle-icon span:last-child {
+  transform: rotate(90deg);
+}
+
+/* Mobile Slide Drawer (<= 880px) */
+.lumas-mobile-drawer-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 115;
+  pointer-events: none;
+  visibility: hidden;
+  transition: visibility 0s linear 320ms;
+}
+
+.lumas-mobile-drawer-wrap.is-open {
+  pointer-events: auto;
+  visibility: visible;
+  transition: visibility 0s linear 0s;
+}
+
+.lumas-mobile-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(4, 4, 14, 0.68);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity 280ms ease;
+}
+
+.lumas-mobile-drawer-wrap.is-open .lumas-mobile-backdrop {
+  opacity: 1;
+}
+
+.lumas-mobile-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(86vw, 360px);
+  padding: 84px 24px 28px;
+  background: linear-gradient(180deg, #10102a 0%, #09091c 100%);
+  border-left: 1px solid rgba(46, 48, 195, 0.48);
+  box-shadow: -20px 0 60px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  overflow-y: auto;
+  transform: translateX(100%);
+  transition: transform 360ms var(--lumas-ease);
+}
+
+.lumas-mobile-drawer-wrap.is-open .lumas-mobile-drawer {
+  transform: translateX(0);
+}
+
+.lumas-drawer-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lumas-drawer-links a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 12px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-family: "iTune SF", -apple-system, sans-serif;
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  text-decoration: none;
+}
+
+.lumas-drawer-links a span {
+  font-family: ui-monospace, monospace;
+  font-size: 0.76rem;
+  color: #ffc400;
+}
+
+.lumas-drawer-links a:hover {
+  color: #ffc400;
+}
+
+.lumas-drawer-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lumas-drawer-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: #ffc400;
+  color: #17120a;
+  font-weight: 800;
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.lumas-drawer-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.86rem;
+  text-decoration: none;
+}
+
+@media (max-width: 880px) {
+  .lumas-pill-header {
+    padding: 0 14px;
+    top: 10px;
+  }
+  .lumas-pill-bar {
+    height: 48px;
+    padding: 0 6px 0 12px;
+  }
+  .lumas-pill-header.is-scrolled .lumas-pill-bar {
+    transform: translateY(4px) scale(0.99);
+    max-width: 100%;
+  }
+  .lumas-pill-nav,
+  .lumas-pill-ghost {
+    display: none;
+  }
+  .lumas-mobile-toggle {
+    display: inline-flex;
+  }
+  .lumas-pill-cta {
+    height: 34px;
+    padding: 0 12px;
+    font-size: 0.74rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .lumas-pill-header {
+    padding: 0 10px;
+  }
+  .lumas-pill-bar {
+    gap: 6px;
+    padding: 0 6px 0 10px;
+  }
+  .lumas-pill-brand-mark {
+    width: 28px;
+    height: 28px;
+  }
+  .lumas-pill-brand-name {
+    font-size: 0.94rem;
+  }
+  .lumas-pill-cta {
+    padding: 0 10px;
+    font-size: 0.7rem;
+  }
+  .lumas-pill-cta svg {
+    display: none;
+  }
+  .lumas-mobile-toggle {
+    padding: 0 9px;
+    font-size: 0.68rem;
+  }
+}
+
+/* ========================================================
+   3. HERO PARALLAX & PHONE LOWER EDGE MASKING (PRESERVED)
    ======================================================== */
 .hero {
   position: relative !important;
@@ -183,7 +526,6 @@ body {
   background: transparent !important;
 }
 
-/* Phone Frame: fully rounded corners and soft bottom gradient mask */
 .device-frame {
   border-radius: 44px !important;
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 45%, rgba(0, 0, 0, 0.5) 65%, rgba(0, 0, 0, 0.15) 80%, transparent 92%) !important;
@@ -195,7 +537,6 @@ body {
   will-change: transform;
 }
 
-/* Hermes Hero Fade & Blur on Scroll */
 .hw-hero-fade {
   opacity: max(0, calc(1 - 1.4 * var(--hw-hero-progress, 0)));
   filter: blur(calc(12px * var(--hw-hero-progress, 0)));
@@ -204,81 +545,13 @@ body {
 }
 
 /* ========================================================
-   4. FLOATING MORPHING STICKY HEADER
+   4. HERMES FEATURE CARDS & PLATES STYLING (PRESERVED)
    ======================================================== */
-.masthead.is-sticky {
-  position: fixed !important;
-  top: 14px !important;
-  left: 50% !important;
-  transform: translateX(-50%) !important;
-  width: min(1500px, calc(100% - 9vw)) !important;
-  padding: 10px 22px !important;
-  border-radius: 999px !important;
-  background: rgba(15, 15, 39, 0.88) !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
-  border: 1px solid rgba(46, 48, 195, 0.5) !important;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.7), 0 0 20px rgba(46, 48, 195, 0.3) !important;
-  z-index: 100 !important;
-  transition: padding 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease !important;
-}
-
-.masthead.is-sticky .brand img {
-  width: 34px !important;
-  height: 34px !important;
-  transition: width 0.3s ease, height 0.3s ease;
-}
-
-.masthead.is-sticky .brand-word {
-  font-size: 30px !important;
-  transition: font-size 0.3s ease;
-}
-
-@media (max-width: 767px) {
-  .masthead.is-sticky {
-    top: 10px !important;
-    width: calc(100% - 24px) !important;
-    padding: 8px 14px !important;
-  }
-  .masthead.is-sticky .brand img {
-    width: 28px !important;
-    height: 28px !important;
-  }
-  .masthead.is-sticky .brand-word {
-    font-size: 24px !important;
-  }
-}
-
-@media (max-width: 480px) {
-  .masthead.is-sticky {
-    top: 8px !important;
-    width: calc(100% - 16px) !important;
-    padding: 7px 12px !important;
-  }
-  .masthead.is-sticky .brand {
-    gap: 8px !important;
-  }
-  .masthead.is-sticky .brand img {
-    width: 24px !important;
-    height: 24px !important;
-  }
-  .masthead.is-sticky .brand-word {
-    font-size: 21px !important;
-  }
-}
-
-/* ========================================================
-   5. HERMES FEATURE CARDS & PLATES STYLING
-   ======================================================== */
-.section-bg-mount {
-  background: var(--bg-midnight, #0D0D24) !important;
-}
-
+.section-bg-mount,
 .section-bg-radial {
-  background: var(--bg-midnight, #0D0D24) !important;
+  background: var(--hermes-midnight, #0D0D24) !important;
 }
 
-/* CardSwap / Feature Cards (Hermes Plates) */
 .custom-swap-card {
   background: linear-gradient(165deg, rgba(20, 20, 50, 0.96) 0%, rgba(15, 15, 39, 0.98) 100%) !important;
   border: 1px solid rgba(46, 48, 195, 0.42) !important;
@@ -324,7 +597,6 @@ body {
   box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.65), 0 6px 18px rgba(0, 0, 0, 0.4) !important;
 }
 
-/* Feature Tabs Controller */
 .feature-tab {
   background: rgba(20, 20, 50, 0.7) !important;
   border: 1px solid rgba(46, 48, 195, 0.3) !important;
@@ -350,7 +622,6 @@ body {
   box-shadow: 0 4px 18px rgba(0, 0, 242, 0.55) !important;
 }
 
-/* Project & Release Cards (Hermes Plates) */
 .project-item,
 .release-card,
 .release-section {
@@ -371,7 +642,512 @@ body {
 }
 
 /* ========================================================
-   6. HERMES COBALT FOOTER & WATERMARK LIFT EFFECT
+   5. LUMAS-STYLE MIDDLE STRUCTURES (MANIFESTO, STICKY PILLARS, BENTO, FAQ)
+   Styled seamlessly in iTune Midnight Navy (#0D0D24 / #141432) + #ffc400
+   ======================================================== */
+.manifesto-band {
+  margin-top: clamp(56px, 8vw, 96px);
+  padding: clamp(28px, 4vw, 44px) 0;
+  border-top: 1px solid rgba(46, 48, 195, 0.3);
+  border-bottom: 1px solid rgba(46, 48, 195, 0.3);
+  background: rgba(13, 13, 36, 0.55);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.manifesto-row {
+  display: flex;
+  align-items: center;
+  gap: clamp(18px, 3vw, 36px);
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.manifesto-phrase {
+  font-family: "iTune SF", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: clamp(1.55rem, 4vw, 3.1rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: #fff;
+}
+
+.manifesto-phrase.is-muted {
+  color: rgba(155, 163, 199, 0.72);
+}
+
+.manifesto-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #ffc400;
+  color: #17120a;
+  font-family: ui-monospace, monospace;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.manifesto-pill.is-outline {
+  background: rgba(20, 20, 50, 0.85);
+  border: 1px solid rgba(46, 48, 195, 0.55);
+  color: #9eb5ff;
+}
+
+/* Sticky Pillars Architecture Section */
+.pillars-section {
+  padding: clamp(64px, 9vh, 108px) 0;
+}
+
+.pillars-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+  gap: clamp(28px, 5vw, 64px);
+  align-items: start;
+}
+
+.pillars-sticky-col {
+  position: sticky;
+  top: 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.pillars-kicker {
+  margin: 0 0 10px;
+  color: #ffc400;
+  font-family: ui-monospace, monospace;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.pillars-heading {
+  margin: 0;
+  color: #fff;
+  font-family: "iTune SF", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: clamp(2rem, 3.9vw, 3.3rem);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 1.06;
+}
+
+.pillars-lead {
+  margin: 14px 0 0;
+  color: rgba(242, 242, 242, 0.72);
+  font-size: 0.98rem;
+  line-height: 1.58;
+}
+
+.pillar-hud {
+  padding: 24px;
+  border-radius: 22px;
+  border: 1px solid rgba(46, 48, 195, 0.44);
+  background: linear-gradient(155deg, rgba(20, 20, 50, 0.92), rgba(11, 11, 30, 0.98));
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.pillar-hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pillar-hud-counter {
+  font-family: ui-monospace, monospace;
+  font-size: 0.76rem;
+  color: #9ba3c7;
+}
+
+.pillar-hud-metric {
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(255, 196, 0, 0.14);
+  border: 1px solid rgba(255, 196, 0, 0.35);
+  color: #ffda6a;
+  font-family: ui-monospace, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.pillar-hud-bars {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+
+.pillar-hud-bar {
+  height: 5px;
+  border: 0;
+  padding: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.pillar-hud-bar span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: #ffc400;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 280ms var(--lumas-snap);
+}
+
+.pillar-hud-bar.is-active span {
+  transform: scaleX(1);
+}
+
+.pillar-hud-title {
+  margin: 0;
+  color: #fff;
+  font-family: "iTune SF", -apple-system, sans-serif;
+  font-size: 1.2rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.pillar-hud-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.pillar-hud-tag {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(9, 9, 28, 0.85);
+  border: 1px solid rgba(46, 48, 195, 0.42);
+  color: #c6cef5;
+  font-family: ui-monospace, monospace;
+  font-size: 0.72rem;
+}
+
+.pillars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pillar-card {
+  padding: 24px 26px;
+  border-radius: 22px;
+  border: 1px solid rgba(46, 48, 195, 0.34);
+  background: linear-gradient(155deg, rgba(16, 16, 42, 0.82), rgba(10, 10, 26, 0.94));
+  cursor: pointer;
+  transition:
+    transform 240ms var(--lumas-snap),
+    border-color 240ms ease,
+    background-color 240ms ease,
+    box-shadow 240ms ease;
+}
+
+.pillar-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(46, 48, 195, 0.7);
+}
+
+.pillar-card.is-active {
+  border-color: #0000f2;
+  background: linear-gradient(145deg, rgba(0, 0, 242, 0.24), rgba(15, 15, 39, 0.97));
+  box-shadow: 0 18px 46px rgba(0, 0, 242, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.pillar-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-family: ui-monospace, monospace;
+  font-size: 0.74rem;
+  color: #9ba3c7;
+}
+
+.pillar-card-pkg {
+  color: #ffda6a;
+  font-size: 0.7rem;
+}
+
+.pillar-card h3 {
+  margin: 0 0 8px;
+  color: #fff;
+  font-family: "iTune SF", -apple-system, sans-serif;
+  font-size: 1.32rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.pillar-card p {
+  margin: 0 0 14px;
+  color: rgba(242, 242, 242, 0.76);
+  font-size: 0.91rem;
+  line-height: 1.56;
+}
+
+.pillar-specs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.pillar-spec-chip {
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(242, 242, 242, 0.78);
+  font-family: ui-monospace, monospace;
+  font-size: 0.7rem;
+}
+
+/* Capabilities Asymmetric Bento Grid (Lumas pattern) */
+.cap-bento-section {
+  padding: clamp(28px, 4vh, 48px) 0 clamp(60px, 8vh, 92px);
+}
+
+.cap-bento-head {
+  max-width: 680px;
+  margin-bottom: 34px;
+}
+
+.cap-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.cap-bento-card {
+  padding: 26px;
+  border-radius: 24px;
+  border: 1px solid rgba(46, 48, 195, 0.4);
+  background: linear-gradient(155deg, rgba(20, 20, 50, 0.92), rgba(11, 11, 29, 0.98));
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 22px;
+  transition: transform 240ms var(--lumas-snap), border-color 240ms ease, box-shadow 240ms ease;
+}
+
+.cap-bento-card:hover {
+  transform: translateY(-3px);
+  border-color: #ffc400;
+  box-shadow: 0 22px 54px rgba(0, 0, 242, 0.24);
+}
+
+.cap-bento-card.is-wide {
+  grid-column: span 2;
+}
+
+.cap-bento-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cap-bento-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 196, 0, 0.35);
+  background: rgba(255, 196, 0, 0.12);
+  color: #ffc400;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cap-bento-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.cap-bento-tag {
+  font-family: ui-monospace, monospace;
+  font-size: 0.72rem;
+  color: #9ba3c7;
+}
+
+.cap-bento-card h3 {
+  margin: 0 0 8px;
+  color: #fff;
+  font-family: "iTune SF", -apple-system, sans-serif;
+  font-size: 1.28rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.cap-bento-card p {
+  margin: 0;
+  color: rgba(242, 242, 242, 0.74);
+  font-size: 0.91rem;
+  line-height: 1.56;
+}
+
+.cap-bento-footer {
+  padding-top: 14px;
+  border-top: 1px solid rgba(46, 48, 195, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-family: ui-monospace, monospace;
+  font-size: 0.72rem;
+  color: #9ba3c7;
+}
+
+.cap-bento-footer strong {
+  color: #ffda6a;
+  font-weight: 700;
+}
+
+/* Lumas-style CSS Grid Accordion FAQ */
+.faq-section {
+  margin-top: clamp(56px, 7vh, 84px);
+  padding: 36px clamp(22px, 4vw, 40px);
+  border-radius: 26px;
+  border: 1px solid rgba(46, 48, 195, 0.4);
+  background: linear-gradient(150deg, rgba(20, 20, 50, 0.9), rgba(10, 10, 28, 0.96));
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+
+.faq-header {
+  margin-bottom: 24px;
+}
+
+.faq-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.faq-item {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.faq-item:last-child {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.faq-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  text-align: left;
+  font-family: "iTune SF", -apple-system, sans-serif;
+  font-size: 1.06rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  cursor: pointer;
+}
+
+.faq-plus {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid rgba(46, 48, 195, 0.5);
+  background: rgba(255, 255, 255, 0.04);
+  display: grid;
+  place-items: center;
+  font-size: 1rem;
+  color: #ffc400;
+  transition: transform 280ms var(--lumas-snap);
+}
+
+.faq-item[data-open="true"] .faq-plus {
+  transform: rotate(45deg);
+}
+
+.faq-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 340ms var(--lumas-ease);
+}
+
+.faq-item[data-open="true"] .faq-panel {
+  grid-template-rows: 1fr;
+}
+
+.faq-panel-inner {
+  overflow: hidden;
+}
+
+.faq-panel-inner p {
+  margin: 0 0 18px;
+  color: rgba(242, 242, 242, 0.74);
+  font-size: 0.91rem;
+  line-height: 1.6;
+  max-width: 78ch;
+}
+
+.pillars-section code,
+.cap-bento-section code,
+.faq-section code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86em;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(46, 48, 195, 0.38);
+  background: rgba(9, 9, 28, 0.85);
+  color: #ffda6a;
+}
+
+@media (max-width: 980px) {
+  .pillars-grid {
+    grid-template-columns: 1fr;
+    gap: 26px;
+  }
+  .pillars-sticky-col {
+    position: static;
+  }
+  .pillar-hud {
+    display: none;
+  }
+  .cap-bento-grid {
+    grid-template-columns: 1fr;
+  }
+  .cap-bento-card.is-wide {
+    grid-column: span 1;
+  }
+}
+
+@media (max-width: 480px) {
+  .pillar-card,
+  .cap-bento-card {
+    padding: 18px 16px;
+    border-radius: 18px;
+  }
+  .faq-section {
+    padding: 24px 16px;
+    border-radius: 20px;
+  }
+  .faq-trigger {
+    font-size: 0.96rem;
+    padding: 15px 0;
+  }
+}
+
+/* ========================================================
+   6. HERMES COBALT FOOTER & WATERMARK LIFT EFFECT (PRESERVED)
    ======================================================== */
 .site-footer-curtain-wrapper {
   position: relative;
@@ -462,15 +1238,13 @@ body {
   }
 }
 
-/* Reduced Motion Safety */
 @media (prefers-reduced-motion: reduce) {
-  .ambient::after {
-    display: none !important;
-  }
   .device-frame.itune-hero-parallax,
   .itune-parallax,
   .site-footer-curtain-mount .site-footer,
-  .hw-hero-fade {
+  .hw-hero-fade,
+  .manifesto-row,
+  .lumas-pill-bar {
     transform: none !important;
     opacity: 1 !important;
     filter: none !important;

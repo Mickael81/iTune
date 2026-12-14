@@ -4,12 +4,12 @@
   <meta name="google-site-verification" content="oEiOxwF7GEYw9A7E_iehGJChT0sikTbsY7Aj_FX64tU" />
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#09090b">
+  <meta name="theme-color" content="#0D0D24">
   <link rel="icon" href="./images/ic-itune-waves.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./css/CardSwap.css?v=20261214-lumas-sync">
-  <link rel="stylesheet" href="./css/SpecularButton.css?v=20261214-lumas-sync">
-  <link rel="stylesheet" href="./css/release-modal.css?v=20261214-lumas-sync">
-  <link rel="stylesheet" href="./css/scroll-effect.css?v=20261214-lumas-sync">
+  <link rel="stylesheet" href="./css/CardSwap.css?v=20261214-lumas-mid">
+  <link rel="stylesheet" href="./css/SpecularButton.css?v=20261214-lumas-mid">
+  <link rel="stylesheet" href="./css/release-modal.css?v=20261214-lumas-mid">
+  <link rel="stylesheet" href="./css/scroll-effect.css?v=20261214-lumas-mid">
   <title>iTune — Android Music Player with Synchronized Lyrics</title>
   <meta name="description" content="Discover iTune, an open-source Android music player with synchronized lyrics, offline listening, an equalizer, radio, and a customizable full-screen player.">
   <meta name="robots" content="index, follow, max-image-preview:large">
@@ -78,13 +78,13 @@
       max-width: 100vw;
       min-height: 100vh;
       overflow-x: clip;
-      background-color: #09090b !important;
+      background-color: #070716 !important;
       color: #f2f2f2;
       font: 16px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
     }
     a { color: inherit; }
 
-    /* Fixed Viewport Atmosphere — Lumas Obsidian (#09090b) & Desktop Film Grain */
+    /* Fixed Viewport Atmosphere with Subtle Midnight Navy Gradient & Fine-Grain Noise */
     .ambient {
       position: fixed !important;
       inset: 0 !important;
@@ -92,12 +92,14 @@
       height: 100vh !important;
       z-index: 0 !important;
       pointer-events: none !important;
-      background-color: #09090b !important;
+      background-color: #050512 !important;
       background-image:
-        radial-gradient(ellipse 64% 52% at 50% 24%, rgba(255, 255, 255, 0.04) 0%, transparent 72%) !important;
-      background-repeat: no-repeat !important;
+        url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.085 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E"),
+        radial-gradient(ellipse 120% 90% at 50% 18%, #11112e 0%, #0d0d24 50%, #060614 100%) !important;
+      background-repeat: repeat, no-repeat !important;
+      background-attachment: fixed !important;
     }
-    .ambient::before { display: none !important; }
+    .ambient::before, .ambient::after { display: none !important; }
 
     /* Instant Load: Disable Intro Splash Screen */
     .splash { display: none !important; }
@@ -1235,14 +1237,56 @@
       <span class="splash-word" id="splash-word"><span class="splash-letters is-itune">iTune</span><span class="splash-caret"></span></span>
     </div>
   </div>
-  <div class="page">
-    <header class="masthead shell">
-      <a class="brand" href="./" aria-label="iTune home">
-        <img src="./images/ic-itune-waves.svg" alt="">
-        <span class="brand-word"><span class="i">i</span>Tune</span>
-      </a>
-      <nav class="site-nav" aria-label="Main navigation"><a href="./docs.html">Docs</a><a href="./downloads.html">Get iTune</a></nav>
+  <div class="page" id="top">
+    <!-- Lumas-style Scroll-Morphing Pill Navbar -->
+    <header class="lumas-pill-header" role="banner">
+      <div class="lumas-pill-bar">
+        <a class="lumas-pill-brand" href="#top" aria-label="iTune home">
+          <span class="lumas-pill-brand-mark"><img src="./images/ic-itune-waves.svg" alt="" width="18" height="18"></span>
+          <span class="lumas-pill-brand-name"><span class="i">i</span>Tune</span>
+        </a>
+
+        <nav class="lumas-pill-nav" aria-label="Main navigation">
+          <span class="lumas-pill-slider" aria-hidden="true"></span>
+          <a class="lumas-pill-link is-active" href="#features">Features</a>
+          <a class="lumas-pill-link" href="#architecture">Architecture</a>
+          <a class="lumas-pill-link" href="#capabilities">Modules</a>
+          <a class="lumas-pill-link" href="#latest-release">Releases</a>
+          <a class="lumas-pill-link" href="#faq">FAQ</a>
+        </nav>
+
+        <div class="lumas-pill-actions">
+          <a class="lumas-pill-ghost" href="./docs.html">Docs</a>
+          <a class="lumas-pill-cta" href="./downloads.html">
+            <span>Get iTune</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+          </a>
+          <button class="lumas-mobile-toggle" type="button" aria-expanded="false" aria-controls="mobile-nav-drawer" aria-label="Toggle navigation menu">
+            <span class="lumas-mobile-toggle-text">Menu</span>
+            <span class="lumas-mobile-toggle-icon" aria-hidden="true"><span></span><span></span></span>
+          </button>
+        </div>
+      </div>
     </header>
+
+    <!-- Mobile Staggered Slide Drawer -->
+    <div class="lumas-mobile-drawer-wrap" id="mobile-nav-drawer" aria-hidden="true">
+      <div class="lumas-mobile-backdrop" aria-hidden="true"></div>
+      <nav class="lumas-mobile-drawer" aria-label="Mobile navigation">
+        <ul class="lumas-drawer-links">
+          <li><a href="#features">Features <span>01</span></a></li>
+          <li><a href="#architecture">Architecture <span>02</span></a></li>
+          <li><a href="#capabilities">Modules <span>03</span></a></li>
+          <li><a href="#latest-release">Releases <span>04</span></a></li>
+          <li><a href="#faq">FAQ <span>05</span></a></li>
+          <li><a href="./docs.html">Documentation <span>06</span></a></li>
+        </ul>
+        <div class="lumas-drawer-actions">
+          <a class="lumas-drawer-cta" href="./downloads.html">Get iTune APK</a>
+          <a class="lumas-drawer-secondary" href="https://github.com/d0x-dev/iTune" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+        </div>
+      </nav>
+    </div>
     <main>
       <section class="hero shell" aria-labelledby="hero-title">
         <div class="hero-copy hw-hero-fade">
@@ -1383,7 +1427,216 @@
               <div id="features-card-swap" class="features-card-swap-mount itune-parallax" data-parallax-speed="0.05" aria-label="Interactive 3D Feature Showcase"></div>
             </div>
           </div>
+        </div>
 
+        <!-- Lumas-style Opposing Velocity Manifesto -->
+        <section class="manifesto-band" aria-label="iTune native engineering stack">
+          <div class="manifesto-row manifesto-row--one">
+            <span class="manifesto-phrase">Kotlin &amp; Jetpack Compose</span>
+            <span class="manifesto-pill">C++17 Native DSP</span>
+            <span class="manifesto-phrase is-muted">Media3 Dual-Deck AutoMix</span>
+            <span class="manifesto-phrase">Android 5.0+ &amp; TV</span>
+            <span class="manifesto-pill is-outline">API 21 → 37.1 · NDK 27</span>
+            <span class="manifesto-phrase is-muted">Kotlin &amp; Jetpack Compose</span>
+          </div>
+          <div class="manifesto-row manifesto-row--two">
+            <span class="manifesto-pill is-outline">LrcLib · KuGou · SimpLyrics · TTML</span>
+            <span class="manifesto-phrase">JamesDSP EEL2, 3D HRTF Stage &amp; Bit-Perfect USB DAC</span>
+            <span class="manifesto-pill">AES .itune Vault</span>
+            <span class="manifesto-phrase is-muted">SMB / WebDAV · iShare · Discord RPC</span>
+          </div>
+        </section>
+
+        <!-- Lumas-style Sticky Scroll-Synced Architecture Pillars (Repo-backed) -->
+        <section class="pillars-section shell" id="architecture" aria-labelledby="pillars-heading">
+          <div class="pillars-grid">
+            <div class="pillars-sticky-col">
+              <div>
+                <p class="pillars-kicker">Architecture from the repository</p>
+                <h2 class="pillars-heading" id="pillars-heading">Every package built inside <span class="gold-accent">com.darkxvenom.itune</span></h2>
+                <p class="pillars-lead">
+                  One single-module Android app combining Media3 dual-deck playback, native C++17 DSP via CMake/NDK 27, multi-provider lyrics translation, network shares, and encrypted local sovereignty.
+                </p>
+              </div>
+
+              <div class="pillar-hud" aria-live="polite">
+                <div class="pillar-hud-top">
+                  <span class="pillar-hud-counter">Pillar 01 / 06</span>
+                  <span class="pillar-hud-metric">Dual-Deck · Media3 1.5.1</span>
+                </div>
+                <div class="pillar-hud-bars" aria-label="Pillar progress navigation">
+                  <button class="pillar-hud-bar is-active" type="button" aria-label="Pillar 1: Playback & Crossmix"><span></span></button>
+                  <button class="pillar-hud-bar" type="button" aria-label="Pillar 2: Lyrics & Translation"><span></span></button>
+                  <button class="pillar-hud-bar" type="button" aria-label="Pillar 3: Native C++17 DSP"><span></span></button>
+                  <button class="pillar-hud-bar" type="button" aria-label="Pillar 4: Flagship Studio & Surfaces"><span></span></button>
+                  <button class="pillar-hud-bar" type="button" aria-label="Pillar 5: Sources, Remote & Offline"><span></span></button>
+                  <button class="pillar-hud-bar" type="button" aria-label="Pillar 6: Connected & AES Vault"><span></span></button>
+                </div>
+                <p class="pillar-hud-title">Dual-deck playback &amp; Crossmix AutoMix</p>
+                <div class="pillar-hud-tags">
+                  <span class="pillar-hud-tag">MusicPlayerState.kt</span>
+                  <span class="pillar-hud-tag">CrossmixPlanner.kt</span>
+                  <span class="pillar-hud-tag">transition_dsp.cpp</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="pillars-list">
+              <article class="pillar-card is-active" data-metric="Dual-Deck · Media3 1.5.1" data-title="Dual-deck playback & Crossmix AutoMix" data-tags="MusicPlayerState.kt|CrossmixPlanner.kt|transition_dsp.cpp|TransportTransitions.kt">
+                <div class="pillar-card-meta"><span>01 · Playback &amp; Crossmix</span><span class="pillar-card-pkg">backend/ · crossmix/</span></div>
+                <h3>Dual-deck playback &amp; Crossmix AutoMix</h3>
+                <p>Orchestrated by Media3 1.5.1 ExoPlayer (<code>hls</code>, <code>dash</code>, <code>datasource-okhttp</code>) and <code>CrossmixAnalysisRepository</code> for bar/beat-grid planning, beat-matched AutoMix blends, Afterglow, gapless queue recovery, error auto-skip, and recurring sleep schedules.</p>
+                <div class="pillar-specs">
+                  <span class="pillar-spec-chip">CrossmixAnalysis.kt</span>
+                  <span class="pillar-spec-chip">AutoSleepTimerManager</span>
+                  <span class="pillar-spec-chip">PlaybackSessionStore</span>
+                  <span class="pillar-spec-chip">Afterglow Handoff</span>
+                </div>
+              </article>
+
+              <article class="pillar-card" data-metric="TTML · Multi-Provider" data-title="Word-synced lyrics & AI translation" data-tags="LyricsHelper.kt|TTMLParser.kt|LyricsTranslationHelper.kt|CanvasKineticLyricsOverlay">
+                <div class="pillar-card-meta"><span>02 · Lyrics &amp; Translation</span><span class="pillar-card-pkg">backend/lyrics/ · ui/player/</span></div>
+                <h3>Word-synced lyrics &amp; AI translation</h3>
+                <p>Prioritizable multi-provider lookup across <code>LrcLib</code>, <code>KuGou</code>, <code>SimpLyrics</code>, and rich <code>TTMLParser</code> syllable timing. Supports timing offsets, live kinetic word-wipe overlays, offline cached lyrics, styled share cards, and bring-your-own-key AI translation.</p>
+                <div class="pillar-specs">
+                  <span class="pillar-spec-chip">LrcLibLyricsProvider</span>
+                  <span class="pillar-spec-chip">KuGouLyricsProvider</span>
+                  <span class="pillar-spec-chip">TTML Syllable Sync</span>
+                  <span class="pillar-spec-chip">LyricsShareCardDialog</span>
+                </div>
+              </article>
+
+              <article class="pillar-card" data-metric="C++17 · NDK 27 + EEL2" data-title="Native C++17 DSP, HRTF Stage & USB Bit-Perfect" data-tags="cpp/fx/liveprog.cpp|cpp/stage/hrtf.cpp|bit_perfect_audio.cpp|EqualizerLabScreen">
+                <div class="pillar-card-meta"><span>03 · Native Audio Engine</span><span class="pillar-card-pkg">cpp/fx/ · cpp/stage/ · audio/</span></div>
+                <h3>Native C++17 DSP, HRTF Stage &amp; USB Bit-Perfect</h3>
+                <p>Real-time JNI audio pipeline compiled with NDK 27 and CMake (<code>-std=c++17</code>): JamesDSP EEL2 programmable effects (<code>liveprog.cpp</code>), Progenitor reverb, <code>stage_hrtf.bin</code> binaural 3D Sims room, Parametric &amp; AutoEq curves, 8D/Spatial/Dolby modes, and USB DAC bit-perfect bypass.</p>
+                <div class="pillar-specs">
+                  <span class="pillar-spec-chip">JamesDSP EEL2</span>
+                  <span class="pillar-spec-chip">stage_hrtf.bin</span>
+                  <span class="pillar-spec-chip">UsbBitPerfectOutput</span>
+                  <span class="pillar-spec-chip">AutoEqEngine</span>
+                </div>
+              </article>
+
+              <article class="pillar-card" data-metric="Studio · Island · AOD · TV" data-title="Flagship Studio, Player Styles & Android Surfaces" data-tags="ui/player/studio/|TurntablePlayerView|island/|Television/src/">
+                <div class="pillar-card-meta"><span>04 · UI Surfaces &amp; Android TV</span><span class="pillar-card-pkg">ui/player/ · island/ · aod/ · widget/</span></div>
+                <h3>Flagship Studio, Player Styles &amp; Android Surfaces</h3>
+                <p>Customize every element in Flagship Studio (<code>BarEditor</code>, <code>MiddleEditor</code>, custom <code>SeekBarStyles</code>, dynamic artwork luminance palettes), switch between Flagship, Turntable, iPod, Standby, and Editorial players, or control playback via Floating Island, Always-On Display, Home Widgets, and Android TV.</p>
+                <div class="pillar-specs">
+                  <span class="pillar-spec-chip">FlagshipGlassKit</span>
+                  <span class="pillar-spec-chip">StudioBackdrop</span>
+                  <span class="pillar-spec-chip">DynamicIslandScreen</span>
+                  <span class="pillar-spec-chip">Television/src</span>
+                </div>
+              </article>
+
+              <article class="pillar-card" data-metric="SMB · WebDAV · FLAC Tagger" data-title="Hybrid discovery, NAS streaming & offline cache" data-tags="SmbDataSource.kt|WebDavClient.kt|MusicCacheManager.kt|MediaTagger.kt">
+                <div class="pillar-card-meta"><span>05 · Discovery, NAS &amp; Cache</span><span class="pillar-card-pkg">data/sources/ · data/remote/ · tagger/</span></div>
+                <h3>Hybrid discovery, NAS streaming &amp; offline cache</h3>
+                <p>Aggregates catalog charts, <code>AppleMusicCanvas</code> / <code>SpotifyCanvas</code> / <code>TidalCanvas</code> motion covers, <code>NewPipeExtractor v0.26.5</code> streams, plus <code>smbj 0.15</code> SMB &amp; WebDAV remote shares. Saves offline downloads with automatic <code>FlacTagger</code>, <code>Id3Tagger</code>, <code>Mp4Tagger</code>, and <code>WebmTagger</code> metadata.</p>
+                <div class="pillar-specs">
+                  <span class="pillar-spec-chip">smbj 0.15.0 NAS</span>
+                  <span class="pillar-spec-chip">AudioTranscoder</span>
+                  <span class="pillar-spec-chip">MusicCacheManager</span>
+                  <span class="pillar-spec-chip">5 Metadata Taggers</span>
+                </div>
+              </article>
+
+              <article class="pillar-card" data-metric="AES .itune · Live Sync" data-title="iShare sessions, Discord RPC & encrypted vaults" data-tags="IShareScreen.kt|DiscordPresenceManager.kt|TimeTravelScreen.kt|BackupRestoreManager.kt">
+                <div class="pillar-card-meta"><span>06 · Connected &amp; Sovereignty</span><span class="pillar-card-pkg">ishare/ · discordrpc/ · data/backup/</span></div>
+                <h3>iShare sessions, Discord RPC &amp; encrypted vaults</h3>
+                <p>Host synchronized <code>iShare</code> group sessions, broadcast via native Discord Gateway WebSocket RPC and Last.fm scrobbling, explore <code>TimeTravel</code> &amp; <code>WrapArchive</code> yearly analytics cards, identify songs with <code>IRecognitionScreen</code>, and back up settings/history in scheduled password-encrypted <code>.itune</code> archives.</p>
+                <div class="pillar-specs">
+                  <span class="pillar-spec-chip">Discord Gateway WS</span>
+                  <span class="pillar-spec-chip">Security Crypto</span>
+                  <span class="pillar-spec-chip">OnlineRadioScreen</span>
+                  <span class="pillar-spec-chip">AutoBackupWorker</span>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- Lumas-style Asymmetric Repo Capabilities Bento Grid -->
+        <section class="cap-bento-section shell" id="capabilities" aria-labelledby="cap-heading">
+          <div class="cap-bento-head">
+            <p class="pillars-kicker">Verified engineering specs</p>
+            <h2 class="pillars-heading" id="cap-heading">Built natively without wrappers or bloat.</h2>
+            <p class="pillars-lead">Inspected directly from <code>app/build.gradle.kts</code>, native <code>CMakeLists.txt</code>, and modular Kotlin packages under <code>com.darkxvenom.itune</code>.</p>
+          </div>
+
+          <div class="cap-bento-grid">
+            <article class="cap-bento-card is-wide">
+              <div>
+                <div class="cap-bento-top">
+                  <span class="cap-bento-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg>
+                  </span>
+                  <span class="cap-bento-tag">app/src/main/cpp + audio/</span>
+                </div>
+                <h3>C++17 Audio Lab, JamesDSP EEL2 &amp; HRTF Binaural Stage</h3>
+                <p>Real-time native DSP kernels (<code>fx/engine.cpp</code>, <code>progenitor.cpp</code>, <code>stage/engine.cpp</code>, <code>transition_dsp.cpp</code>, <code>bit_perfect_audio.cpp</code>) expose live programmable EEL2 filters, parametric/AutoEq correction, loudness normalization, low-pass sculpting, and direct USB DAC pass-through.</p>
+              </div>
+              <div class="cap-bento-footer">
+                <span>NDK 27.0.12077973 · CMake 3.22.1</span>
+                <strong>C++17 &amp; Kotlin JNI</strong>
+              </div>
+            </article>
+
+            <article class="cap-bento-card">
+              <div>
+                <div class="cap-bento-top">
+                  <span class="cap-bento-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+                  </span>
+                  <span class="cap-bento-tag">backend/lyrics/</span>
+                </div>
+                <h3>Multi-Provider Synced Lyrics</h3>
+                <p>Priority-ordered <code>LrcLib</code>, <code>KuGou</code>, and <code>SimpLyrics</code> providers with word-level <code>TTMLParser</code>, Canvas kinetic sync, lyric offset tuning, and configurable AI translation.</p>
+              </div>
+              <div class="cap-bento-footer">
+                <span>Word-level timing</span>
+                <strong>Offline Cached LRC</strong>
+              </div>
+            </article>
+
+            <article class="cap-bento-card">
+              <div>
+                <div class="cap-bento-top">
+                  <span class="cap-bento-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
+                  </span>
+                  <span class="cap-bento-tag">ui/ + Television/src/</span>
+                </div>
+                <h3>Phones, Tablets &amp; Android TV</h3>
+                <p>Unified Jetpack Compose module shipping adaptive mobile layouts alongside <code>Television/src</code> D-pad UI, Always-On Display, Dynamic Island controls, and resizable Home Widgets.</p>
+              </div>
+              <div class="cap-bento-footer">
+                <span>minSdk 21 · targetSdk 36 · compileSdk 37</span>
+                <strong>Android 5.0+</strong>
+              </div>
+            </article>
+
+            <article class="cap-bento-card is-wide">
+              <div>
+                <div class="cap-bento-top">
+                  <span class="cap-bento-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  </span>
+                  <span class="cap-bento-tag">data/remote/ + data/backup/ + ishare/</span>
+                </div>
+                <h3>Local Sovereignty: SMB/WebDAV NAS &amp; Encrypted .itune Backups</h3>
+                <p>Connect your local NAS over SMB or WebDAV, stream online radio directories, run <code>iShare</code> co-listening sessions, switch multi-account passes, and back up library, settings, and Audio Lab curves inside password-encrypted <code>.itune</code> archives powered by <code>androidx.security:security-crypto</code>.</p>
+              </div>
+              <div class="cap-bento-footer">
+                <span>Zero ad SDKs · Zero telemetry · GPL-3.0-or-later</span>
+                <strong>smbj 0.15 + Ktor 3.0.3</strong>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <div class="shell">
           <div class="project">
             <div class="project-item specular-card itune-parallax" data-parallax-speed="0.06" data-line-color="#ffc400">
               <strong>
@@ -1410,6 +1663,64 @@
             </div>
             <div id="release-feed" data-release-mode="featured">
               <p class="release-loading">Loading the latest release…</p>
+            </div>
+          </section>
+
+          <!-- Lumas-style FAQ Accordion -->
+          <section class="faq-section" id="faq" aria-labelledby="faq-heading">
+            <div class="faq-header">
+              <p class="pillars-kicker">Technical &amp; Usage FAQ</p>
+              <h2 class="pillars-heading" id="faq-heading">Everything about <span class="gold-accent">iTune</span></h2>
+            </div>
+
+            <div class="faq-list">
+              <div class="faq-item" data-open="true">
+                <button class="faq-trigger" type="button" aria-expanded="true">
+                  <span>What Android versions and form factors does iTune support?</span>
+                  <span class="faq-plus" aria-hidden="true">+</span>
+                </button>
+                <div class="faq-panel">
+                  <div class="faq-panel-inner">
+                    <p>Configured in <code>app/build.gradle.kts</code> with <code>minSdk = 21</code> (Android 5.0+) through <code>compileSdk = 37</code> (<code>targetSdk = 36</code>), covering phones, tablets, Home Widgets, Always-On Display overlays, and a dedicated <code>Television/src</code> UI for Android TV screens.</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="faq-item" data-open="false">
+                <button class="faq-trigger" type="button" aria-expanded="false">
+                  <span>How do the native C++17 Audio Lab and USB Bit-Perfect modes work?</span>
+                  <span class="faq-plus" aria-hidden="true">+</span>
+                </button>
+                <div class="faq-panel">
+                  <div class="faq-panel-inner">
+                    <p>Native libraries under <code>app/src/main/cpp</code> compile via CMake + NDK 27 to run JamesDSP EEL2 scripts, Parametric/AutoEq bands, <code>Progenitor</code> reverb, 3D <code>stage_hrtf.bin</code> binaural processing, Crossmix beat transitions, and optional direct USB DAC routing (<code>UsbBitPerfectOutput</code>).</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="faq-item" data-open="false">
+                <button class="faq-trigger" type="button" aria-expanded="false">
+                  <span>Can I play local NAS music, offline downloads, and cached lyrics without internet?</span>
+                  <span class="faq-plus" aria-hidden="true">+</span>
+                </button>
+                <div class="faq-panel">
+                  <div class="faq-panel-inner">
+                    <p>Yes. <code>MusicCacheManager</code> caches audio streams and synchronized lyrics offline, <code>AudioDownloader</code> writes tagged local files (<code>FLAC</code>, <code>ID3</code>, <code>MP4</code>, <code>WebM</code>), and <code>SmbDataSource</code> / <code>WebDavClient</code> connect directly to SMB or WebDAV shares over your LAN.</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="faq-item" data-open="false">
+                <button class="faq-trigger" type="button" aria-expanded="false">
+                  <span>What is stored inside .itune backups and are they encrypted?</span>
+                  <span class="faq-plus" aria-hidden="true">+</span>
+                </button>
+                <div class="faq-panel">
+                  <div class="faq-panel-inner">
+                    <p><code>BackupRestoreManager</code> and <code>AutoBackupWorker</code> bundle selected account data, settings, Audio Lab presets, playlists, and listening history into password-encrypted <code>.itune</code> archives using <code>androidx.security:security-crypto</code>, with zero third-party analytics or ad tracking.</p>
+                  </div>
+                </div>
+              </div>
             </div>
           </section>
         </div>
@@ -2390,8 +2701,8 @@
       }
     })();
   </script>
-  <script src="./js/github-releases.js?v=20261214-lumas-sync" defer></script>
-  <script src="./js/lenis.min.js?v=20261214-lumas-sync"></script>
-  <script src="./js/scroll-effects.js?v=20261214-lumas-sync" defer></script>
+  <script src="./js/github-releases.js?v=20261214-lumas-mid" defer></script>
+  <script src="./js/lenis.min.js?v=20261214-lumas-mid"></script>
+  <script src="./js/scroll-effects.js?v=20261214-lumas-mid" defer></script>
 </body>
 </html>
