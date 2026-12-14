@@ -551,22 +551,20 @@ void main() {
     `);
 
     buttons.forEach(btn => {
-      let lineColor = btn.getAttribute('data-line-color') || '#F5B82E';
+      let lineColor = btn.getAttribute('data-line-color') || '#D4AF37';
       const cs = window.getComputedStyle(btn);
-      const rect = btn.getBoundingClientRect();
       const computedR = parseFloat(cs.borderRadius);
-      const isPill = cs.borderRadius.includes('9999') || cs.borderRadius.includes('999') || cs.borderRadius.includes('50%');
-      const maxR = Math.max(4, Math.min(rect.width, rect.height) / 2);
-      const radius = isPill ? maxR : (!isNaN(computedR) ? Math.min(computedR, maxR) : 12);
+      const isPill = cs.borderRadius.includes('9999') || cs.borderRadius.includes('50%');
+      const radius = isPill ? 9999 : (!isNaN(computedR) ? computedR : 12);
 
       attachSpecular(btn, {
         radius,
         lineColor,
-        baseColor: '#26231d',
-        thickness: 1.25,
-        glow: 0.22,
-        idleIntensity: 0.28,
-        proximity: 180
+        baseColor: '#2a2215',
+        thickness: 1.4,
+        glow: 1.2,
+        idleIntensity: 0.35,
+        proximity: 200
       });
     });
 
@@ -577,22 +575,20 @@ void main() {
     `);
 
     cards.forEach(card => {
-      let lineColor = card.getAttribute('data-line-color') || '#F5B82E';
+      let lineColor = card.getAttribute('data-line-color') || '#D4AF37';
       const cs = window.getComputedStyle(card);
-      const rect = card.getBoundingClientRect();
       const computedR = parseFloat(cs.borderRadius);
-      const isPill = cs.borderRadius.includes('9999') || cs.borderRadius.includes('999') || cs.borderRadius.includes('50%');
-      const maxR = Math.max(4, Math.min(rect.width, rect.height) / 2);
-      const radius = isPill ? maxR : (!isNaN(computedR) ? Math.min(computedR, maxR) : 16);
+      const isPill = cs.borderRadius.includes('9999') || cs.borderRadius.includes('50%');
+      const radius = isPill ? 9999 : (!isNaN(computedR) ? computedR : 20);
 
       attachSpecular(card, {
         radius,
         lineColor,
-        baseColor: '#1c1a16',
-        thickness: 1.25,
-        glow: 0.20,
-        idleIntensity: 0.24,
-        proximity: 240
+        baseColor: '#1c160c',
+        thickness: 1.5,
+        glow: 1.25,
+        idleIntensity: 0.28,
+        proximity: 280
       });
     });
 

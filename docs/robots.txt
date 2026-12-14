@@ -1,19 +1,4 @@
 User-agent: *
 Allow: /
 
-User-agent: Googlebot
-Allow: /
-
-User-agent: OAI-SearchBot
-Allow: /
-
-User-agent: PerplexityBot
-Allow: /
-
-User-agent: Claude-SearchBot
-Allow: /
-
-User-agent: Google-Extended
-Allow: /
-
-Sitemap: https://itune.d0xdev.com/sitemap.xml
+Sitemap: https://d0x-dev.github.io/iTune/sitemap.xml
