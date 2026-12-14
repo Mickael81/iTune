@@ -1,9 +1,9 @@
 /**
- * iTune Scroll, Parallax, Scroll-Morphing Pill Navbar & Lumas Middle Engine
+ * iTune Scroll, Parallax, Custom Cursor, Lumas ScrollStack & Middle Engine
  * - Desktop (>= 768px & fine pointer): Lenis (lerp: 0.08, smoothWheel: true)
  * - Mobile / Touch (< 768px or coarse pointer): Native hardware touch momentum
- * - Powers: Lumas Pill Header (shrinks & animates on scroll + sliding pill),
- *           Mobile Drawer, Manifesto Velocity Skew, Sticky Pillars, FAQ Accordion
+ * - Powers: Lumas Pill Header, Custom Cursor Ring, ScrollStack Vertical Deck,
+ *           Uniform Scroll Card Motion below, Manifesto Skew, Sticky Pillars, FAQ
  */
 (() => {
   'use strict';
@@ -26,6 +26,7 @@
   const manifestoBand = document.querySelector('.manifesto-band');
   const manifestoRowOne = document.querySelector('.manifesto-row--one');
   const manifestoRowTwo = document.querySelector('.manifesto-row--two');
+  const scrollCards = Array.from(document.querySelectorAll('[data-scroll-card]'));
 
   let lenis = null;
   let rafId = 0;
@@ -33,7 +34,163 @@
   let manifestoSkew = 0;
 
   // ========================================================
-  // 1. Lumas-style Pill Nav Slider + Scroll-Spy + Mobile Drawer
+  // 0. Lumas Precision Dot + Spring Ring Cursor
+  // ========================================================
+  function initCustomCursor() {
+    if (prefersReduced) return;
+    if (!window.matchMedia('(pointer: fine)').matches) return;
+
+    const cursorWrap = document.querySelector('.lumas-cursor');
+    const dot = document.querySelector('.lumas-cursor-dot');
+    const ring = document.querySelector('.lumas-cursor-ring');
+    if (!cursorWrap || !dot || !ring) return;
+
+    let targetX = -100;
+    let targetY = -100;
+    let ringX = -100;
+    let ringY = -100;
+    let cursorRaf = 0;
+
+    function tickCursor() {
+      ringX += (targetX - ringX) * 0.22;
+      ringY += (targetY - ringY) * 0.22;
+      ring.style.transform = `translate3d(${ringX.toFixed(1)}px, ${ringY.toFixed(1)}px, 0) translate(-50%, -50%)`;
+
+      if (Math.abs(targetX - ringX) > 0.25 || Math.abs(targetY - ringY) > 0.25) {
+        cursorRaf = requestAnimationFrame(tickCursor);
+      } else {
+        cursorRaf = 0;
+      }
+    }
+
+    window.addEventListener(
+      'mousemove',
+      (e) => {
+        targetX = e.clientX;
+        targetY = e.clientY;
+        dot.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) translate(-50%, -50%)`;
+        if (!cursorWrap.classList.contains('is-visible')) {
+          ringX = targetX;
+          ringY = targetY;
+          cursorWrap.classList.add('is-visible');
+        }
+        const hoverTarget =
+          e.target && e.target.closest
+            ? e.target.closest('a, button, [role="tab"], .scroll-stack-card, [data-cursor="expand"], [data-scroll-card]')
+            : null;
+        cursorWrap.classList.toggle('is-expanded', Boolean(hoverTarget));
+        if (!cursorRaf) cursorRaf = requestAnimationFrame(tickCursor);
+      },
+      { passive: true }
+    );
+
+    document.addEventListener('mouseleave', () => {
+      cursorWrap.classList.remove('is-visible');
+    });
+  }
+
+  // ========================================================
+  // 1. Lumas ScrollStack Vertical Deck (exact React Bits geometry)
+  // ========================================================
+  let updateScrollStack = null;
+
+  function initScrollStack() {
+    const stackRoot = document.querySelector('[data-scroll-stack]');
+    if (!stackRoot) return;
+    const inner = stackRoot.querySelector('.scroll-stack__inner');
+    const endSpacer = stackRoot.querySelector('.scroll-stack__end');
+    const slots = inner ? Array.from(inner.querySelectorAll('.scroll-stack__slot')) : [];
+    if (!inner || !endSpacer || !slots.length) return;
+
+    const cfg = {
+      itemDistance: 96,
+      itemStackDistance: 24,
+      stackPositionRatio: 0.16,
+      itemScale: 0.045,
+      baseScale: 0.84,
+      dimAmount: 0.18,
+      tiltAmount: 2.8,
+      rotationAmount: 1.1,
+      holdDistance: 180,
+    };
+
+    endSpacer.style.height = `${cfg.holdDistance}px`;
+
+    function applySpacing() {
+      const mobile = window.innerWidth < 768;
+      const stackOffset = mobile ? 14 : cfg.itemStackDistance;
+      const dist = mobile ? 44 : cfg.itemDistance;
+      const viewHeight = window.innerHeight;
+      const stackTop = viewHeight * (mobile ? 0.12 : cfg.stackPositionRatio);
+
+      slots.forEach((slot, i) => {
+        slot.style.top = `${Math.round(stackTop + i * stackOffset)}px`;
+        slot.style.marginBottom = i < slots.length - 1 ? `${dist}px` : '0px';
+      });
+    }
+
+    updateScrollStack = function () {
+      const viewHeight = window.innerHeight;
+      const viewWidth = window.innerWidth;
+      const mobile = viewWidth < 768;
+      const stackTop = viewHeight * (mobile ? 0.12 : cfg.stackPositionRatio);
+      const stackOffset = mobile ? 14 : cfg.itemStackDistance;
+
+      if (prefersReduced) {
+        slots.forEach((slot) => {
+          const card = slot.firstElementChild;
+          if (!card) return;
+          card.style.transform = '';
+          card.style.setProperty('--scroll-stack-dim', '0');
+        });
+        return;
+      }
+
+      const heights = slots.map((s) => s.offsetHeight);
+      const tops = slots.map((s) => s.getBoundingClientRect().top);
+      const depths = slots.map(() => 0);
+
+      for (let j = 1; j < slots.length; j++) {
+        const pinBefore = stackTop + (j - 1) * stackOffset;
+        const start = pinBefore + heights[j - 1];
+        const span = Math.max(1, start - pinBefore - stackOffset);
+        const cover = Math.min(1, Math.max(0, (start - tops[j]) / span));
+        for (let i = 0; i < j; i++) depths[i] += cover;
+      }
+
+      slots.forEach((slot, i) => {
+        const card = slot.firstElementChild;
+        if (!card) return;
+        const depth = depths[i];
+        const lean = Math.min(depth, 1);
+        const scale = Math.max(cfg.baseScale, 1 - depth * cfg.itemScale);
+        const tilt = mobile ? 0 : -lean * cfg.tiltAmount;
+        const turn = mobile ? 0 : lean * cfg.rotationAmount * (i % 2 ? -1 : 1);
+        const dim = 1 - Math.pow(1 - cfg.dimAmount, depth);
+
+        if (depth < 0.001) {
+          card.style.transform = '';
+        } else {
+          card.style.transform = `translate3d(0, 0, 0) scale(${scale.toFixed(4)}) rotateX(${tilt.toFixed(2)}deg) rotate(${turn.toFixed(2)}deg)`;
+        }
+        card.style.setProperty('--scroll-stack-dim', dim.toFixed(3));
+      });
+    };
+
+    applySpacing();
+    updateScrollStack();
+    window.addEventListener(
+      'resize',
+      () => {
+        applySpacing();
+        if (updateScrollStack) updateScrollStack();
+      },
+      { passive: true }
+    );
+  }
+
+  // ========================================================
+  // 2. Lumas-style Pill Nav Slider + Scroll-Spy + Mobile Drawer
   // ========================================================
   function initPillNavigation() {
     const nav = document.querySelector('.lumas-pill-nav');
@@ -110,7 +267,6 @@
       window.addEventListener('resize', refreshSlider, { passive: true });
     }
 
-    // Mobile drawer toggle
     const toggleBtn = document.querySelector('.lumas-mobile-toggle');
     const drawerWrap = document.querySelector('.lumas-mobile-drawer-wrap');
     if (toggleBtn && drawerWrap) {
@@ -144,7 +300,7 @@
   }
 
   // ========================================================
-  // 2. Sticky Pillars Scroll-Sync & FAQ Grid Accordion
+  // 3. Sticky Pillars Scroll-Sync & FAQ Grid Accordion
   // ========================================================
   function initMiddleInteractions() {
     const pillarCards = Array.from(document.querySelectorAll('.pillar-card'));
@@ -232,17 +388,22 @@
   }
 
   // ========================================================
-  // 3. Scroll Effects Loop (Hero, Pill Bar, Manifesto, Footer Curtain)
+  // 4. Unified Scroll Effects Loop (Hero, Pill Bar, ScrollStack,
+  //    Uniform Card Motion Below, Manifesto Skew, Footer Curtain)
   // ========================================================
   function updateScrollEffects() {
     const scrollY = window.scrollY || window.pageYOffset || 0;
     const vh = window.innerHeight;
+    const vw = window.innerWidth;
     const velocity = scrollY - lastScrollY;
     lastScrollY = scrollY;
 
-    // Lumas Scroll-Morphing Pill Bar
     if (pillHeader) {
       pillHeader.classList.toggle('is-scrolled', scrollY > 36);
+    }
+
+    if (updateScrollStack) {
+      updateScrollStack();
     }
 
     if (prefersReduced) return;
@@ -250,11 +411,8 @@
     // Hero fade/blur
     const heroProgress = Math.min(Math.max(scrollY / 360, 0), 1);
     docRoot.style.setProperty('--hw-hero-progress', heroProgress.toFixed(3));
-
-    // Background parallax drift
     docRoot.style.setProperty('--py-bg', `${(scrollY * 0.12).toFixed(1)}px`);
 
-    // Hero phone differential parallax
     if (heroParallax) {
       const heroOffset = Math.min(Math.max(scrollY * 0.12, 0), 180);
       heroParallax.style.setProperty('--py-hero', `${heroOffset.toFixed(1)}px`);
@@ -274,7 +432,7 @@
       }
     }
 
-    // Lumas Dual Opposing Horizontal Manifesto + subtle velocity skew
+    // Manifesto velocity skew
     if (manifestoBand && manifestoRowOne && manifestoRowTwo) {
       const rect = manifestoBand.getBoundingClientRect();
       if (rect.bottom > -80 && rect.top < vh + 80) {
@@ -288,8 +446,31 @@
       }
     }
 
+    // Scroll motion on EVERY card below ScrollStack (Lumas scale/lift/parallax scrub)
+    if (scrollCards.length > 0) {
+      const desktop = vw >= 992;
+      for (let i = 0; i < scrollCards.length; i++) {
+        const card = scrollCards[i];
+        const rect = card.getBoundingClientRect();
+        if (rect.bottom < -120 || rect.top > vh + 120) continue;
+
+        const enter = Math.min(1, Math.max(0, (vh - rect.top) / Math.max(180, vh * 0.42)));
+        const eased = 1 - Math.pow(1 - enter, 2.2);
+        const baseLift = (1 - eased) * 26;
+        const parallaxShift = desktop
+          ? ((rect.top + rect.height / 2 - vh / 2) / vh) * (i % 2 === 0 ? -14 : 14)
+          : 0;
+        const scale = 0.96 + eased * 0.04;
+        const opacity = 0.68 + eased * 0.32;
+
+        card.style.setProperty('--sc-y', `${(baseLift + parallaxShift).toFixed(1)}px`);
+        card.style.setProperty('--sc-scale', scale.toFixed(4));
+        card.style.setProperty('--sc-opacity', opacity.toFixed(3));
+      }
+    }
+
     // Cobalt Curtain Footer Lift (desktop > 768px)
-    if (curtainMount && curtainSpacer && window.innerWidth > 768) {
+    if (curtainMount && curtainSpacer && vw > 768) {
       const spacerRect = curtainSpacer.getBoundingClientRect();
       const distance = vh - spacerRect.top;
       const progress = Math.min(Math.max(distance / spacerRect.height, 0), 1);
@@ -360,7 +541,9 @@
     updateScrollEffects();
   }
 
+  initCustomCursor();
   initPillNavigation();
+  initScrollStack();
   initMiddleInteractions();
   syncScrollEngine();
 
