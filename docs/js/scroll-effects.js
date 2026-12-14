@@ -13,7 +13,7 @@
     window.innerWidth < 768 || window.matchMedia('(pointer: coarse)').matches;
 
   const docRoot = document.documentElement;
-  const pillHeader = document.querySelector('.lumas-pill-header');
+  const masthead = document.querySelector('.masthead');
   const heroParallax = document.querySelector('.device-frame');
   if (heroParallax) {
     heroParallax.classList.add('itune-hero-parallax');
@@ -190,114 +190,8 @@
   }
 
   // ========================================================
-  // 2. Lumas-style Pill Nav Slider + Scroll-Spy + Mobile Drawer
+  // 2. Smooth Anchor Scrolling & Sticky Header Toggle
   // ========================================================
-  function initPillNavigation() {
-    const nav = document.querySelector('.lumas-pill-nav');
-    const slider = document.querySelector('.lumas-pill-slider');
-    const links = nav ? Array.from(nav.querySelectorAll('.lumas-pill-link')) : [];
-
-    let activeLink = links.find((l) => l.classList.contains('is-active')) || links[0] || null;
-    let hoveredLink = null;
-
-    function positionSlider(target) {
-      if (!nav || !slider || !target) return;
-      const navRect = nav.getBoundingClientRect();
-      const targetRect = target.getBoundingClientRect();
-      if (targetRect.width === 0) return;
-
-      const x = targetRect.left - navRect.left;
-      slider.style.width = `${targetRect.width}px`;
-      slider.style.transform = `translateX(${x}px)`;
-      slider.classList.add('is-ready');
-
-      links.forEach((l) => l.classList.toggle('is-active', l === target));
-    }
-
-    if (nav && slider && links.length) {
-      links.forEach((link) => {
-        link.addEventListener('mouseenter', () => {
-          hoveredLink = link;
-          positionSlider(link);
-        });
-        link.addEventListener('click', () => {
-          activeLink = link;
-          positionSlider(link);
-        });
-      });
-
-      nav.addEventListener('mouseleave', () => {
-        hoveredLink = null;
-        if (activeLink) positionSlider(activeLink);
-      });
-
-      const sectionLinks = links
-        .map((link) => {
-          const href = link.getAttribute('href') || '';
-          if (!href.startsWith('#') || href.length < 2) return null;
-          const target = document.querySelector(href);
-          return target ? { link, target } : null;
-        })
-        .filter(Boolean);
-
-      if (sectionLinks.length && 'IntersectionObserver' in window) {
-        const navObserver = new IntersectionObserver(
-          (entries) => {
-            for (const entry of entries) {
-              if (!entry.isIntersecting) continue;
-              const match = sectionLinks.find((item) => item.target === entry.target);
-              if (match) {
-                activeLink = match.link;
-                if (!hoveredLink) positionSlider(activeLink);
-              }
-            }
-          },
-          { rootMargin: '-32% 0px -56% 0px', threshold: 0 }
-        );
-        sectionLinks.forEach((item) => navObserver.observe(item.target));
-      }
-
-      const refreshSlider = () => {
-        if (hoveredLink || activeLink) {
-          positionSlider(hoveredLink || activeLink);
-        }
-      };
-      requestAnimationFrame(refreshSlider);
-      document.fonts?.ready.then(refreshSlider);
-      window.addEventListener('resize', refreshSlider, { passive: true });
-    }
-
-    const toggleBtn = document.querySelector('.lumas-mobile-toggle');
-    const drawerWrap = document.querySelector('.lumas-mobile-drawer-wrap');
-    if (toggleBtn && drawerWrap) {
-      const backdrop = drawerWrap.querySelector('.lumas-mobile-backdrop');
-      const drawerLinks = Array.from(drawerWrap.querySelectorAll('a'));
-      const toggleLabel = toggleBtn.querySelector('.lumas-mobile-toggle-text');
-
-      function setDrawerOpen(next) {
-        drawerWrap.classList.toggle('is-open', next);
-        drawerWrap.setAttribute('aria-hidden', next ? 'false' : 'true');
-        toggleBtn.setAttribute('aria-expanded', next ? 'true' : 'false');
-        if (toggleLabel) toggleLabel.textContent = next ? 'Close' : 'Menu';
-        if (lenis) {
-          if (next) lenis.stop();
-          else lenis.start();
-        }
-      }
-
-      toggleBtn.addEventListener('click', () => {
-        const open = toggleBtn.getAttribute('aria-expanded') === 'true';
-        setDrawerOpen(!open);
-      });
-      if (backdrop) backdrop.addEventListener('click', () => setDrawerOpen(false));
-      drawerLinks.forEach((a) => a.addEventListener('click', () => setDrawerOpen(false)));
-      document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && drawerWrap.classList.contains('is-open')) {
-          setDrawerOpen(false);
-        }
-      });
-    }
-  }
 
   // ========================================================
   // 3. Sticky Pillars Scroll-Sync & FAQ Grid Accordion
@@ -398,8 +292,8 @@
     const velocity = scrollY - lastScrollY;
     lastScrollY = scrollY;
 
-    if (pillHeader) {
-      pillHeader.classList.toggle('is-scrolled', scrollY > 36);
+    if (masthead) {
+      masthead.classList.toggle('is-sticky', scrollY > 70);
     }
 
     if (updateScrollStack) {
@@ -542,7 +436,6 @@
   }
 
   initCustomCursor();
-  initPillNavigation();
   initScrollStack();
   initMiddleInteractions();
   syncScrollEngine();
