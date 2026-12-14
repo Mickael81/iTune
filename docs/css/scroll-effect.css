@@ -78,8 +78,34 @@ html {
 }
 
 @media (max-width: 767px) {
+  /* Avoid mobile fixed feTurbulence repaint lag (Lumas 60fps pattern) */
   .ambient {
     background-attachment: scroll !important;
+    background-image: radial-gradient(ellipse 120% 90% at 50% 18%, #11112e 0%, #0d0d24 50%, #060614 100%) !important;
+  }
+  /* Disable heavy scrolling blurs on mobile cards (keep only sticky header blur) */
+  .hw-hero-fade {
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+    will-change: auto !important;
+  }
+  .showcase-badge-pill,
+  .feature-tab,
+  .card-graphic-box,
+  .project-item,
+  .release-section,
+  .release-card,
+  .footer-meta-pill,
+  .yt-video-play,
+  .site-nav a,
+  .button,
+  .download-card,
+  .install-guide,
+  .fact,
+  .feature {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 }
 
@@ -948,7 +974,26 @@ html {
 main [data-scroll-card] {
   transform: translate3d(0, var(--sc-y, 0px), 0) scale(var(--sc-scale, 1));
   opacity: var(--sc-opacity, 1);
-  will-change: transform, opacity;
+}
+
+@media (min-width: 992px) and (pointer: fine) {
+  main [data-scroll-card] {
+    will-change: transform, opacity;
+  }
+}
+
+/* Native 60/120fps one-shot IntersectionObserver card motion on mobile/touch */
+main [data-scroll-card].is-mobile-anim {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0) scale(0.975);
+  transition:
+    transform 420ms var(--lumas-ease),
+    opacity 360ms ease;
+}
+
+main [data-scroll-card].is-mobile-anim.is-inview {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
 }
 
 /* Lumas-style CSS Grid Accordion FAQ */
@@ -1390,6 +1435,15 @@ main [data-scroll-card] {
   color: rgba(242, 242, 242, 0.56);
   font-size: 0.88rem;
   margin: 0;
+}
+
+/* Prevent VRAM eviction flicker on live music thumbnails */
+.yt-song-thumb img,
+.yt-album-art img,
+.yt-artist-avatar img,
+.yt-video-thumb img {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 
 /* Circular Artist Cards */

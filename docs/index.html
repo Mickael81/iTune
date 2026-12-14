@@ -6,10 +6,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0D0D24">
   <link rel="icon" href="./images/ic-itune-waves.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./css/CardSwap.css?v=20261214-ytmore">
-  <link rel="stylesheet" href="./css/SpecularButton.css?v=20261214-ytmore">
-  <link rel="stylesheet" href="./css/release-modal.css?v=20261214-ytmore">
-  <link rel="stylesheet" href="./css/scroll-effect.css?v=20261214-ytmore">
+  <link rel="stylesheet" href="./css/CardSwap.css?v=20261214-mob60fps">
+  <link rel="stylesheet" href="./css/SpecularButton.css?v=20261214-mob60fps">
+  <link rel="stylesheet" href="./css/release-modal.css?v=20261214-mob60fps">
+  <link rel="stylesheet" href="./css/scroll-effect.css?v=20261214-mob60fps">
   <title>iTune — Android Music Player with Synchronized Lyrics</title>
   <meta name="description" content="Discover iTune, an open-source Android music player with synchronized lyrics, offline listening, an equalizer, radio, and a customizable full-screen player.">
   <meta name="robots" content="index, follow, max-image-preview:large">
@@ -2541,10 +2541,13 @@
         }
       }
 
+      let lastLyricsWidth = window.innerWidth;
       window.addEventListener("resize", () => {
+        if (window.innerWidth === lastLyricsWidth) return;
+        lastLyricsWidth = window.innerWidth;
         cacheGeometry();
         renderLyrics(true);
-      });
+      }, { passive: true });
       if (document.fonts?.ready) {
         document.fonts.ready.then(() => cacheGeometry());
       }
@@ -2867,22 +2870,24 @@
         let lastSwapWidth = window.innerWidth;
         let resizeTimer = null;
         window.addEventListener("resize", () => {
+          const w = window.innerWidth;
+          if (w === lastSwapWidth) return;
           clearTimeout(resizeTimer);
           resizeTimer = setTimeout(() => {
-            const w = window.innerWidth;
+            const cw = window.innerWidth;
             const currentCfg = getSwapDimensions();
-            if (currentCfg.tier !== activeTier || (w <= 767 && Math.abs(w - lastSwapWidth) >= 24)) {
-              lastSwapWidth = w;
+            if (currentCfg.tier !== activeTier || (cw <= 767 && Math.abs(cw - lastSwapWidth) >= 24)) {
+              lastSwapWidth = cw;
               createSwap();
             }
           }, 200);
-        });
+        }, { passive: true });
       }
     })();
   </script>
-  <script src="./js/github-releases.js?v=20261214-ytmore" defer></script>
-  <script src="./js/live-charts.js?v=20261214-ytmore" defer></script>
-  <script src="./js/lenis.min.js?v=20261214-ytmore"></script>
-  <script src="./js/scroll-effects.js?v=20261214-ytmore" defer></script>
+  <script src="./js/github-releases.js?v=20261214-mob60fps" defer></script>
+  <script src="./js/live-charts.js?v=20261214-mob60fps" defer></script>
+  <script src="./js/lenis.min.js?v=20261214-mob60fps"></script>
+  <script src="./js/scroll-effects.js?v=20261214-mob60fps" defer></script>
 </body>
 </html>

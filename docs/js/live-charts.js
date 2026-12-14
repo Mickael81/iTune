@@ -15,8 +15,10 @@
   if (!songsTrackEl && !albumsTrackEl && !artistsTrackEl && !videosTrackEl) return;
 
   const SUPPORTED_COUNTRIES = new Set(['us', 'gb', 'in', 'ca', 'au', 'de', 'fr', 'jp', 'kr', 'br', 'mx']);
+  const feedCache = new Map();
   let previewAudio = null;
   let activePreviewId = null;
+  let loadSeq = 0;
 
   function detectCountry() {
     try {
@@ -61,10 +63,16 @@
 
   async function fetchFeed(type, country, limit, genreId) {
     const genreSegment = genreId ? `/genre=${genreId}` : '';
+    const cacheKey = `${type}:${country}:${limit}:${genreId || ''}`;
+    if (feedCache.has(cacheKey)) {
+      return feedCache.get(cacheKey);
+    }
     const url = `https://itunes.apple.com/${country}/rss/${type}/limit=${limit}${genreSegment}/explicit=true/json`;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.json();
+    const data = await res.json();
+    feedCache.set(cacheKey, data);
+    return data;
   }
 
   async function fetchChartItems(type, limit, imgW, imgH, opts = {}) {
@@ -174,7 +182,6 @@
       const img = document.createElement('img');
       img.src = item.artwork;
       img.alt = `${item.title} cover`;
-      img.loading = 'lazy';
       img.decoding = 'async';
       thumbWrap.appendChild(img);
 
@@ -238,7 +245,6 @@
       const img = document.createElement('img');
       img.src = item.artwork;
       img.alt = `${item.title} cover`;
-      img.loading = 'lazy';
       img.decoding = 'async';
       artWrap.appendChild(img);
 
@@ -295,7 +301,6 @@
       const img = document.createElement('img');
       img.src = artist.artwork;
       img.alt = artist.name;
-      img.loading = 'lazy';
       img.decoding = 'async';
       avatar.appendChild(img);
 
@@ -331,7 +336,6 @@
       const img = document.createElement('img');
       img.src = item.artwork;
       img.alt = `${item.title} music video`;
-      img.loading = 'lazy';
       img.decoding = 'async';
 
       const playIcon = document.createElement('span');
@@ -373,12 +377,14 @@
   }
 
   async function loadAllShelves(opts = {}) {
+    const seq = ++loadSeq;
     try {
       const [songs, albums, videos] = await Promise.all([
         fetchChartItems('topsongs', 24, 180, 180, opts),
         fetchChartItems('topalbums', 18, 440, 440, opts),
         fetchChartItems('topmusicvideos', 16, 480, 360, opts),
       ]);
+      if (seq !== loadSeq) return;
 
       if (songs.length) renderSongs(songs);
       if (albums.length) renderAlbums(albums);

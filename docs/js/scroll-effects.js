@@ -27,10 +27,58 @@
   const manifestoRowOne = document.querySelector('.manifesto-row--one');
   const manifestoRowTwo = document.querySelector('.manifesto-row--two');
   let scrollCards = Array.from(document.querySelectorAll('[data-scroll-card]'));
+  let mobileCardObserver = null;
+
+  function setupMobileCardObserver() {
+    if (prefersReduced) return;
+    if (!isMobileViewport() || !('IntersectionObserver' in window)) {
+      if (mobileCardObserver) {
+        mobileCardObserver.disconnect();
+        mobileCardObserver = null;
+      }
+      scrollCards.forEach((card) => {
+        card.classList.remove('is-mobile-anim', 'is-inview');
+      });
+      return;
+    }
+
+    if (mobileCardObserver) mobileCardObserver.disconnect();
+    mobileCardObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          entry.target.classList.add('is-inview');
+          mobileCardObserver.unobserve(entry.target);
+        }
+      },
+      { rootMargin: '0px 0px -3% 0px', threshold: 0.02 }
+    );
+
+    const vh = window.innerHeight || 800;
+    scrollCards.forEach((card) => {
+      card.style.removeProperty('--sc-y');
+      card.style.removeProperty('--sc-scale');
+      card.style.removeProperty('--sc-opacity');
+      // Keep items inside horizontal shelves always visible when swiping horizontally on mobile
+      if (card.closest('.yt-songs-grid, .yt-albums-grid, .yt-artists-grid, .yt-videos-grid')) {
+        card.classList.remove('is-mobile-anim', 'is-inview');
+        return;
+      }
+      if (card.classList.contains('is-inview')) return;
+      const rect = card.getBoundingClientRect();
+      if (rect.top < vh * 0.96) {
+        card.classList.add('is-mobile-anim', 'is-inview');
+      } else {
+        card.classList.add('is-mobile-anim');
+        mobileCardObserver.observe(card);
+      }
+    });
+  }
 
   function refreshScrollCards() {
     scrollCards = Array.from(document.querySelectorAll('[data-scroll-card]'));
-    updateScrollEffects();
+    setupMobileCardObserver();
+    if (!isMobileViewport()) updateScrollEffects();
   }
   window.__refreshScrollCards = refreshScrollCards;
 
@@ -122,6 +170,8 @@
 
     endSpacer.style.height = `${cfg.holdDistance}px`;
 
+    let cachedHeights = slots.map((s) => s.offsetHeight);
+
     function applySpacing() {
       const mobile = window.innerWidth < 768;
       const stackOffset = mobile ? 14 : cfg.itemStackDistance;
@@ -133,6 +183,7 @@
         slot.style.top = `${Math.round(stackTop + i * stackOffset)}px`;
         slot.style.marginBottom = i < slots.length - 1 ? `${dist}px` : '0px';
       });
+      cachedHeights = slots.map((s) => s.offsetHeight);
     }
 
     updateScrollStack = function () {
@@ -152,7 +203,7 @@
         return;
       }
 
-      const heights = slots.map((s) => s.offsetHeight);
+      const heights = cachedHeights;
       const tops = slots.map((s) => s.getBoundingClientRect().top);
       const depths = slots.map(() => 0);
 
@@ -185,9 +236,13 @@
 
     applySpacing();
     updateScrollStack();
+    let lastStackWidth = window.innerWidth;
     window.addEventListener(
       'resize',
       () => {
+        const w = window.innerWidth;
+        if (w === lastStackWidth) return;
+        lastStackWidth = w;
         applySpacing();
         if (updateScrollStack) updateScrollStack();
       },
@@ -308,7 +363,15 @@
 
     if (prefersReduced) return;
 
-    // Hero fade/blur
+    const isMobile = isMobileViewport();
+
+    // On mobile/touch: keep scroll loop ultra-lightweight (sticky header + cached ScrollStack only;
+    // cards below animate once via IntersectionObserver so touch momentum stays 60/120fps)
+    if (isMobile) {
+      return;
+    }
+
+    // Hero fade/blur (desktop)
     const heroProgress = Math.min(Math.max(scrollY / 360, 0), 1);
     docRoot.style.setProperty('--hw-hero-progress', heroProgress.toFixed(3));
     docRoot.style.setProperty('--py-bg', `${(scrollY * 0.12).toFixed(1)}px`);
@@ -318,7 +381,7 @@
       heroParallax.style.setProperty('--py-hero', `${heroOffset.toFixed(1)}px`);
     }
 
-    // Section aperture parallax
+    // Section aperture parallax (desktop)
     if (parallaxTargets.length > 0) {
       const vCenter = vh / 2;
       for (let i = 0; i < parallaxTargets.length; i++) {
@@ -332,7 +395,7 @@
       }
     }
 
-    // Manifesto velocity skew
+    // Manifesto velocity skew (desktop)
     if (manifestoBand && manifestoRowOne && manifestoRowTwo) {
       const rect = manifestoBand.getBoundingClientRect();
       if (rect.bottom > -80 && rect.top < vh + 80) {
@@ -346,7 +409,7 @@
       }
     }
 
-    // Scroll motion on EVERY card below ScrollStack (Lumas scale/lift/parallax scrub)
+    // Desktop-only continuous scroll scrub on cards below ScrollStack
     if (scrollCards.length > 0) {
       const desktop = vw >= 992;
       for (let i = 0; i < scrollCards.length; i++) {
@@ -359,12 +422,12 @@
         const rawEnter = (vh - rect.top) / Math.max(180, vh * 0.44);
         const enter = Math.min(1, Math.max(0, (rawEnter - cascadeDelay) / (1 - cascadeDelay)));
         const eased = 1 - Math.pow(1 - enter, 2.2);
-        const baseLift = (1 - eased) * 28;
+        const baseLift = (1 - eased) * 24;
         const parallaxShift = desktop
-          ? ((rect.top + rect.height / 2 - vh / 2) / vh) * (cardIdx % 2 === 0 ? -12 : 12)
+          ? ((rect.top + rect.height / 2 - vh / 2) / vh) * (cardIdx % 2 === 0 ? -10 : 10)
           : 0;
-        const scale = 0.94 + eased * 0.06;
-        const opacity = 0.56 + eased * 0.44;
+        const scale = 0.95 + eased * 0.05;
+        const opacity = 0.62 + eased * 0.38;
 
         card.style.setProperty('--sc-y', `${(baseLift + parallaxShift).toFixed(1)}px`);
         card.style.setProperty('--sc-scale', scale.toFixed(4));
@@ -441,6 +504,7 @@
         window.addEventListener('scroll', onNativeScroll, { passive: true });
       }
     }
+    setupMobileCardObserver();
     updateScrollEffects();
   }
 
@@ -450,11 +514,16 @@
   syncScrollEngine();
 
   let resizeTimer = null;
+  let lastViewportWidth = window.innerWidth;
   window.addEventListener(
     'resize',
     () => {
+      // Ignore mobile browser URL-bar height changes while scrolling
+      const currentW = window.innerWidth;
+      if (currentW === lastViewportWidth) return;
+      lastViewportWidth = currentW;
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(syncScrollEngine, 120);
+      resizeTimer = setTimeout(syncScrollEngine, 140);
       updateScrollEffects();
     },
     { passive: true }
