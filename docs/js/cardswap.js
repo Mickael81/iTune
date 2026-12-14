@@ -1,6 +1,6 @@
 /**
  * CardSwap.js - Standalone Vanilla JS 3D Perspective Card Stack & Fling Engine
- * Inspired by React Bits <CardSwap />
+ * Inspired by Interactive <CardSwap />
  * 
  * Features:
  * - 3D perspective stacked card hierarchy with depth attenuation and dynamic z-indexing

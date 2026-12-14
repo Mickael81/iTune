@@ -47,8 +47,6 @@
   touch-action: pan-y;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  will-change: transform;
-  contain: layout paint;
 }
 
 .card-swap:focus-visible .card-swap-slot[data-front] {
