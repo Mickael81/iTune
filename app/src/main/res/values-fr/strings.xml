@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- App, navigation and shared actions -->
+    <string name="app_name">iTune</string>
     <string name="cancel">Annuler</string>
     <string name="save">Enregistrer</string>
     <string name="close">Fermer</string>
@@ -19,9 +20,16 @@
         <item quantity="one">%1$d piste</item>
         <item quantity="other">%1$d pistes</item>
     </plurals>
+    <plurals name="minute_count">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
     <string name="one_hour">1 heure</string>
+    <string name="hours_minutes_short">%1$dh %2$dm</string>
+    <string name="minutes_short">%1$d min</string>
     <string name="pin">Épingler</string>
     <string name="unpin">Désépingler</string>
+    <string name="radio">Radio</string>
     <string name="search">Rechercher</string>
     <string name="copy_share_link">Copier le lien de partage</string>
     <string name="share_link_copied">Lien de partage copié</string>
@@ -32,6 +40,7 @@
     <string name="on">Activé</string>
     <string name="off">Désactivé</string>
     <string name="view_details">Voir les détails</string>
+    <string name="ui_text_3bc15c8aae" formatted="false">-</string>
     <string name="ui_active" formatted="false">Actif</string>
     <string name="ui_back_up_itune_aes_256" formatted="false">Sauvegarder iTune (AES-256)</string>
     <string name="ui_browse" formatted="false">Parcourir</string>
@@ -47,39 +56,47 @@
     <string name="ui_create" formatted="false">Créer</string>
     <string name="ui_disconnect" formatted="false">Déconnecter</string>
     <string name="ui_dismiss" formatted="false">Ignorer</string>
-    <string name="ui_display_full_screen" formatted="false">AFFICHAGE ET PLEIN ÉCRAN</string>
-    <string name="ui_encryption_password_min_8_chars" formatted="false">Mot de passe de chiffrement (8 caractères min.)</string>
+    <string name="ui_display_full_screen" formatted="false">AFFICHAGE &amp; PLEIN ÉCRAN</string>
+    <string name="ui_encryption_password_min_8_chars" formatted="false">Mot de passe de chiffrement (8 caractères minimum)</string>
     <string name="ui_everything" formatted="false">Tout</string>
     <string name="ui_full_view" formatted="false">Vue complète</string>
     <string name="ui_import" formatted="false">Importer</string>
+    <string name="ui_itune_music" formatted="false">iTune Music</string>
     <string name="ui_library" formatted="false">Bibliothèque</string>
     <string name="ui_lossless" formatted="false">Sans perte</string>
-    <string name="ui_moods_activities" formatted="false">Ambiances et activités</string>
+    <string name="ui_moods_activities" formatted="false">Ambiances &amp; Activités</string>
     <string name="ui_music_by_genre" formatted="false">Musique par genre</string>
     <string name="ui_name" formatted="false">Nom</string>
     <string name="ui_new" formatted="false">Nouveau</string>
     <string name="ui_no_songs_found_in_this_release" formatted="false">Aucun titre trouvé dans cette sortie</string>
     <string name="ui_no_songs_found_in_this_section" formatted="false">Aucun titre trouvé dans cette section</string>
+    <string name="ui_options" formatted="false">OPTIONS</string>
     <string name="ui_play_in_itune" formatted="false">Lire dans iTune</string>
     <string name="ui_preview" formatted="false">APERÇU</string>
     <string name="ui_preview_f1fbb2b4" formatted="false">Aperçu</string>
+    <string name="ui_radio" formatted="false">Radio</string>
     <string name="ui_read_more" formatted="false">En savoir plus</string>
     <string name="ui_remove" formatted="false">Retirer</string>
     <string name="ui_rename" formatted="false">Renommer</string>
     <string name="ui_reset" formatted="false">Réinitialiser</string>
     <string name="ui_search" formatted="false">Rechercher</string>
-    <string name="ui_spotify_canvas" formatted="false">Spotify et Canvas</string>
+    <string name="ui_spotify_canvas" formatted="false">Spotify &amp; Canvas</string>
     <string name="ui_spotify_is_currently_connected_motion_artwork_canvas_a" formatted="false">Spotify est actuellement connecté. Les pochettes animées (Canvas) et la synchronisation des playlists Spotify sont activées.</string>
     <string name="ui_switch" formatted="false">Basculer</string>
     <string name="ui_test" formatted="false">Tester</string>
     <string name="ui_view" formatted="false">Afficher</string>
     <string name="ui_you" formatted="false">Vous</string>
+    <string name="ui_text_1fdf0d90c3" formatted="false">·</string>
+    <string name="ui_itune_waves" formatted="false">iTune Waves</string>
     <string name="ui_filter" formatted="false">Filtrer</string>
     <string name="ui_refresh" formatted="false">Actualiser</string>
+    <string name="ui_options_6bf5da9c" formatted="false">Options</string>
     <string name="ui_see_all_songs" formatted="false">Voir tous les titres</string>
+    <string name="ui_itune_brand_waves" formatted="false">iTune Brand Waves</string>
     <string name="ui_sort" formatted="false">Trier</string>
+    <string name="ui_spotify" formatted="false">Spotify</string>
     <string name="ui_paste" formatted="false">Coller</string>
-    <string name="ui_checked" formatted="false">Coché</string>
+    <string name="ui_checked" formatted="false">Vérifié</string>
     <string name="ui_selected" formatted="false">Sélectionné</string>
     <string name="ui_copy" formatted="false">Copier</string>
     <string name="ui_copy_link" formatted="false">Copier le lien</string>
@@ -96,29 +113,37 @@
     <string name="ui_enabled" formatted="false">Activé</string>
     <string name="ui_search_icon" formatted="false">Icône de recherche</string>
     <string name="ui_active_7c6a4064">%1$s • %2$s actif</string>
+    <string name="ui_text_c75f125c6f">%1$s • %2$s</string>
+    <string name="ui_text_620b6e059c"> • %1$s</string>
+    <string name="ui_text_c79f71243f">%1$s</string>
     <string name="ui_found">%1$s trouvé</string>
     <string name="ui_of_active">%1$s sur %2$s actifs</string>
     <string name="ui_loading">Chargement de %1$s…</string>
     <string name="ui_current_offset_ms">Décalage actuel : %1$s ms</string>
+    <string name="ui_k">%1$sk</string>
     <string name="open_in_spotify">Ouvrir dans Spotify</string>
     <!-- Browse, search and charts -->
     <string name="clear_search">Effacer la recherche</string>
     <string name="close_search">Fermer la recherche</string>
+    <string name="ui_text_9ef6a80f91" formatted="false">#1</string>
     <string name="ui_artist_name" formatted="false">Nom de l\'artiste</string>
     <string name="ui_artists_songs_albums_playlists" formatted="false">Artistes, titres, albums, playlists…</string>
-    <string name="ui_artists_songs_lyrics_more" formatted="false">Artistes, titres, paroles et plus</string>
+    <string name="ui_artists_songs_lyrics_more" formatted="false">Artistes, Titres, Paroles &amp; Plus</string>
     <string name="ui_choose_charts_region" formatted="false">Choisir la région des classements</string>
     <string name="ui_copy_song_name" formatted="false">Copier le nom du titre</string>
     <string name="ui_couldn_t_load_music_right_now_pull_down_to_try_again" formatted="false">Impossible de charger la musique pour le moment. Tirez vers le bas pour réessayer.</string>
+    <string name="ui_e" formatted="false">E</string>
     <string name="ui_explore_categories" formatted="false">Explorer les catégories</string>
     <string name="ui_featured_hit" formatted="false">Titre mis en avant</string>
-    <string name="ui_genres_styles" formatted="false">Genres et styles</string>
-    <string name="ui_moods_moments" formatted="false">AMBIANCES ET MOMENTS</string>
+    <string name="ui_genre" formatted="false">GENRE</string>
+    <string name="ui_genres_styles" formatted="false">Genres &amp; Styles</string>
+    <string name="ui_moods_moments" formatted="false">AMBIANCES &amp; MOMENTS</string>
     <string name="ui_no_albums_found" formatted="false">Aucun album trouvé</string>
     <string name="ui_no_artists_found" formatted="false">Aucun artiste trouvé</string>
     <string name="ui_no_playlists_found" formatted="false">Aucune playlist trouvée</string>
     <string name="ui_no_results_on_spotify" formatted="false">Aucun résultat sur Spotify</string>
     <string name="ui_no_songs_found" formatted="false">Aucun titre trouvé</string>
+    <string name="ui_playlist_spotify" formatted="false">Playlist • Spotify</string>
     <string name="ui_recent_searches" formatted="false">Recherches récentes</string>
     <string name="ui_say_a_song_artist_album_or_lyrics" formatted="false">Dites un titre, un artiste, un album ou des paroles</string>
     <string name="ui_search_country" formatted="false">Rechercher un pays...</string>
@@ -126,10 +151,12 @@
     <string name="ui_search_songs_artists_albums_or_playlists" formatted="false">Rechercher des titres, des artistes, des albums ou des playlists</string>
     <string name="ui_searching_spotify" formatted="false">Recherche sur Spotify…</string>
     <string name="ui_spotify_search_failed_try_again" formatted="false">La recherche Spotify a échoué. Réessayez.</string>
+    <string name="ui_suggestions" formatted="false">Suggestions</string>
     <string name="ui_top_picks" formatted="false">Sélections</string>
     <string name="ui_top_result" formatted="false">Meilleur résultat</string>
     <string name="ui_trending_artists" formatted="false">Artistes tendance</string>
     <string name="ui_cancel_voice_search" formatted="false">Annuler la recherche vocale</string>
+    <string name="ui_microphone" formatted="false">Microphone</string>
     <string name="ui_voice_search" formatted="false">Recherche vocale</string>
     <string name="ui_fill_search_query" formatted="false">Remplir la requête de recherche</string>
     <string name="ui_region">Région : %1$s</string>
@@ -143,6 +170,7 @@
     <string name="search_this_list">Rechercher dans cette liste</string>
     <string name="nothing_matches">Rien ici ne correspond à « %1$s »</string>
     <string name="sort_songs">Trier les titres</string>
+    <string name="playlist">playlist</string>
     <string name="folder">Dossier</string>
     <string name="songs">Titres</string>
     <string name="create_new_playlist">Créer une nouvelle playlist</string>
@@ -155,45 +183,50 @@
     <string name="empty_playlist">Playlist vide</string>
     <string name="filter_playlists">Filtrer les playlists...</string>
     <string name="filter_albums">Filtrer les albums...</string>
-    <string name="favorite">Favori</string>
+    <string name="favorite">Favoris</string>
     <string name="could_not_rename_playlist">Impossible de renommer la playlist sur YouTube Music</string>
     <string name="could_not_create_playlist">Impossible de créer la playlist</string>
     <string name="ui_add_future_songs_automatically" formatted="false">Ajouter automatiquement les futurs titres</string>
     <string name="ui_add_to_playlist" formatted="false">Ajouter à la playlist</string>
     <string name="ui_added_playlists" formatted="false">Playlists ajoutées</string>
+    <string name="ui_albums" formatted="false">Albums</string>
     <string name="ui_artists" formatted="false">Artistes</string>
     <string name="ui_canvas_providers_lookup_order" formatted="false">Fournisseurs Canvas (ordre de recherche)</string>
-    <string name="ui_create_add" formatted="false">Créer et ajouter</string>
-    <string name="ui_enabling_spotify_canvas_playlists" formatted="false">Activation de Spotify Canvas et des playlists</string>
+    <string name="ui_create_add" formatted="false">Créer &amp; Ajouter</string>
+    <string name="ui_enabling_spotify_canvas_playlists" formatted="false">Activation de Spotify Canvas &amp; des Playlists</string>
     <string name="ui_favorites" formatted="false">FAVORIS</string>
     <string name="ui_featured_playlists" formatted="false">Playlists mises en avant</string>
-    <string name="ui_import_public_private_playlists_auto_sync" formatted="false">Importer les playlists publiques et privées • Synchronisation auto</string>
+    <string name="ui_https_open_spotify_com_playlist" formatted="false">https://open.spotify.com/playlist/…</string>
+    <string name="ui_import_public_private_playlists_auto_sync" formatted="false">Importer les playlists publiques &amp; privées • Synchronisation auto</string>
     <string name="ui_import_spotify_playlist" formatted="false">Importer une playlist Spotify</string>
+    <string name="ui_irecognition" formatted="false">iRecognition</string>
     <string name="ui_language_preference_optional_e_g_hindi_punjabi" formatted="false">Préférence de langue (facultatif, ex. : hindi, pendjabi…)</string>
-    <string name="ui_liked_songs" formatted="false">Titres aimés</string>
+    <string name="ui_liked_songs" formatted="false">Titres Favoris</string>
     <string name="ui_music_language_preference" formatted="false">Préférence de langue musicale</string>
     <string name="ui_new_playlist" formatted="false">Nouvelle playlist</string>
-    <string name="ui_new_releases" formatted="false">Nouvelles sorties</string>
+    <string name="ui_new_releases" formatted="false">Nouveautés</string>
     <string name="ui_no_artists_in_your_library_yet" formatted="false">Aucun artiste dans votre bibliothèque pour le moment</string>
-    <string name="ui_no_saved_albums_in_your_library" formatted="false">Aucun album enregistré dans votre bibliothèque</string>
-    <string name="ui_no_user_playlists_found_create_one_in_library" formatted="false">Aucune playlist trouvée. Créez-en une dans la bibliothèque !</string>
-    <string name="ui_paste_sp_dc_token_here" formatted="false">Collez le jeton sp_dc ici…</string>
+    <string name="ui_no_saved_albums_in_your_library" formatted="false">Votre bibliothèque ne contient aucun album enregistré</string>
+    <string name="ui_no_user_playlists_found_create_one_in_library" formatted="false">Aucune playlist n\'a été trouvée. Créez-en une dans la bibliothèque !</string>
+    <string name="ui_paste_sp_dc_token_here" formatted="false">Collez ici le jeton sp_dc…</string>
     <string name="ui_playlist_name" formatted="false">Nom de la playlist</string>
     <string name="ui_playlist_name_544f7553" formatted="false">Nom de la playlist</string>
+    <string name="ui_playlists" formatted="false">Playlists</string>
     <string name="ui_recently_added" formatted="false">Ajoutés récemment</string>
     <string name="ui_save_token" formatted="false">Enregistrer le jeton</string>
     <string name="ui_saved_to_your_library" formatted="false">Enregistré dans votre bibliothèque !</string>
-    <string name="ui_spotify_canvas_apple_music_tidal_community_motion_cove" formatted="false">Pochettes animées Spotify Canvas, Apple Music, Tidal et communautaires</string>
-    <string name="ui_stores_this_link_and_auto_adds_any_new_songs_on_app_op" formatted="false">Enregistre ce lien et ajoute automatiquement tout nouveau titre à l\'ouverture de l\'application</string>
-    <string name="ui_this_playlist_is_empty_add_songs_from_player_or_search" formatted="false">Cette playlist est vide. Ajoutez des titres depuis le lecteur ou la recherche !</string>
-    <string name="ui_your_music_replay_statistics" formatted="false">Vos statistiques et rétrospective musicales</string>
+    <string name="ui_spotify_canvas_apple_music_tidal_community_motion_cove" formatted="false">Spotify Canvas, Apple Music, Tidal &amp; les pochettes animées de la communauté</string>
+    <string name="ui_station" formatted="false">Station</string>
+    <string name="ui_stores_this_link_and_auto_adds_any_new_songs_on_app_op" formatted="false">Enregistre ce lien et ajoute automatiquement les nouveaux titres à chaque ouverture de l\'application</string>
+    <string name="ui_this_playlist_is_empty_add_songs_from_player_or_search" formatted="false">Cette playlist est vide. Ajoutez des titres depuis le lecteur ou effectuez une recherche !</string>
+    <string name="ui_your_music_replay_statistics" formatted="false">Vos Statistiques &amp; Rétrospective Musicales</string>
     <string name="ui_your_playlists" formatted="false">VOS PLAYLISTS</string>
     <string name="ui_your_playlists_b2cd0ef2" formatted="false">Vos playlists</string>
     <string name="ui_your_spotify_playlists" formatted="false">Vos playlists Spotify</string>
-    <string name="ui_your_spotify_playlists_public_private" formatted="false">Vos playlists Spotify (publiques et privées)</string>
-    <string name="ui_search_new_releases" formatted="false">Rechercher de nouvelles sorties</string>
-    <string name="ui_refresh_new_releases" formatted="false">Actualiser les nouvelles sorties</string>
-    <string name="ui_see_all_new_releases" formatted="false">Voir toutes les nouvelles sorties</string>
+    <string name="ui_your_spotify_playlists_public_private" formatted="false">Vos playlists Spotify (publiques &amp; privées)</string>
+    <string name="ui_search_new_releases" formatted="false">Rechercher les nouveautés</string>
+    <string name="ui_refresh_new_releases" formatted="false">Actualiser les nouveautés</string>
+    <string name="ui_see_all_new_releases" formatted="false">Voir toutes les nouveautés</string>
     <string name="ui_import_playlist" formatted="false">Importer une playlist</string>
     <string name="ui_create_playlist" formatted="false">Créer une playlist</string>
     <string name="ui_liked" formatted="false">Aimés</string>
@@ -203,8 +236,8 @@
     <string name="ui_refresh_playlists" formatted="false">Actualiser les playlists</string>
     <string name="ui_delete_playlist" formatted="false">Supprimer la playlist</string>
     <string name="export_playlist">Exporter la playlist</string>
-    <string name="export_playlist_subtitle">Exporter la playlist au format de sauvegarde .txt avec toutes les données</string>
-    <string name="toast_playlist_exported">« %1$s » exportée vers %2$s</string>
+    <string name="export_playlist_subtitle">Exporter la playlist au format .txt pour en faire une sauvegarde contenant toutes les données</string>
+    <string name="toast_playlist_exported">« %1$s » a été exporté vers %2$s</string>
     <string name="toast_playlist_export_failed">Échec de l\'exportation de la playlist : %1$s</string>
     <string name="import_playlist_title">Importer une playlist</string>
     <string name="import_playlist_choice_subtitle">Choisissez l\'emplacement d\'importation de votre playlist</string>
@@ -217,7 +250,9 @@
     <string name="ui_no_new_available_right_now">Aucune nouveauté (%1$s) disponible pour le moment</string>
     <string name="ui_tracks">%1$s titres • %2$s</string>
     <string name="ui_songs">%1$s titres • %2$s • %3$s</string>
+    <string name="ui_text_0726b053ba">%1$s%2$s</string>
     <string name="ui_track_s_couldn_t_be_matched">%1$s titre(s) n\'ont pas pu être associés :</string>
+    <string name="ui_text_a3edb2b714">• %1$s - %2$s</string>
     <string name="ui_songs_9b614dc8">%1$s titres</string>
     <string name="library_playlist_count_one">%1$d playlist</string>
     <string name="library_playlist_count_many">%1$d playlists</string>
@@ -240,6 +275,7 @@
     <string name="open_album">Ouvrir l\'album</string>
     <string name="open_artist">Ouvrir l\'artiste</string>
     <string name="song_info">Infos sur le titre</string>
+    <string name="song_info_album">Album</string>
     <string name="song_info_release_date">Date de sortie</string>
     <string name="song_info_views">Lectures / vues</string>
     <string name="song_info_likes">Mentions J\'aime</string>
@@ -248,7 +284,8 @@
     <string name="song_info_error">Certaines informations n\'ont pas pu être chargées.</string>
     <string name="song_info_retry">Réessayer</string>
     <string name="artist">artiste</string>
-    <string name="favorite_artist">Artiste favori</string>
+    <string name="album">album</string>
+    <string name="favorite_artist">Artiste préféré</string>
     <string name="remove_favorite_artist">Retirer des artistes favoris</string>
     <string name="add_to_favorite_artists">Ajouter aux artistes favoris</string>
     <string name="removed_from_artists">Retiré des artistes</string>
@@ -257,6 +294,7 @@
     <string name="play_album">Lire l\'album</string>
     <string name="play_playlist">Lire la playlist</string>
     <string name="detail_artist">Artiste</string>
+    <string name="detail_album">Album</string>
     <string name="ui_artist" formatted="false">Artiste</string>
     <string name="ui_top_song" formatted="false">Meilleur titre</string>
     <string name="ui_top_songs" formatted="false">Meilleurs titres</string>
@@ -272,19 +310,21 @@
     <string name="like">J\'aime</string>
     <string name="dislike">Je n\'aime pas</string>
     <string name="tap_to_start_listening">Touchez pour lancer l\'écoute</string>
+    <string name="time_zero" formatted="false">0:00</string>
     <string name="previous">Précédent</string>
     <string name="play_or_pause">Lire ou mettre en pause</string>
     <string name="next">Suivant</string>
     <string name="repeat">Répéter</string>
     <string name="options_for_track">Options pour %1$s</string>
-    <string name="added_title_to_queue">« %1$s » ajouté à la file d\'attente</string>
-    <string name="ui_text_4e37ece023" formatted="false">Mélange passe-bas retardé de 15 ms sur l\'oreille opposée</string>
-    <string name="ui_text_76b322ac42" formatted="false">Vitesse rapide 2X</string>
+    <string name="added_title_to_queue">Ajout de « %1$s » à la file d\'attente</string>
+    <string name="ui_text_c6a3564f1d" formatted="false">%+.1f</string>
+    <string name="ui_text_4e37ece023" formatted="false">Mélange passe-bas avec un retard de 15 ms dans l\'oreille opposée</string>
+    <string name="ui_text_76b322ac42" formatted="false">Vitesse 2X plus rapide</string>
     <string name="ui_text_505c74ed85" formatted="false">Rebond ping-pong 3D</string>
     <string name="ui_acoustic_head_shadow_crossfeed" formatted="false">Diaphonie acoustique d\'ombrage de la tête</string>
     <string name="ui_alternates_reflections_l_r" formatted="false">Alterne les réflexions G &lt;-&gt; D</string>
     <string name="ui_bluetooth_device_access" formatted="false">Accès aux appareils Bluetooth</string>
-    <string name="ui_cast_wireless_devices" formatted="false">DIFFUSION ET APPAREILS SANS FIL</string>
+    <string name="ui_cast_wireless_devices" formatted="false">DIFFUSION &amp; APPAREILS SANS FIL</string>
     <string name="ui_dj_bipolar_club_filter" formatted="false">Filtre club bipolaire DJ</string>
     <string name="ui_end_of_current_track" formatted="false">Fin du titre en cours</string>
     <string name="ui_exporting_audio" formatted="false">Exportation de l\'audio…</string>
@@ -292,8 +332,9 @@
     <string name="ui_fetching_audio_qualities" formatted="false">Récupération des qualités audio…</string>
     <string name="ui_finding_a_better_stream" formatted="false">Recherche d\'un meilleur flux</string>
     <string name="ui_grant" formatted="false">Autoriser</string>
-    <string name="ui_grant_to_show_earbuds_name_live_battery" formatted="false">Autoriser pour afficher le nom des écouteurs et le % de batterie en direct</string>
+    <string name="ui_grant_to_show_earbuds_name_live_battery" formatted="false">Autoriser pour afficher le nom des écouteurs &amp; le % de batterie en direct</string>
     <string name="ui_hardware_loudnessenhancer_up_to_18_db" formatted="false">LoudnessEnhancer matériel (jusqu\'à +18 dB)</string>
+    <string name="ui_hq" formatted="false">HQ</string>
     <string name="ui_in_use" formatted="false">En cours d\'utilisation</string>
     <string name="ui_interactive_dot_curve" formatted="false">Courbe de points interactive</string>
     <string name="ui_jet_flanger_swoosh" formatted="false">Effet jet flanger</string>
@@ -316,8 +357,8 @@
     <string name="ui_simultaneous_dual_output" formatted="false">Double sortie simultanée</string>
     <string name="ui_snap_0" formatted="false">Accrochage 0</string>
     <string name="ui_soundstage_width" formatted="false">Largeur de la scène sonore</string>
-    <string name="ui_spatial_audio_essentials" formatted="false">Audio spatial et essentiels</string>
-    <string name="ui_stereo_echo_delay" formatted="false">Écho et délai stéréo</string>
+    <string name="ui_spatial_audio_essentials" formatted="false">Audio spatial &amp; notions fondamentales</string>
+    <string name="ui_stereo_echo_delay" formatted="false">Écho &amp; Délai stéréo</string>
     <string name="ui_turn_off_timer" formatted="false">Désactiver le minuteur</string>
     <string name="ui_vinyl_turntable_link" formatted="false">Lien platine vinyle</string>
     <string name="ui_previous" formatted="false">Précédent</string>
@@ -334,12 +375,17 @@
     <string name="ui_upgrade_quality" formatted="false">Améliorer la qualité</string>
     <string name="ui_sleep_timer" formatted="false">Minuteur de mise en veille</string>
     <string name="ui_audio_output_devices" formatted="false">Périphériques de sortie audio</string>
+    <string name="ui_volume" formatted="false">Volume</string>
     <string name="ui_mute_volume" formatted="false">Couper le volume</string>
     <string name="ui_max_volume" formatted="false">Volume maximal</string>
     <string name="ui_endless_queue" formatted="false">File d\'attente infinie</string>
     <string name="ui_repeat" formatted="false">Répéter</string>
     <string name="ui_endless_queue_b15dc536" formatted="false">File d\'attente infinie</string>
     <string name="ui_up_next">À SUIVRE (%1$s)</string>
+    <string name="ui_d_eeda119e">%1$sD</string>
+    <string name="ui_text_fc9db15ab9">%1$s%%</string>
+    <string name="ui_db">+%1$s dB</string>
+    <string name="ui_s_clip">%1$ss clip</string>
     <!-- Lyrics and translation -->
     <string name="ui_text_4d4026c0de" formatted="false">+0,0 s</string>
     <string name="ui_text_88c8b670f9" formatted="false">+5,0 s</string>
@@ -347,7 +393,7 @@
     <string name="ui_ai_engine" formatted="false">MOTEUR IA</string>
     <string name="ui_ai_provider" formatted="false">Fournisseur IA</string>
     <string name="ui_api_base_url" formatted="false">URL de base de l\'API</string>
-    <string name="ui_clear_use_default" formatted="false">Effacer et utiliser par défaut</string>
+    <string name="ui_clear_use_default" formatted="false">Effacer &amp; utiliser par défaut</string>
     <string name="ui_custom_instructions" formatted="false">INSTRUCTIONS PERSONNALISÉES</string>
     <string name="ui_customize_your_itune_card" formatted="false">Personnaliser votre carte iTune</string>
     <string name="ui_display_animated_synced_lyrics_above_the_song_title_wh" formatted="false">Afficher les paroles synchronisées animées au-dessus du titre lorsque les commandes Canvas sont masquées</string>
@@ -380,6 +426,7 @@
     <string name="ui_time_synced_lyrics" formatted="false">Paroles synchronisées</string>
     <string name="ui_translate_actual_lines" formatted="false">Traduire les lignes directement</string>
     <string name="ui_translate_lyrics_on_demand_for_any_song_from_the_playe" formatted="false">Traduisez les paroles à la demande pour n\'importe quel titre depuis le menu du lecteur (... &gt; Paroles &gt; Traduire). Lorsque « Traduire les lignes directement » est désactivé, les traductions s\'affichent sous forme de sous-titres sous le texte d\'origine.</string>
+    <string name="ui_translate_the_following_song_lyrics_lines_to_english_p" formatted="false">Traduisez en anglais les paroles suivantes du morceau. Veillez à conserver la fluidité poétique.</string>
     <string name="ui_translating_lyrics" formatted="false">Traduction des paroles...</string>
     <string name="ui_translation_mode" formatted="false">Mode de traduction</string>
     <string name="ui_translation_prompt" formatted="false">Prompt de traduction</string>
@@ -387,6 +434,7 @@
     <string name="ui_open_lyrics" formatted="false">Ouvrir les paroles</string>
     <string name="ui_reorder_provider" formatted="false">Réorganiser le fournisseur</string>
     <string name="ui_api_key_not_configured_for_please_set_it_in_settin">Clé API non configurée pour %1$s. Veuillez la définir dans Paramètres &gt; Paroles.</string>
+    <string name="ui_text_adebc50ade">#%1$s</string>
     <string name="ui_api_key">%1$s Clé API</string>
     <!-- Downloads and offline storage -->
     <string name="download">Télécharger</string>
@@ -416,6 +464,8 @@
     <string name="ui_could_not_render_replay_image" formatted="false">Impossible de générer l\'image de rétrospective</string>
     <string name="ui_every_rhythm_late_night_anthem_and_melody_you_lived_wi" formatted="false">Chaque rythme, hymne nocturne et mélodie qui vous ont accompagné — réunis dans un seul parcours.</string>
     <string name="ui_history" formatted="false">Historique</string>
+    <string name="ui_immersion" formatted="false">IMMERSION</string>
+    <string name="ui_itune_time_travel" formatted="false">iTune Time Travel</string>
     <string name="ui_listening_patterns" formatted="false">HABITUDES D\'ÉCOUTE</string>
     <string name="ui_member_since" formatted="false">MEMBRE DEPUIS</string>
     <string name="ui_minutes_listened" formatted="false">MINUTES ÉCOUTÉES</string>
@@ -432,6 +482,8 @@
     <string name="ui_share_your_time_travel" formatted="false">Partager votre Time Travel</string>
     <string name="ui_tap_left_or_right_to_browse_hold_to_pause" formatted="false">Touchez à gauche ou à droite pour parcourir  •  Maintenez pour mettre en pause</string>
     <string name="ui_that_s_your_story" formatted="false">Voici votre histoire</string>
+    <string name="ui_time_travel" formatted="false">TIME TRAVEL</string>
+    <string name="ui_time_travel_88c82a47" formatted="false">Time Travel</string>
     <string name="ui_time_travel_wrap" formatted="false">RÉCAP TIME TRAVEL</string>
     <string name="ui_top_streamed" formatted="false">LES PLUS ÉCOUTÉS</string>
     <string name="ui_total_listening_time" formatted="false">Temps d\'écoute total</string>
@@ -449,6 +501,8 @@
     <string name="ui_songs_played">%1$s titres lus</string>
     <string name="ui_around">vers %1$s</string>
     <string name="ui_when_the_world_gets_busy_you_tune_in_most_on_s_aro">Quand le monde s\'agite, vous écoutez surtout le %1$s vers %2$s.</string>
+    <string name="ui_itune_time_travel_575a110d">iTune Time Travel  •  %1$s</string>
+    <string name="ui_text_c1aacd9629">%1$s · %2$s</string>
     <string name="ui_your_biggest_day_was">Votre journée la plus active était le %1$s.</string>
     <string name="ui_listening_recap">%1$s récapitulatif d\'écoute</string>
     <string name="ui_busiest_day">Journée la plus chargée : %1$s</string>
@@ -483,6 +537,7 @@
     <string name="ui_fetching_live_catalog" formatted="false">Récupération du catalogue en direct...</string>
     <string name="ui_identified_with_shazam" formatted="false">Identifié avec Shazam</string>
     <string name="ui_identify_music_playing_around_you" formatted="false">Identifier la musique diffusée autour de vous</string>
+    <string name="ui_ireconization" formatted="false">iReconization</string>
     <string name="ui_ireconization_listens_for_a_few_seconds_to_create_a_mu" formatted="false">iReconization écoute pendant quelques secondes pour créer une empreinte musicale. L\'audio n\'est pas enregistré.</string>
     <string name="ui_live" formatted="false">EN DIRECT</string>
     <string name="ui_live_radio_stations" formatted="false">Radios en direct</string>
@@ -512,6 +567,7 @@
     <string name="ui_host" formatted="false">HÔTE</string>
     <string name="ui_host_a_session" formatted="false">HÉBERGER UNE SESSION</string>
     <string name="ui_host_controls_playback" formatted="false">L\'hôte contrôle la lecture</string>
+    <string name="ui_ishare" formatted="false">iShare</string>
     <string name="ui_join" formatted="false">Rejoindre</string>
     <string name="ui_lan_port" formatted="false">Port LAN</string>
     <string name="ui_listening_to_the_shared_audio" formatted="false">Écoute de l\'audio partagé…</string>
@@ -522,11 +578,13 @@
     <string name="ui_refresh_network" formatted="false">Actualiser le réseau</string>
     <string name="ui_edit_display_name" formatted="false">Modifier le nom affiché</string>
     <string name="ui_remove_from_queue" formatted="false">Retirer de la file d\'attente</string>
+    <string name="ui_text_da5c3629fd">%1$s  ›</string>
     <string name="ui_connected">%1$s connecté</string>
     <string name="ui_open_web_player">Ouvrir le lecteur web (%1$s)</string>
     <string name="ui_connected_session">Session connectée : %1$s</string>
     <!-- Accounts, profiles and sign-in -->
     <string name="profile_name">Profil de %1$s</string>
+    <string name="avatar_number">Avatar %1$s</string>
     <string name="last_fm_connected_as">Last.fm connecté en tant que %1$s</string>
     <string name="discord_connected_as">Discord connecté en tant que %1$s</string>
     <string name="sign_in_verification_failed">Échec de la vérification de connexion</string>
@@ -534,6 +592,7 @@
     <string name="could_not_open_last_fm">Impossible d\'ouvrir Last.fm</string>
     <string name="last_fm_sign_in_failed">Échec de la connexion à Last.fm</string>
     <string name="discord_sign_in_failed">Échec de la connexion à Discord</string>
+    <string name="youtube_music">YouTube Music</string>
     <string name="ui_accounts" formatted="false">+ Comptes</string>
     <string name="ui_account" formatted="false">Compte</string>
     <string name="ui_account_options" formatted="false">Options du compte</string>
@@ -543,6 +602,7 @@
     <string name="ui_advanced_cookie_login" formatted="false">Connexion avancée par cookie</string>
     <string name="ui_advanced_login" formatted="false">CONNEXION AVANCÉE</string>
     <string name="ui_advanced_login_3fde9a4d" formatted="false">Connexion avancée</string>
+    <string name="ui_avatar" formatted="false">Avatar</string>
     <string name="ui_cannot_delete_only_account" formatted="false">Impossible de supprimer le seul compte</string>
     <string name="ui_choose_your_profile_to_continue" formatted="false">Choisissez votre profil pour continuer</string>
     <string name="ui_choose_youtube_channel" formatted="false">Choisir une chaîne YouTube</string>
@@ -556,13 +616,17 @@
     <string name="ui_continue_with_spotify" formatted="false">Continuer avec Spotify</string>
     <string name="ui_cookie_credentials_are_stored_in_itunes_encrypted_acco" formatted="false">Les identifiants par cookie sont enregistrés dans le stockage de compte chiffré d\'iTune et vérifiés auprès de YouTube Music avant d\'être sauvegardés.</string>
     <string name="ui_current_account" formatted="false">Compte actuel</string>
+    <string name="ui_d" formatted="false">D</string>
     <string name="ui_delete_account" formatted="false">Supprimer le compte</string>
     <string name="ui_delete_account_9bce384b" formatted="false">Supprimer le compte ?</string>
     <string name="ui_disconnect_discord" formatted="false">Déconnecter Discord</string>
+    <string name="ui_discord_rich_presence" formatted="false">Discord Rich Presence</string>
     <string name="ui_display_name" formatted="false">Nom affiché</string>
     <string name="ui_enter_a_new_name_for_this_account" formatted="false">Saisissez un nouveau nom pour ce compte.</string>
     <string name="ui_enter_your_name_to_personalize_itune" formatted="false">Saisissez votre nom pour personnaliser iTune</string>
+    <string name="ui_g" formatted="false">G</string>
     <string name="ui_how_to_get_your_cookies" formatted="false">Comment obtenir vos cookies</string>
+    <string name="ui_l" formatted="false">L</string>
     <string name="ui_last_fm_scrobbling" formatted="false">Scrobbling Last.fm</string>
     <string name="ui_likes_added_while_signed_in_are_saved_both_locally_and" formatted="false">Les mentions J\'aime ajoutées pendant la connexion sont enregistrées localement et sur YouTube Music, afin de rester dans votre bibliothèque même après déconnexion.</string>
     <string name="ui_loading_artists_playlists_history" formatted="false">Chargement des artistes, playlists et de l\'historique</string>
@@ -587,6 +651,7 @@
     <string name="ui_user_profile_avatar" formatted="false">Avatar du profil utilisateur</string>
     <string name="ui_save_name" formatted="false">Enregistrer le nom</string>
     <string name="ui_editable_name" formatted="false">Nom modifiable</string>
+    <string name="ui_google" formatted="false">Google</string>
     <string name="ui_remove_account" formatted="false">Supprimer le compte</string>
     <string name="ui_channel">Chaîne : %1$s</string>
     <string name="ui_sync_issue">Problème de synchronisation : %1$s</string>
@@ -601,9 +666,12 @@
     <string name="spatial_reflections_delay">Réflexions spatiales (%1$d ms)</string>
     <string name="set_default_ringtone_target">Définir comme %1$s par défaut !</string>
     <string name="added_ringtone_target">Ajouté à %1$s. Choisis-le dans les paramètres de son.</string>
+    <string name="ui_text_5e3274dc1e" formatted="false">8080</string>
+    <string name="ui_text_05a79f06cf" formatted="false">:</string>
     <string name="ui_add_custom_http_addon_servers_speaking_manifest_json_s" formatted="false">Ajoute des serveurs d\'extensions HTTP personnalisés (avec /manifest.json, /search, /stream) ou des modules QuickJS isolés dans un bac à sable.</string>
     <string name="ui_add_streaming_source" formatted="false">Ajouter une source de streaming</string>
     <string name="ui_adjust_the_corner_edge_of_square_album_artwork" formatted="false">Ajuste l\'arrondi des angles des pochettes d\'album carrées.</string>
+    <string name="ui_am" formatted="false">AM</string>
     <string name="ui_auto_sleep_timer" formatted="false">Minuteur de mise en veille auto</string>
     <string name="ui_browse_extensions" formatted="false">Parcourir les extensions</string>
     <string name="ui_captcha_guidance" formatted="false">Aide CAPTCHA</string>
@@ -611,6 +679,7 @@
     <string name="ui_copyright_2026_itune_project_this_software_is_provided" formatted="false">Copyright © 2026 iTune Project. Ce logiciel est fourni sans garantie. Tu peux le redistribuer et le modifier selon les termes de la licence GNU GPL indiqués ci-dessous.</string>
     <string name="ui_corner_length" formatted="false">Rayon d\'angle</string>
     <string name="ui_custom_repository_index_or_url" formatted="false">INDEX OU URL DE DÉPÔT PERSONNALISÉ</string>
+    <string name="ui_dp" formatted="false">dp</string>
     <string name="ui_e_g_127_0_0_1" formatted="false">ex. : 127.0.0.1</string>
     <string name="ui_enable_auto_sleep" formatted="false">Activer la mise en veille auto</string>
     <string name="ui_enable_proxy" formatted="false">Activer le proxy</string>
@@ -618,6 +687,8 @@
     <string name="ui_enter_your_name" formatted="false">Saisis ton nom</string>
     <string name="ui_gnu_gpl_v3_0_or_later" formatted="false">GNU GPL v3.0 ou ultérieure</string>
     <string name="ui_gnu_gpl_v3_0_or_later_copyright_2026_itune_project" formatted="false">GNU GPL v3.0 ou ultérieure · Copyright © 2026 iTune Project</string>
+    <string name="ui_https_example_com_index_json" formatted="false">https://example.com/index.json</string>
+    <string name="ui_https_example_com_manifest_json" formatted="false">https://example.com/manifest.json</string>
     <string name="ui_in_app_guidance_when_audio_providers_challenge_anti_bo" formatted="false">Aide intégrée lorsque les fournisseurs audio déclenchent des vérifications anti-bot</string>
     <string name="ui_install_pre_added_mornye_community_extensions_or_scan" formatted="false">Installe les extensions communautaires Mornye préajoutées ou analyse un index de dépôt personnalisé.</string>
     <string name="ui_installed" formatted="false">Installé</string>
@@ -625,6 +696,8 @@
     <string name="ui_lossless_audio_preference" formatted="false">Préférence audio sans perte</string>
     <string name="ui_network_proxy" formatted="false">Proxy réseau</string>
     <string name="ui_password_optional" formatted="false">Mot de passe (facultatif)</string>
+    <string name="ui_pm" formatted="false">PM</string>
+    <string name="ui_port" formatted="false">Port</string>
     <string name="ui_pre_added_extensions" formatted="false">EXTENSIONS PRÉAJOUTÉES</string>
     <string name="ui_prefer_bit_perfect_flac_alac_up_to_24_bit_192_khz_when" formatted="false">Privilégier le FLAC/ALAC bit-perfect jusqu\'à 24 bits / 192 kHz lorsque disponible</string>
     <string name="ui_recurring_sleep_schedule_auto_pauses_playback" formatted="false">Planning de veille récurrent · met la lecture en pause automatiquement</string>
@@ -637,6 +710,7 @@
     <string name="ui_save_schedule" formatted="false">Enregistrer le planning</string>
     <string name="ui_server_url_manifest" formatted="false">URL du serveur / Manifeste</string>
     <string name="ui_settings_appearance" formatted="false">Apparence des paramètres</string>
+    <string name="ui_sources" formatted="false">Sources</string>
     <string name="ui_stream_your_bit_perfect_lossless_library_directly_from" formatted="false">Diffuse ta bibliothèque sans perte bit-perfect directement depuis des partages réseau personnels ou Nextcloud.</string>
     <string name="ui_streaming_sources" formatted="false">SOURCES DE STREAMING</string>
     <string name="ui_test_proxy_connection" formatted="false">Tester la connexion au proxy</string>
@@ -648,9 +722,12 @@
     <string name="ui_reorder_source_priority" formatted="false">Réorganiser la priorité des sources</string>
     <string name="ui_connected_devices">APPAREILS CONNECTÉS (%1$s)</string>
     <string name="settings_ishare_dynamic_island_standby" formatted="false">iShare, Dynamic Island et StandBy</string>
+    <string name="settings_ishare" formatted="false">iShare</string>
+    <string name="settings_dynamic_island" formatted="false">Dynamic Island</string>
     <string name="settings_floating_water_bubble_controller_outside_itune" formatted="false">Contrôleur flottant en bulle d\'eau hors d\'iTune</string>
     <string name="settings_always_on_display" formatted="false">Affichage permanent</string>
     <string name="settings_audio_engine_sound_effects" formatted="false">Moteur audio et effets sonores</string>
+    <string name="settings_dolby_atmos" formatted="false">Dolby Atmos</string>
     <string name="settings_text_8948f8179a" formatted="false">Audio 8D</string>
     <string name="settings_spatial_audio" formatted="false">Audio spatial</string>
     <string name="settings_equalizer_eq" formatted="false">Égaliseur (EQ)</string>
@@ -660,7 +737,9 @@
     <string name="settings_usb_bit_perfect_dac" formatted="false">DAC USB bit-perfect</string>
     <string name="settings_pure_audio_bypass" formatted="false">Contournement audio pur</string>
     <string name="settings_signal_pipeline" formatted="false">Chaîne de signal</string>
+    <string name="settings_audioengine_pillbadge_text_activeoutputname" formatted="false">${audioEngine.pillBadge.text} -&gt; $activeOutputName</string>
     <string name="settings_audio_playback" formatted="false">Audio et lecture</string>
+    <string name="settings_sources" formatted="false">Sources</string>
     <string name="settings_manage_youtube_music_jiosaavn_installable_extens" formatted="false">Gérer YouTube Music, JioSaavn, les extensions installables, WebDAV, SMB et la priorité de lecture</string>
     <string name="settings_auto_skip_when_error_occurs" formatted="false">Passage automatique en cas d\'erreur</string>
     <string name="settings_move_to_the_next_queued_song_if_playback_fails" formatted="false">Passer au titre suivant de la file d\'attente si la lecture échoue</string>
@@ -676,6 +755,8 @@
     <string name="settings_choose_the_pcm_format_requested_from_android_s_a" formatted="false">Choisis le format PCM demandé à la sortie audio d\'Android. Un DAC USB peut le convertir dans un format qu\'il prend en charge.</string>
     <string name="settings_crossfade" formatted="false">Fondu enchaîné</string>
     <string name="settings_overlap_the_fade_out_of_the_ending_track_with_th" formatted="false">Superposer le fondu de sortie du titre qui se termine avec le début du suivant.</string>
+    <string name="settings_automix" formatted="false">AutoMix</string>
+    <string name="settings_afterglow" formatted="false">Afterglow</string>
     <string name="settings_apply_the_same_low_pass_equalizer_effect_during" formatted="false">Appliquer le même effet d\'égaliseur passe-bas pendant les dernières secondes sélectionnées de chaque titre. Afterglow met AutoMix et le fondu enchaîné en pause lorsqu\'il est activé.</string>
     <string name="settings_permanent_shuffle" formatted="false">Lecture aléatoire permanente</string>
     <string name="settings_keep_shuffle_permanently_locked_on_in_player" formatted="false">Maintenir la lecture aléatoire verrouillée en permanence dans le lecteur</string>
@@ -784,6 +865,7 @@
     <string name="settings_choose_the_highest_bitrate_stream" formatted="false">Choisir le flux au débit le plus élevé</string>
     <string name="settings_high" formatted="false">Élevée</string>
     <string name="settings_target_about_160_kbps" formatted="false">Environ 160 kbit/s ciblés</string>
+    <string name="settings_standard" formatted="false">Standard</string>
     <string name="settings_target_about_128_kbps" formatted="false">Environ 128 kbit/s ciblés</string>
     <string name="settings_data_saver" formatted="false">Économiseur de données</string>
     <string name="settings_target_about_64_kbps" formatted="false">Environ 64 kbit/s ciblés</string>
@@ -843,25 +925,32 @@
     <string name="settings_very_large_library_1_600_songs" formatted="false">Très grande bibliothèque (~1 600 titres)</string>
     <string name="settings_unlimited" formatted="false">Illimité</string>
     <string name="settings_never_evict_cached_songs" formatted="false">Ne jamais supprimer les titres en cache</string>
+    <string name="settings_pipeline_output">%1$s → %2$s</string>
     <string name="settings_volume_bar_side">Affichée sur le bord %1$s lorsque tu appuies sur les boutons de volume</string>
+    <string name="settings_corner_radius_value">%1$d dp</string>
     <string name="settings_active_lyrics_providers">%1$d actifs</string>
     <string name="settings_cached_song_count_size">%1$d titres • %2$s</string>
     <!-- Appearance, Dynamic Island and widgets -->
     <string name="widget_itune_description">Contrôler la lecture d\'iTune depuis ton écran d\'accueil</string>
+    <string name="dynamic_island_active">Dynamic Island activée</string>
     <string name="dynamic_island_description">S\'affiche de manière fluide en dehors d\'iTune pendant la lecture</string>
     <string name="ui_activate" formatted="false">Activer</string>
     <string name="ui_always_on_display" formatted="false">Affichage permanent</string>
     <string name="ui_auto_activation_timeout" formatted="false">DÉLAI D\'ACTIVATION AUTOMATIQUE</string>
     <string name="ui_choose_how_itune_appears_on_your_home_screen_resize_th" formatted="false">Choisis l\'apparence d\'iTune sur ton écran d\'accueil. Redimensionne le widget depuis ton lanceur d\'applications.</string>
     <string name="ui_customize_your_home_screen_player" formatted="false">Personnaliser ton lecteur d\'écran d\'accueil</string>
+    <string name="ui_dynamic_island" formatted="false">Dynamic Island</string>
     <string name="ui_hides_android_status_bar_and_navigation_bar_for_seamle" formatted="false">Masque la barre d\'état et la barre de navigation Android pour un noir OLED pur et uniforme.</string>
     <string name="ui_immersive_mode_full_screen" formatted="false">Mode immersif (plein écran)</string>
     <string name="ui_keep_screen_on" formatted="false">Garder l\'écran allumé</string>
     <string name="ui_layout" formatted="false">DISPOSITION</string>
     <string name="ui_prevents_device_display_from_turning_off_while_always" formatted="false">Empêche l\'écran de l\'appareil de s\'éteindre lorsque l\'affichage permanent est actif.</string>
     <string name="ui_preview_always_on_display" formatted="false">Aperçu de l\'affichage permanent</string>
+    <string name="ui_style" formatted="false">STYLE</string>
     <string name="ui_tap_to_immediately_activate_always_on_display_now" formatted="false">Touchez pour activer immédiatement l\'affichage permanent maintenant</string>
     <string name="ui_when_music_is_playing_always_on_display_turns_on_if_no" formatted="false">Lorsqu\'un titre est en cours de lecture, l\'affichage permanent s\'active si aucun contact n\'a lieu sur l\'écran pendant la durée choisie. S\'active uniquement dans l\'application.</string>
+    <string name="ui_widget" formatted="false">Widget</string>
+    <string name="ui_text_a118c40635" formatted="false">━━━ ━━━━━</string>
     <string name="ui_reset_geometry" formatted="false">Réinitialiser la géométrie</string>
     <!-- Backup and restore -->
     <string name="tv_encrypted_backup_saved">Sauvegarde chiffrée enregistrée (%1$d Ko) !</string>
@@ -893,6 +982,7 @@
     <string name="ui_search_announcements" formatted="false">Rechercher dans les annonces…</string>
     <string name="ui_whats_new" formatted="false">NOUVEAUTÉS</string>
     <string name="ui_news" formatted="false">Actualités</string>
+    <string name="ui_version">Version %1$s (%2$s)</string>
     <string name="ui_about">À propos de %1$s</string>
     <!-- Interface languages -->
     <string name="app_language">Langue de l\'application</string>
@@ -900,43 +990,85 @@
     <string name="app_language_description">Choisis la langue utilisée pour l\'interface d\'iTune.</string>
     <string name="system_default_language">Langue du système par défaut</string>
     <string name="follow_device_language">Suivre la langue de l\'appareil</string>
+    <string name="english_language">English</string>
     <string name="english_interface">Utiliser l\'interface en anglais</string>
+    <string name="hindi_language">हिन्दी</string>
+    <string name="hindi_interface">इंटरफ़ेस के लिए हिन्दी का उपयोग करें</string>
     <string name="hindi_interface_language">Langue d\'interface hindi</string>
+    <string name="spanish_language">Español</string>
     <string name="spanish_interface">Utiliser l\'interface en espagnol</string>
+    <string name="french_language">Français</string>
     <string name="french_interface">Utiliser l\'interface en français</string>
+    <string name="dutch_language">Nederlands</string>
     <string name="dutch_interface">Utiliser l\'interface en néerlandais</string>
+    <string name="russian_language">Русский</string>
     <string name="russian_interface">Utiliser l\'interface en russe</string>
+    <string name="urdu_language">اردو</string>
     <string name="urdu_interface">Utiliser l\'interface en ourdou</string>
+    <string name="chinese_language">中文</string>
     <string name="chinese_interface">Utiliser l\'interface en chinois</string>
+    <string name="german_language">Deutsch</string>
     <string name="german_interface">Utiliser l\'interface en allemand</string>
+    <string name="portuguese_language">Português</string>
     <string name="portuguese_interface">Utiliser l\'interface en portugais</string>
+    <string name="italian_language">Italiano</string>
     <string name="italian_interface">Utiliser l\'interface en italien</string>
+    <string name="japanese_language">日本語</string>
+    <string name="korean_language">한국어</string>
+    <string name="korean_interface">한국어 인터페이스</string>
+    <string name="swedish_language">Svenska</string>
+    <string name="swedish_interface">Svenskt gränssnitt</string>
+    <string name="arabic_language">العربية</string>
+    <string name="arabic_interface">الواجهة العربية</string>
     <string name="japanese_interface">Utiliser l\'interface en japonais</string>
     <string name="ui_search_languages" formatted="false">Rechercher des langues...</string>
     <string name="ui_select_language" formatted="false">Sélectionner la langue</string>
     <string name="ui_language">Langue : %1$s</string>
+    <string name="azerbaijani_language">Azərbaycan dili</string>
     <string name="azerbaijani_interface">Utiliser l\'interface en azerbaïdjanais</string>
+    <string name="bengali_language">বাংলা</string>
     <string name="bengali_interface">Utiliser l\'interface en bengali</string>
+    <string name="bulgarian_language">Български</string>
     <string name="bulgarian_interface">Utiliser l\'interface en bulgare</string>
+    <string name="catalan_language">Català</string>
     <string name="catalan_interface">Utiliser l\'interface en catalan</string>
+    <string name="czech_language">Čeština</string>
     <string name="czech_interface">Utiliser l\'interface en tchèque</string>
+    <string name="danish_language">Dansk</string>
     <string name="danish_interface">Utiliser l\'interface en danois</string>
+    <string name="finnish_language">Suomi</string>
     <string name="finnish_interface">Utiliser l\'interface en finnois</string>
+    <string name="greek_language">Ελληνικά</string>
     <string name="greek_interface">Utiliser l\'interface en grec</string>
+    <string name="hebrew_language">עברית</string>
     <string name="hebrew_interface">Utiliser l\'interface en hébreu</string>
+    <string name="hungarian_language">Magyar</string>
     <string name="hungarian_interface">Utiliser l\'interface en hongrois</string>
+    <string name="indonesian_language">Bahasa Indonesia</string>
     <string name="indonesian_interface">Utiliser l\'interface en indonésien</string>
+    <string name="malay_language">Bahasa Melayu</string>
     <string name="malay_interface">Utiliser l\'interface en malais</string>
+    <string name="norwegian_language">Norsk bokmål</string>
     <string name="norwegian_interface">Utiliser l\'interface en norvégien</string>
+    <string name="persian_language">فارسی</string>
     <string name="persian_interface">Utiliser l\'interface en persan</string>
+    <string name="polish_language">Polski</string>
     <string name="polish_interface">Utiliser l\'interface en polonais</string>
+    <string name="romanian_language">Română</string>
     <string name="romanian_interface">Utiliser l\'interface en roumain</string>
+    <string name="slovak_language">Slovenčina</string>
     <string name="slovak_interface">Utiliser l\'interface en slovaque</string>
+    <string name="thai_language">ไทย</string>
     <string name="thai_interface">Utiliser l\'interface en thaï</string>
+    <string name="turkish_language">Türkçe</string>
     <string name="turkish_interface">Utiliser l\'interface en turc</string>
+    <string name="ukrainian_language">Українська</string>
     <string name="ukrainian_interface">Utiliser l\'interface en ukrainien</string>
+    <string name="vietnamese_language">Tiếng Việt</string>
     <string name="vietnamese_interface">Utiliser l\'interface en vietnamien</string>
+    <string name="swahili_language">Kiswahili</string>
     <string name="swahili_interface">Utiliser l\'interface en swahili</string>
+    <string name="tagalog_language">Filipino</string>
     <string name="tagalog_interface">Utiliser l\'interface en filipino</string>
     <!-- Toast messages -->
     <string name="toast_song_not_found_in_itune">Titre introuvable dans iTune</string>
@@ -1080,172 +1212,20 @@
     <string name="settings_default_folder">Par défaut (Downloads/iTune)</string>
     <string name="toast_download_folder_updated">Emplacement de téléchargement mis à jour</string>
     <string name="toast_download_folder_reset">Emplacement de téléchargement réinitialisé par défaut</string>
-
     <!-- Navigation & Home Screen -->
     <string name="nav_home">Accueil</string>
-    <string name="home_top_picks_for_you">Sélections pour vous</string>
-    <string name="home_recently_played">Écoutés récemment</string>
-    <string name="home_your_top_artists">Vos artistes préférés</string>
-    <string name="home_based_on_what_you_play">SELON VOS ÉCOUTES</string>
-    <string name="home_because_you_listened_to">PARCE QUE VOUS AVEZ ÉCOUTÉ</string>
-    <string name="home_play_count_one">%1$d écoute</string>
-    <string name="home_play_count_other">%1$d écoutes</string>
-    <string name="home_hero_made_for_you">Conçu pour vous</string>
-    <string name="home_hero_featured">À la une</string>
-    <string name="home_hero_new_release">Nouvelle sortie</string>
-    <string name="home_hero_trending_now">Tendances actuelles</string>
-    <string name="home_hero_play_starting_with">Lire %1$s en commençant par %2$s</string>
-    <string name="home_hero_your_top_artist">Votre artiste préféré</string>
-    <string name="home_hero_popular_artist">Artiste populaire</string>
-    <string name="home_hero_because_keep_coming_back">Parce que vous y revenez souvent</string>
-    <string name="home_hero_trending_ytm">Tendance sur YouTube Music</string>
-    <string name="home_hero_podcast">Podcast</string>
-    <string name="home_hero_popular_ytm">Populaire sur YouTube Music</string>
-    <string name="home_gacha_eyebrow">TIRAGE SURPRISE !</string>
-    <string name="home_random_plays">Lectures aléatoires</string>
-    <string name="home_random_plays_subtitle">Lancez pour une sélection surprise parmi vos mixes</string>
-    <string name="home_google_sync_phrase_1">Synchronisez vos playlists YouTube Music</string>
-    <string name="home_google_sync_phrase_2">Synchronisez titres aimés, artistes et historique</string>
-    <string name="home_google_sync_phrase_3">Personnalisez votre accueil en temps réel</string>
-    <string name="home_songs_count">%1$d titres</string>
-    <string name="spotify_home_your_top_songs">Vos titres préférés</string>
-    <string name="spotify_home_recently_played">Écoutés récemment sur Spotify</string>
-    <string name="spotify_home_your_liked_songs">Vos titres likés</string>
-    <string name="spotify_home_trending">Tendances sur Spotify</string>
-    <string name="spotify_home_following_artists">Artistes que vous suivez</string>
-    <string name="spotify_home_your_playlists">Vos playlists Spotify</string>
-    <string name="spotify_home_new_releases">Nouveautés sur Spotify</string>
-    <string name="spotify_home_saved_albums">Vos albums enregistrés</string>
-    <string name="spotify_home_your_podcasts">Vos podcasts</string>
-    <string name="spotify_home_charts">Classements Spotify</string>
-
+    <string name="home_hero_new_release">Nouveauté</string>
+    <string name="home_random_plays_subtitle">Lancez le dé pour découvrir une sélection surprise parmi vos mix</string>
     <!-- Settings Categories, Studio & Subscreens -->
-    <string name="settings_search_placeholder">Rechercher dans les paramètres...</string>
-    <string name="settings_search_cd">Rechercher dans les paramètres</string>
-    <string name="settings_clear_search">Effacer la recherche</string>
-    <string name="settings_no_results_title">Aucun paramètre trouvé</string>
-    <string name="settings_no_results_subtitle">Aucune option ne correspond à « %1$s ». Essayez Audio, Paroles, Flou ou Avatar.</string>
-    <string name="settings_recommended_header">RECOMMANDÉS</string>
-    <string name="settings_audio_engine_effects">Moteur audio et effets</string>
-    <string name="settings_playback_quality">Lecture et qualité</string>
-    <string name="settings_customisation_glass">Personnalisation et verre</string>
-    <string name="settings_lyrics_translation">Paroles et traduction</string>
-    <string name="settings_privacy_proxy">Confidentialité et proxy</string>
-    <string name="settings_developer_news">Actualités développeur</string>
+    <string name="settings_developer_news">Actualités du développeur</string>
     <string name="settings_about_itune">À propos d\'iTune</string>
-    <string name="settings_ishare_subtitle">Écoutez ensemble par code d\'appairage et Wi-Fi local</string>
-    <string name="settings_ishare_live">En direct (%1$s) • %2$s</string>
-    <string name="settings_wifi_lan">Wi-Fi local</string>
-    <string name="settings_pairing_code">Code d\'appairage</string>
-    <string name="settings_dynamic_island_active">Contrôleur flottant actif</string>
-    <string name="settings_aod_enabled_sub">Horloge StandBy et écran ambiant activés</string>
-    <string name="settings_aod_disabled_sub">Horloge ambiante StandBy à faible consommation</string>
-    <string name="settings_audio_lab_studio">Studio Audio Lab</string>
-    <string name="settings_ai_lyrics_translation">Traduction IA des paroles</string>
-    <string name="settings_ai_lyrics_translation_sub">Traduire les paroles ligne par ligne (%1$s)</string>
-    <string name="settings_lyrics_translation_language">Langue de traduction des paroles</string>
-    <string name="settings_lyrics_translation_language_desc">Choisissez la langue cible pour la traduction IA des paroles</string>
-    <string name="settings_translation_mode">Mode de traduction</string>
-    <string name="settings_translation_mode_desc">Choisissez comment l\'IA traduit ou translittère les paroles</string>
-    <string name="settings_replace_original_lyrics">Remplacer les paroles d\'origine</string>
-    <string name="settings_replace_original_lyrics_sub">Afficher uniquement le texte traduit au lieu de deux lignes</string>
-    <string name="settings_translation_api_setup">Configuration API et modèle de traduction</string>
-    <string name="settings_lyrics_animation_style">Style d\'animation des paroles</string>
-    <string name="settings_lyrics_animation_style_desc">Choisissez l\'animation mot à mot des paroles synchronisées</string>
-    <string name="settings_configured">Configuré</string>
-    <string name="settings_setup">Configurer</string>
-    <string name="settings_now_playing_glass_studio">Studio Lecture en cours et Liquid Glass</string>
-    <string name="settings_now_playing_glass_studio_sub">Aperçus en direct • %1$s • rayon %2$ddp • Gestes et balayage</string>
-    <string name="settings_swipes_gestures_studio">Studio Balayage et gestes</string>
-    <string name="settings_swipes_gestures_studio_sub">Glisser à droite : %1$s · Glisser à gauche : %2$s</string>
-    <string name="settings_studio">Studio</string>
-    <string name="settings_disable_blur_effects">Désactiver les effets de flou</string>
-    <string name="settings_disable_blur_effects_sub">Menus contextuels, barre de navigation et mini-lecteur noirs sans flou</string>
-    <string name="settings_hide_status_bar">Masquer la barre d\'état</string>
-    <string name="settings_hide_status_bar_sub">Masquer la barre d\'état système sans décaler l\'interface</string>
-    <string name="settings_hide_system_nav_player">Masquer la navigation système dans le lecteur</string>
-    <string name="settings_hide_system_nav_player_sub">Masquer la barre de navigation ou les gestes dans le lecteur plein écran</string>
-    <string name="settings_switch_style">Style des interrupteurs</string>
-    <string name="settings_switch_style_desc">Choisissez le style des interrupteurs dans toute l\'application</string>
-    <string name="settings_cache_lyrics">Mettre les paroles en cache</string>
-    <string name="settings_cache_lyrics_on_sub">Enregistrer les paroles hors ligne lors de la mise en cache</string>
-    <string name="settings_cache_lyrics_off_sub">Désactivé · Seuls l\'audio et la pochette sont mis en cache</string>
-    <string name="settings_cache_lyrics_settings_sub">Enregistrer automatiquement les paroles hors ligne avec les titres en cache</string>
-    <string name="settings_customize">Personnaliser</string>
-    <string name="settings_configure">Configurer</string>
-    <string name="settings_choose_file">Choisir un fichier</string>
-    <string name="settings_default">Par défaut</string>
-    <string name="settings_custom">Personnalisé</string>
-    <string name="settings_any">Tout</string>
     <string name="settings_empty">Vide</string>
-    <string name="settings_saved_count">%1$d enregistrée(s)</string>
-    <string name="studio_lossless_path">Chemin de signal sans perte</string>
-    <string name="studio_stream_tier">Qualité de flux %1$s</string>
-    <string name="studio_output_download">Sortie : %1$s · Téléchargement : %2$s</string>
-    <string name="studio_sources_addons">Sources et extensions</string>
-    <string name="studio_catalogue_locale">Catalogue et langue</string>
-    <string name="studio_country_language">Pays : %1$s · Langue : %2$s</string>
-    <string name="studio_explicit">Explicite</string>
-    <string name="studio_filtered">Filtré</string>
-    <string name="studio_allowed">Autorisé</string>
-    <string name="studio_region">Région</string>
-    <string name="studio_cached_label">%1$s en cache</string>
-    <string name="studio_cached_meta">%1$d pistes hors ligne · Limite : %2$s · Tampon : %3$s</string>
-    <string name="studio_wifi_only">Wi-Fi uniquement</string>
-    <string name="studio_auto_save">Sauvegarde auto</string>
-    <string name="studio_library_activity">Bibliothèque et activité</string>
-    <string name="studio_cloud_sync_active_sub">La bibliothèque et vos goûts restent synchronisés en temps réel</string>
-    <string name="studio_local_only_sub">Stockage local uniquement</string>
-    <string name="studio_cloud_sync">Synchro cloud</string>
-    <string name="studio_active">Active</string>
-    <string name="studio_paused">En pause</string>
+    <string name="studio_library_activity">Bibliothèque &amp; Activités</string>
     <string name="studio_history">Historique</string>
-    <string name="studio_local_likes">J\'aime locaux</string>
     <string name="studio_cloud">Cloud</string>
-    <string name="studio_encrypted_vault">Coffre-fort iTune chiffré</string>
-    <string name="studio_encrypted_vault_sub">Comptes, playlists, préréglages Audio Lab et historique dans une archive portable</string>
-    <string name="studio_auto_daily">Quotidienne auto</string>
-    <string name="studio_scheduled">Planifiée</string>
-    <string name="studio_encryption">Chiffrement</string>
-    <string name="studio_standard_privacy">Confidentialité standard</string>
-    <string name="studio_shields_active">%1$d protections actives</string>
-    <string name="studio_privacy_sub">Journal de recherche, historique d\'écoute et protection contre la capture</string>
-    <string name="studio_screen">Écran</string>
-    <string name="studio_blocked">Bloqué</string>
-    <string name="studio_recorded">Enregistré</string>
-    <string name="studio_build_status">Build %1$d · %2$s</string>
-    <string name="studio_offline_active">Mode hors ligne actif</string>
-    <string name="studio_online_ready">En ligne prêt</string>
-    <string name="studio_proxy">Proxy</string>
-    <string name="studio_direct">Direct</string>
-    <string name="studio_sleep_schedule">Veille programmée</string>
-    <string name="studio_dev_mode">Mode dév.</string>
-    <string name="widget_live_preview">APERÇU EN DIRECT</string>
-    <string name="widget_layout_theme">DISPOSITION ET THÈME</string>
-    <string name="widget_size_label">TAILLE</string>
-    <string name="widget_size_compact">Compact</string>
-    <string name="widget_size_standard">Standard</string>
-    <string name="widget_size_expanded">Étendu</string>
-    <string name="widget_appearance_label">APPARENCE</string>
-    <string name="widget_style_artwork">Pochette</string>
     <string name="widget_style_dark">Sombre</string>
     <string name="widget_style_light">Clair</string>
-    <string name="widget_components_label">ÉLÉMENTS</string>
+    <string name="widget_components_label">COMPOSANTS</string>
     <string name="widget_album_artwork">Pochette d\'album</string>
-    <string name="widget_album_artwork_sub">Afficher la pochette du titre en cours</string>
-    <string name="widget_playback_controls">Commandes de lecture</string>
-    <string name="widget_playback_controls_sub">Lecture, pause, précédent et suivant</string>
-    <string name="widget_favorite_button">Bouton Favori</string>
-    <string name="widget_favorite_button_sub">Aimer le titre en cours directement depuis le widget</string>
-    <string name="widget_blurred_artwork_bg">Arrière-plan de pochette floutée</string>
-    <string name="widget_blurred_artwork_bg_sub">Utiliser une pochette adoucie derrière le lecteur</string>
-    <string name="lyrics_section_playback_display">AFFICHAGE EN LECTURE</string>
-    <string name="lyrics_section_ai_translation">TRADUCTION IA DES PAROLES</string>
-    <string name="lyrics_enable_translation">Activer la traduction des paroles</string>
-    <string name="lyrics_ai_provider">Fournisseur IA</string>
-    <string name="lyrics_api_key">Clé API</string>
-    <string name="lyrics_base_url">URL de base</string>
-    <string name="lyrics_model">Modèle</string>
     <string name="lyrics_target_language">Langue cible</string>
-    <string name="lyrics_custom_prompt">Instructions personnalisées</string>
 </resources>
