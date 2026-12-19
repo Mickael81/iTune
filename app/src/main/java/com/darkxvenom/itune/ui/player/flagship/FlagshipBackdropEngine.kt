@@ -254,7 +254,11 @@ internal fun Modifier.downscaledBackdropLayer(): Modifier = layout { measurable,
 
 internal const val BlurredCoverSamplePx = 96
 internal const val BlurredCoverRadiusPx = 6
-private val blurredCoverCache = LruCache<String, Bitmap>(28)
+private val blurredCoverCache = LruCache<String, Bitmap>(8)
+
+internal fun clearBlurredCoverCache() {
+    blurredCoverCache.evictAll()
+}
 
 internal suspend fun loadBlurredCoverBitmap(
     context: Context,

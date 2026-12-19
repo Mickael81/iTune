@@ -928,6 +928,7 @@ object LyricsHelper {
 
         val loaded = LoadedLyrics(lines = parsed, rawText = rawLrc.orEmpty())
         if (parsed.isNotEmpty()) {
+            if (memoryCache.size >= 48) memoryCache.clear()
             memoryCache[songId] = loaded
         }
         loaded
@@ -991,6 +992,7 @@ object LyricsHelper {
 
     fun updateMemoryCache(songId: String, rawText: String, lines: List<LyricsLine>) {
         if (lines.isNotEmpty()) {
+            if (memoryCache.size >= 48) memoryCache.clear()
             memoryCache[songId] = LoadedLyrics(lines = lines, rawText = rawText)
         } else {
             memoryCache.remove(songId)
@@ -999,6 +1001,10 @@ object LyricsHelper {
 
     fun invalidateMemoryCache(songId: String) {
         memoryCache.remove(songId)
+    }
+
+    fun clearMemoryCache() {
+        memoryCache.clear()
     }
 
     private fun unescapeHtml(text: String): String {

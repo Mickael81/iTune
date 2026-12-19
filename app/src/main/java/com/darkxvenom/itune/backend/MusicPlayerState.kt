@@ -111,6 +111,7 @@ object MusicPlayerState : Player.Listener {
     private val autoSkipFailedTrackIds = mutableSetOf<String>()
     private var streamRetryAttemptCount = 0
     private var lastFailedStreamUrl: String? = null
+    @Volatile private var coilConfigured = false
 
     // ── Observable UI States ──
     var currentTrack by mutableStateOf<MusicTrack?>(null)
@@ -346,13 +347,21 @@ object MusicPlayerState : Player.Listener {
         )
 
         // Configure app-wide Coil ImageLoader using Net.client with smart 404 retries
-        try {
-            val customLoader = ImageLoader.Builder(appContext)
-                .okHttpClient { Net.client }
-                .crossfade(true)
-                .build()
-            Coil.setImageLoader(customLoader)
-        } catch (_: Exception) {}
+        if (!coilConfigured) {
+            try {
+                val customLoader = ImageLoader.Builder(appContext)
+                    .okHttpClient { Net.client }
+                    .memoryCache {
+                        coil.memory.MemoryCache.Builder(appContext)
+                            .maxSizePercent(0.12)
+                            .build()
+                    }
+                    .crossfade(true)
+                    .build()
+                Coil.setImageLoader(customLoader)
+                coilConfigured = true
+            } catch (_: Exception) {}
+        }
 
         val dualProc = SimultaneousAudioProcessor(appContext)
         simultaneousProcessor = dualProc
@@ -631,7 +640,7 @@ object MusicPlayerState : Player.Listener {
                         }
 
                         val now = System.currentTimeMillis()
-                        if (player.isPlaying && now - lastPersistedAtMs >= 2000L) {
+                        if (player.isPlaying && now - lastPersistedAtMs >= 5000L) {
                             lastPersistedAtMs = now
                             savePlaybackSession(sync = false)
                         }

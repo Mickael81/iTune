@@ -31,7 +31,16 @@ object MediaTagger {
         coverMime: String = "image/jpeg",
         lyrics: String? = null,
     ): Boolean {
-        if (!file.exists() || file.length() <= 0L) return false
+        val fileLen = file.length()
+        if (!file.exists() || fileLen <= 0L) return false
+
+        val runtime = Runtime.getRuntime()
+        val usedMem = (runtime.totalMemory() - runtime.freeMemory()).coerceAtLeast(0L)
+        val availMem = (runtime.maxMemory() - usedMem).coerceAtLeast(0L)
+        if (fileLen > 48L * 1024L * 1024L || fileLen * 3L > availMem) {
+            Log.w(TAG, "Skipping tag embed for large file ${file.name} (${fileLen / 1024}KB, avail=${availMem / 1024}KB)")
+            return false
+        }
 
         val ext = file.extension.lowercase(Locale.ROOT)
         val originalBytes = runCatching { file.readBytes() }.getOrNull() ?: return false

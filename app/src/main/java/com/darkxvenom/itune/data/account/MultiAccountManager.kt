@@ -437,6 +437,7 @@ object MultiAccountManager {
                 val group = JSONObject()
                 sp.all.forEach { (key, value) ->
                     if (name == "itune_auth_store" && key == AutoBackupScheduler.PASSWORD_KEY) return@forEach
+                    if (name == "itune_library_metadata" && key.startsWith("ytm_snap_")) return@forEach
                     val actual = if (name == "itune_auth_store" && value is String) {
                         EncryptedAuthPrefs.getDecrypted(app, key) ?: value
                     } else value
@@ -467,7 +468,9 @@ object MultiAccountManager {
             val file = getAccountArchiveFile(app, accountId)
             file.parentFile?.mkdirs()
             file.writeText(root.toString(), Charsets.UTF_8)
-        } catch (e: Exception) {
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to snapshot account $accountId", t)
+        }
             Log.e(TAG, "Error snapshotting account $accountId: ${e.message}")
         }
     }

@@ -12,14 +12,16 @@
 package com.darkxvenom.itune.backend
 
 import android.content.Context
+import android.util.JsonWriter
 import android.util.Log
 import androidx.media3.common.Player
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import org.json.JSONArray
 import org.json.JSONObject
+import java.io.StringWriter
 
 internal data class PlaybackSessionSnapshot(
     val track: MusicTrack,
@@ -42,41 +44,97 @@ internal object PlaybackSessionStore {
     private const val MAX_PERSISTED_QUEUE_SIZE = 50
 
     private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val writeLock = Any()
+    @Volatile private var pendingContext: Context? = null
+    @Volatile private var pendingSnapshot: PlaybackSessionSnapshot? = null
+    @Volatile private var activeSaveJob: Job? = null
 
     fun save(context: Context, snapshot: PlaybackSessionSnapshot, sync: Boolean = false) {
         val appCtx = context.applicationContext
-        val writeBlock = {
-            try {
-                val (boundedQueue, boundedIndex) = boundQueueWindow(
-                    queue = snapshot.queue,
-                    currentTrack = snapshot.track,
-                    currentIndex = snapshot.queueIndex
-                )
-                val root = JSONObject().apply {
-                    put("track", trackToJson(snapshot.track))
-                    put("positionMs", snapshot.positionMs.coerceAtLeast(0L))
-                    put("durationMs", snapshot.durationMs.coerceAtLeast(0L))
-                    put("queueIndex", boundedIndex)
-                    put("shuffleEnabled", snapshot.shuffleEnabled)
-                    put("repeatMode", snapshot.repeatMode)
-                    val queueArray = JSONArray()
-                    boundedQueue.forEach { item -> queueArray.put(trackToJson(item)) }
-                    put("queue", queueArray)
+        if (sync) {
+            writeSnapshot(appCtx, snapshot)
+            return
+        }
+        synchronized(writeLock) {
+            pendingContext = appCtx
+            pendingSnapshot = snapshot
+            if (activeSaveJob?.isActive != true) {
+                activeSaveJob = saveScope.launch {
+                    drainPendingWrites()
                 }
-                val editor = appCtx
-                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
-                    .putString(KEY_SESSION_JSON, root.toString())
-                if (sync) editor.commit() else editor.apply()
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to persist playback session", e)
             }
         }
-        if (sync) {
-            writeBlock()
-        } else {
-            saveScope.launch { writeBlock() }
+    }
+
+    private fun drainPendingWrites() {
+        while (true) {
+            val nextPair = synchronized(writeLock) {
+                val ctx = pendingContext
+                val snap = pendingSnapshot
+                pendingContext = null
+                pendingSnapshot = null
+                if (ctx != null && snap != null) ctx to snap else null
+            } ?: break
+            writeSnapshot(nextPair.first, nextPair.second)
         }
+    }
+
+    private fun writeSnapshot(appCtx: Context, snapshot: PlaybackSessionSnapshot) {
+        try {
+            val (boundedQueue, boundedIndex) = boundQueueWindow(
+                queue = snapshot.queue,
+                currentTrack = snapshot.track,
+                currentIndex = snapshot.queueIndex
+            )
+            val serialized = encodeSnapshotJson(snapshot, boundedQueue, boundedIndex)
+            appCtx
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_SESSION_JSON, serialized)
+                .apply()
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to persist playback session", t)
+        }
+    }
+
+    private fun encodeSnapshotJson(
+        snapshot: PlaybackSessionSnapshot,
+        boundedQueue: List<MusicTrack>,
+        boundedIndex: Int,
+    ): String {
+        val out = StringWriter(4096)
+        JsonWriter(out).use { writer ->
+            writer.beginObject()
+            writer.name("track"); writeTrack(writer, snapshot.track)
+            writer.name("positionMs").value(snapshot.positionMs.coerceAtLeast(0L))
+            writer.name("durationMs").value(snapshot.durationMs.coerceAtLeast(0L))
+            writer.name("queueIndex").value(boundedIndex)
+            writer.name("shuffleEnabled").value(snapshot.shuffleEnabled)
+            writer.name("repeatMode").value(snapshot.repeatMode)
+            writer.name("queue").beginArray()
+            for (item in boundedQueue) {
+                writeTrack(writer, item)
+            }
+            writer.endArray()
+            writer.endObject()
+        }
+        return out.toString()
+    }
+
+    private fun writeTrack(writer: JsonWriter, track: MusicTrack) {
+        writer.beginObject()
+        writer.name("id").value(track.id)
+        writer.name("title").value(track.title)
+        writer.name("artists").value(track.artists)
+        track.artistId?.let { writer.name("artistId").value(it) }
+        track.album?.let { writer.name("album").value(it) }
+        track.albumId?.let { writer.name("albumId").value(it) }
+        track.thumbnailUrl?.let { writer.name("thumbnailUrl").value(it) }
+        writer.name("durationSec").value(track.durationSec)
+        writer.name("liked").value(track.liked)
+        writer.name("isVideo").value(track.isVideo)
+        track.localPlaybackUri?.let { writer.name("localPlaybackUri").value(it) }
+        writer.endObject()
     }
     // Originally created by DxV Studio ~~ Dark | Credits: DxV Studio, AirBeats, Dark — Licensed under GPL-3.0.
 
@@ -154,20 +212,6 @@ internal object PlaybackSessionStore {
         val start = (safeIdx - half).coerceIn(0, queue.size - MAX_PERSISTED_QUEUE_SIZE)
         val endExclusive = (start + MAX_PERSISTED_QUEUE_SIZE).coerceAtMost(queue.size)
         return queue.subList(start, endExclusive) to (safeIdx - start)
-    }
-
-    private fun trackToJson(track: MusicTrack): JSONObject = JSONObject().apply {
-        put("id", track.id)
-        put("title", track.title)
-        put("artists", track.artists)
-        put("artistId", track.artistId)
-        put("album", track.album)
-        put("albumId", track.albumId)
-        put("thumbnailUrl", track.thumbnailUrl)
-        put("durationSec", track.durationSec)
-        put("liked", track.liked)
-        put("isVideo", track.isVideo)
-        put("localPlaybackUri", track.localPlaybackUri)
     }
 
     private fun trackFromJson(obj: JSONObject): MusicTrack? {

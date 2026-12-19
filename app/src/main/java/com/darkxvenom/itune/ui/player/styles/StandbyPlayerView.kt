@@ -142,7 +142,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.ImageLoader
+import coil.imageLoader
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -732,7 +732,7 @@ private fun rememberCoverBitmap(url: String?): Bitmap? {
             .allowHardware(false)
             .size(1024)
             .build()
-        val result = ImageLoader(context).execute(req)
+        val result = context.imageLoader.execute(req)
         bitmap = ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
     }
     return bitmap

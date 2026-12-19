@@ -3,13 +3,20 @@ package com.darkxvenom.itune.diagnostics
 import android.app.ActivityManager
 import android.app.Application
 import android.app.ApplicationExitInfo
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.os.Build
 import android.os.Process
 import android.util.AtomicFile
 import android.util.Base64
 import androidx.annotation.RequiresApi
+import coil.Coil
 import com.darkxvenom.itune.BuildConfig
+import com.darkxvenom.itune.backend.MusicBackend
+import com.darkxvenom.itune.backend.lyrics.LyricsHelper
+import com.darkxvenom.itune.backend.lyrics.LyricsTranslationHelper
+import com.darkxvenom.itune.ui.player.DynamicArtworkProcessor
+import com.darkxvenom.itune.ui.player.flagship.clearBlurredCoverCache
 import java.io.File
 import java.io.PrintWriter
 import java.util.Date
@@ -23,6 +30,29 @@ class ITuneApplication : Application() {
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
         CrashReports.install(this)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+        ) {
+            trimNonEssentialCaches()
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        trimNonEssentialCaches()
+    }
+
+    private fun trimNonEssentialCaches() {
+        runCatching { clearBlurredCoverCache() }
+        runCatching { DynamicArtworkProcessor.clearCache() }
+        runCatching { LyricsHelper.clearMemoryCache() }
+        runCatching { LyricsTranslationHelper.trimMemoryCache() }
+        runCatching { MusicBackend.trimMemoryCaches() }
+        runCatching { Coil.imageLoader(this).memoryCache?.clear() }
     }
 }
 

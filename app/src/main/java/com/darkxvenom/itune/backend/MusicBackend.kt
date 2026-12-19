@@ -75,6 +75,11 @@ object MusicBackend {
         explorePlaylistsCache.clear()
     }
 
+    fun trimMemoryCaches() {
+        streamCache.clear()
+        clearLocalizedCaches()
+    }
+
     fun init(context: Context) {
         appContext = context.applicationContext
         if (initialized) return

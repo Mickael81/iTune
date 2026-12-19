@@ -394,6 +394,10 @@ object LyricsTranslationHelper {
         _status.value = TranslationStatus.Idle
     }
 
+    fun trimMemoryCache() {
+        memoryCache.clear()
+    }
+
     fun cancelTranslation() {
         translationJob?.cancel()
         translationJob = null
@@ -462,6 +466,7 @@ object LyricsTranslationHelper {
             withContext(Dispatchers.Main) {
                 result.onSuccess { translatedLines ->
                     // Save to memory cache
+                    if (memoryCache.size >= 48) memoryCache.clear()
                     memoryCache["${safeSongId}|${targetLanguageCode}"] = translatedLines
                     updateCurrentTranslations(songId, translatedLines)
 

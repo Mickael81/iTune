@@ -101,7 +101,7 @@ internal class DynamicIslandOverlay(context: Context) : ContextWrapper(context) 
     private var pauseDismissJob: Job? = null
     private var autoCollapseJob: Job? = null
 
-    private val artCache = LruCache<String, Pair<Bitmap, Int>>(16)
+    private val artCache = LruCache<String, Pair<Bitmap, Int>>(6)
     private val imageLoader by lazy { coil.Coil.imageLoader(this) }
 
     private val foregroundListener: (Boolean) -> Unit = { foreground ->

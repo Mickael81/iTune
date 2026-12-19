@@ -35,10 +35,14 @@ internal object DynamicArtworkProcessor {
     private const val SATURATION_SECONDARY = 1.35f
     private const val BRIGHTNESS_SECONDARY = 0.62f
 
-    private const val CACHE_BYTES = 8 * 320 * 320 * 4
+    private const val CACHE_BYTES = 4 * 320 * 320 * 4
 
     private val cache = object : LruCache<String, Bitmap>(CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
+    fun clearCache() {
+        cache.evictAll()
     }
 
     private val nativeAvailable = runCatching { System.loadLibrary("itune_artwork") }.isSuccess
@@ -68,7 +72,13 @@ internal object DynamicArtworkProcessor {
         val completed = nativeAvailable && runCatching {
             blurAndGrade(source, processed, blurRadius, saturation, brightness)
         }.getOrDefault(false)
-        val backdrop = if (completed) processed else source
+        val backdrop = if (completed) {
+            source.recycle()
+            processed
+        } else {
+            processed.recycle()
+            source
+        }
         cache.put(cacheKey, backdrop)
         backdrop
     }
