@@ -469,9 +469,7 @@ object MultiAccountManager {
             file.parentFile?.mkdirs()
             file.writeText(root.toString(), Charsets.UTF_8)
         } catch (t: Throwable) {
-            Log.e(TAG, "Failed to snapshot account $accountId", t)
-        }
-            Log.e(TAG, "Error snapshotting account $accountId: ${e.message}")
+            Log.e(TAG, "Error snapshotting account $accountId: ${t.message}", t)
         }
     }
 
