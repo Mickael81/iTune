@@ -852,6 +852,14 @@ internal object SkinPlayerParser {
         else -> null
     }
 
+    private fun stackAlign(raw: String?): StackAlign = when (raw?.trim()?.lowercase()) {
+        "top" -> StackAlign.Top
+        "bottom" -> StackAlign.Bottom
+        "start", "left" -> StackAlign.Start
+        "end", "right" -> StackAlign.End
+        else -> StackAlign.Center
+    }
+
     private val Ambient = SkinBackground.Player(SkinBackdropStyle.AMBIENT)
     private val BlurredCover = SkinBackground.Player(SkinBackdropStyle.APPLE_MUSIC)
     private val ShaderKinds = listOf(".agsl", ".sksl")

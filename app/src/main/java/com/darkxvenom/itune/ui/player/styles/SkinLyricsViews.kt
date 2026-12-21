@@ -52,7 +52,7 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.drawText
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextLayoutResult
@@ -313,22 +313,14 @@ internal fun SkinCustomLyrics(
     LaunchedEffect(current) {
         if (current < 0) return@LaunchedEffect
         val target = current.toFloat()
-        if (style.scroll != null) {
-            val spec = style.scroll.let { tr ->
-                if (tr.spring) spring<Float>(dampingRatio = 0.78f, stiffness = 240f)
-                else androidx.compose.animation.core.tween<Float>(tr.durationMs, easing = tr.easing)
-            }
-            if (context.preview || abs(target - focus.value) > 4f) {
-                focus.snapTo(target)
-            } else {
-                focus.animateTo(target, spec)
-            }
+        val spec = style.transition.let { tr ->
+            if (tr.spring) spring<Float>(dampingRatio = 0.78f, stiffness = 240f)
+            else androidx.compose.animation.core.tween<Float>(tr.durationMs, easing = tr.easing)
+        }
+        if (context.preview || abs(target - focus.value) > 4f) {
+            focus.snapTo(target)
         } else {
-            if (context.preview || abs(target - focus.value) > 4f) {
-                focus.snapTo(target)
-            } else {
-                focus.animateTo(target, spring(dampingRatio = 0.78f, stiffness = 240f))
-            }
+            focus.animateTo(target, spec)
         }
     }
     val enteredAt = remember { mutableFloatStateOf(0f) }
@@ -409,7 +401,7 @@ private fun LyricRow(
                 if (enter != null && place == 0) {
                     val elapsed = entered()
                     if (elapsed < enter.delayMs + enter.durationMs) {
-                        for (track in enter.frames.tracks) pose.add(track.prop, track.valueAt(enter.position(elapsed), FastOutSlowInEasing), 1f)
+                        for (track in enter.frames.tracks) pose.applyBlend(track.prop, track.valueAt(enter.position(elapsed), FastOutSlowInEasing), 1f)
                     }
                 }
                 translationX = pose.x.dp.toPx()
@@ -420,9 +412,10 @@ private fun LyricRow(
                 rotationX = pose.rotateX
                 rotationY = pose.rotateY
                 if (pose.rotateX != 0f || pose.rotateY != 0f) cameraDistance = 14f * density
-                alpha = pose.alpha.coerceIn(0f, 1f)
+                val targetAlpha = pose.opacity.coerceIn(0f, 1f)
+                alpha = targetAlpha
                 transformOrigin = origin
-                renderEffect = if (alpha > 0.01f) blockBlur(pose.blur.dp.toPx()) else null
+                renderEffect = if (targetAlpha > 0.01f) blockBlur(pose.blur.dp.toPx()) else null
             },
     ) {
         Text(
@@ -526,9 +519,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.popWords(
 ) {
     forEachPopping(line, ranges, nowMs, pop) { range, elapsed ->
         val rect = wordRect(result, range) ?: return@forEachPopping
-        pose.reset()
+        pose.reset(0f, 0f, 1f, 0f, 1f, 0f)
         val at = pop.position(elapsed)
-        for (track in pop.frames.tracks) pose.add(track.prop, track.valueAt(at, FastOutSlowInEasing), 1f)
+        for (track in pop.frames.tracks) pose.applyBlend(track.prop, track.valueAt(at, FastOutSlowInEasing), 1f)
         val center = rect.center
         val dx = pose.x.dp.toPx()
         val dy = pose.y.dp.toPx()
@@ -538,7 +531,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.popWords(
             scale(pose.scaleX, pose.scaleY, center)
         }) {
             clipRect(rect.left, rect.top, rect.right, rect.bottom) {
-                drawText(result, color = sung, alpha = pose.alpha.coerceIn(0f, 1f))
+                drawText(result, color = sung, alpha = pose.opacity.coerceIn(0f, 1f))
             }
         }
     }
@@ -586,13 +579,13 @@ private fun wordRanges(line: AirBeatsLyricsEntry): List<IntRange> {
 }
 
 private fun poseFor(pose: PoseSum, distance: Float, style: SkinLyricStyle) {
-    pose.reset()
+    pose.reset(0f, 0f, 1f, 0f, 1f, 0f)
     val away = min(abs(distance), 1f)
     val side = if (distance < 0f) style.past else style.next
     for (prop in PoseProp.entries) {
         val sung = style.current[prop] ?: prop.neutral
         val there = side[prop] ?: prop.neutral
-        pose.add(prop, sung + (there - sung) * away, 1f)
+        pose.applyBlend(prop, sung + (there - sung) * away, 1f)
     }
 }
 

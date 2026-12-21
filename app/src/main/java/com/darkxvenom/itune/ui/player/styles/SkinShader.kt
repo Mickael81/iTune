@@ -4,7 +4,7 @@ package com.darkxvenom.itune.ui.player.styles
 
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.compose.foundation.Spacer
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth

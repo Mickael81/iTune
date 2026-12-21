@@ -229,9 +229,9 @@ private class MusicVolumeController(private val audio: AudioManager?) {
     private var dragging = false
 
     private fun readFraction(): Float {
-        if (audio == null) return 0.6f
-        val cur = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val mgr = audio ?: return 0.6f
+        val cur = mgr.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val max = mgr.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         return (cur.toFloat() / max).coerceIn(0f, 1f)
     }
 
@@ -243,10 +243,11 @@ private class MusicVolumeController(private val audio: AudioManager?) {
         dragging = true
         val clamped = fraction.coerceIn(0f, 1f)
         shown = clamped
-        if (audio != null) {
-            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val mgr = audio
+        if (mgr != null) {
+            val max = mgr.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
             val target = (clamped * max).roundToInt().coerceIn(0, max)
-            runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0) }
+            runCatching { mgr.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0) }
         }
     }
 

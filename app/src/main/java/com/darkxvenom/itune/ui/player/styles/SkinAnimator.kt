@@ -298,7 +298,7 @@ internal fun Modifier.skinMotion(
                 p.applyTimeline(tl, rawT)
             }
             motion.runs.forEach { run ->
-                if (run.elapsed.isRunning || run.elapsed.value in 0.01f until run.totalMs) {
+                if (run.elapsed.isRunning || (run.elapsed.value >= 0.01f && run.elapsed.value < run.totalMs.toFloat())) {
                     p.applyTimeline(run.trigger.timeline, run.trigger.timeline.position(run.elapsed.value))
                 }
             }

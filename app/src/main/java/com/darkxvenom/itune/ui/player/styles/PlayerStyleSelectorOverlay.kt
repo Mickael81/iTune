@@ -1547,7 +1547,7 @@ private fun PlayerStyleCustomizeSheet(
                         }
                     }
                 }
-                SettingsStore.PLAYER_STYLE_IPOD -> {
+                styleId == SettingsStore.PLAYER_STYLE_IPOD -> {
                     CustomizeChipsRow(
                         label = "Body Finish",
                         options = listOf(
@@ -1579,7 +1579,7 @@ private fun PlayerStyleCustomizeSheet(
                         onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_IPOD_TALL_SCREEN, it) },
                     )
                 }
-                SettingsStore.PLAYER_STYLE_STANDBY, SettingsStore.PLAYER_STYLE_STANDBY_CLOCK -> {
+                styleId == SettingsStore.PLAYER_STYLE_STANDBY || styleId == SettingsStore.PLAYER_STYLE_STANDBY_CLOCK -> {
                     CustomizeChipsRow(
                         label = "Clock Design",
                         options = listOf(
@@ -1612,7 +1612,7 @@ private fun PlayerStyleCustomizeSheet(
                         onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_STANDBY_KEEP_AWAKE, it) },
                     )
                 }
-                SettingsStore.PLAYER_STYLE_POSTER -> {
+                styleId == SettingsStore.PLAYER_STYLE_POSTER -> {
                     CustomizeToggleRow(
                         label = "Rim Equalizer Visualizer",
                         subtitle = "Show animated rhythm bars along the cover edge",
@@ -1629,7 +1629,7 @@ private fun PlayerStyleCustomizeSheet(
                         },
                     )
                 }
-                SettingsStore.PLAYER_STYLE_VIDEO -> {
+                styleId == SettingsStore.PLAYER_STYLE_VIDEO -> {
                     CustomizeToggleRow(
                         label = "Show Whole Video",
                         subtitle = "Fit video with ambient glow instead of cropping",

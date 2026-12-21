@@ -46,16 +46,16 @@ object LookTheme {
 
     val noGrey: Boolean
         get() = ActiveSkin.theme?.let {
-            it.theme.outline > 0.dp || it.color { background } != null || it.color { surface } != null
+            it.theme.outline > 0.dp || it.color(it.theme.colors.background) != null || it.color(it.theme.colors.surface) != null
         } == true
 
-    val background: Color? get() = ActiveSkin.theme?.color { background }
-    val surface: Color? get() = ActiveSkin.theme?.let { it.color { surface } ?: it.color { background } }
-    val ink: Color? get() = ActiveSkin.theme?.color { ink }
-    val muted: Color? get() = ActiveSkin.theme?.color { muted }
-    val accent: Color? get() = ActiveSkin.theme?.let { it.color { accent } ?: it.color { ink } }
-    val line: Color? get() = ActiveSkin.theme?.let { it.color { line } ?: it.color { ink } }
-    val press: Color? get() = ActiveSkin.theme?.color { press } ?: line
+    val background: Color? get() = ActiveSkin.theme?.let { it.color(it.theme.colors.background) }
+    val surface: Color? get() = ActiveSkin.theme?.let { it.color(it.theme.colors.surface) ?: it.color(it.theme.colors.background) }
+    val ink: Color? get() = ActiveSkin.theme?.let { it.color(it.theme.colors.ink) }
+    val muted: Color? get() = ActiveSkin.theme?.let { it.color(it.theme.colors.muted) }
+    val accent: Color? get() = ActiveSkin.theme?.let { it.color(it.theme.colors.accent) ?: it.color(it.theme.colors.ink) }
+    val line: Color? get() = ActiveSkin.theme?.let { it.color(it.theme.colors.line) ?: it.color(it.theme.colors.ink) }
+    val press: Color? get() = ActiveSkin.theme?.let { it.color(it.theme.colors.press) } ?: line
     val border: BorderStroke? get() = line?.takeIf { outline > 0.dp }?.let { BorderStroke(outline, it) }
 
     fun cardFill(color: Color): Color = if (border != null || noGrey) surface ?: background ?: color else color

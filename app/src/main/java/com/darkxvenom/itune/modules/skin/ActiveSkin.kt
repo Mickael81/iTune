@@ -8,8 +8,11 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import com.darkxvenom.itune.modules.security.ShaderSecurityGuard
 import com.darkxvenom.itune.ui.components.createAgslShader
@@ -386,11 +389,18 @@ object ActiveSkin {
             theme = theme,
             values = values,
             cover = program(cover?.program),
-            coverUniforms = cover?.uniforms.orEmpty(),
+            coverUniforms = resolveUniforms(cover?.settingUniforms, values),
             screen = program(screen?.program),
-            screenUniforms = screen?.uniforms.orEmpty(),
+            screenUniforms = resolveUniforms(screen?.settingUniforms, values),
             startupShader = program(theme.startup?.shader),
         )
+    }
+
+    private fun resolveUniforms(bindings: Map<String, String>?, values: Map<String, String>): Map<String, Float> {
+        if (bindings.isNullOrEmpty()) return emptyMap()
+        return bindings.mapNotNull { (uniformName, settingKey) ->
+            values[settingKey]?.toFloatOrNull()?.let { uniformName to it }
+        }.toMap()
     }
 
     private fun stylesOf(players: List<LookValues>, list: (ModuleSkin) -> List<SkinPlayer>): List<ModuleStyle> = players.flatMap { (skin, values) ->

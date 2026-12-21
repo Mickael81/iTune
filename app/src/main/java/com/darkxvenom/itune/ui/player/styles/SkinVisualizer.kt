@@ -103,17 +103,18 @@ private fun DrawScope.drawDots(levels: FloatArray, color: Color, fill: Float) {
     }
 }
 
-private fun DrawScope.drawRing(levels: FloatArray, color: Color, fill: Float) {
+private fun DrawScope.drawRing(levels: FloatArray, color: Color, fill: Float, round: Boolean) {
     val outer = min(size.width, size.height) / 2f
     val inner = outer * 0.62f
     val reach = outer - inner
     val center = Offset(size.width / 2f, size.height / 2f)
     val gap = (2 * PI * inner / levels.size).toFloat()
     val stroke = (gap * fill).coerceIn(1.dp.toPx(), 12.dp.toPx())
+    val cap = if (round) StrokeCap.Round else StrokeCap.Butt
     for (i in levels.indices) {
         val angle = (i.toFloat() / levels.size * 2 * PI - PI / 2).toFloat()
         val direction = Offset(cos(angle), sin(angle))
         val length = (levels[i] * reach).coerceAtLeast(stroke)
-        drawLine(color, center + direction * inner, center + direction * (inner + length), stroke, StrokeCap.Round)
+        drawLine(color, center + direction * inner, center + direction * (inner + length), stroke, cap)
     }
 }

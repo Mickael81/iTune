@@ -145,7 +145,7 @@ internal fun SkinBackgroundFill(
                     TrackCanvasOverlay(
                         isPlaying = true,
                         previewMode = false,
-                        contentMode = CanvasContentMode.FILL,
+                        contentMode = CanvasContentMode.CROP,
                         modifier = modifier,
                     )
                 }

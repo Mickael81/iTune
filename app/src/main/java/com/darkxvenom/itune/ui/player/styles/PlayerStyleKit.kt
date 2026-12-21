@@ -71,7 +71,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.em
 import coil.compose.AsyncImage
-import com.darkxvenom.itune.ui.theme.LookShapes
+import com.darkxvenom.itune.modules.skin.LookShapes
 import com.darkxvenom.itune.ui.theme.LookTheme
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -116,12 +116,22 @@ val LocalAppContentObscured = compositionLocalOf { false }
 fun rememberStyleShowing(): () -> Boolean = LocalStyleShowing.current
 
 object ModuleRouteRouter {
+    var pendingRoute by mutableStateOf<String?>(null)
     var onOpenRoute: ((String) -> Unit)? by mutableStateOf(null)
     var onOpenArtist: ((browseId: String, name: String) -> Unit)? by mutableStateOf(null)
     var onOpenAlbum: ((browseId: String, title: String) -> Unit)? by mutableStateOf(null)
     var onOpenSearch: ((query: String) -> Unit)? by mutableStateOf(null)
     var onOpenSheet: ((com.darkxvenom.itune.modules.skin.SheetKind) -> Unit)? by mutableStateOf(null)
     var onClosePlayer: (() -> Unit)? by mutableStateOf(null)
+
+    fun open(route: String) {
+        pendingRoute = route
+        onOpenRoute?.invoke(route)
+    }
+
+    fun consume() {
+        pendingRoute = null
+    }
 }
 
 internal suspend fun PointerInputScope.whileStyleInteractive(
@@ -575,6 +585,7 @@ private class StyleMenuRow(
     val label: String,
     val icon: ImageVector? = null,
     @DrawableRes val iconRes: Int = 0,
+    val picture: Any? = null,
     val active: Boolean = false,
     val onClick: () -> Unit,
 )
@@ -638,7 +649,7 @@ fun BoxScope.StyleMenu(
             add(StyleMenuRow("Shuffle", iconRes = shuffleIconRes, active = shuffleEnabled) { MusicPlayerState.toggleShuffle() })
             add(StyleMenuRow(repeatLabel, iconRes = repeatIconRes, active = repeatMode != Player.REPEAT_MODE_OFF) { MusicPlayerState.toggleRepeat() })
             extras.forEach { extra ->
-                add(StyleMenuRow(extra.label, icon = extra.icon, iconRes = extra.iconRes, active = extra.active) {
+                add(StyleMenuRow(extra.label, icon = extra.icon, iconRes = extra.iconRes, picture = extra.picture, active = extra.active) {
                     if (!extra.keepsOpen) onOpenChange(false)
                     extra.onClick()
                 })

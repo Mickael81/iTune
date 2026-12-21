@@ -244,41 +244,8 @@ internal fun rememberSkinContext(
     val audio = rememberSkinAudio(layout.audio, preview)
     val songInfo = rememberSkinSongInfo(layout.songInfo, preview)
 
-    val pulse = remember { SkinPulse() }
-    val showing = rememberStyleShowing()
+    val pulse = rememberSkinPulse(needed = layout.moves, preview = preview, always = layout.alwaysMoves)
     val obscured = LocalAppContentObscured.current
-    LaunchedEffect(layout.moves, preview) {
-        if (preview) {
-            pulse.clear()
-            return@LaunchedEffect
-        }
-        if (!layout.moves) return@LaunchedEffect
-        var startNs = 0L
-        var lastAudioNs = 0L
-        while (true) {
-            withFrameMillis { ms ->
-                if (!obscured && (showing() || layout.alwaysMoves)) {
-                    val nowNs = ms * 1_000_000L
-                    if (startNs == 0L) startNs = nowNs
-                    val t = (nowNs - startNs) / 1_000_000_000f
-                    pulse.time = t
-                    pulse.wall = ms / 1000f
-                    if (MusicPlayerState.isPlaying) {
-                        if (nowNs - lastAudioNs >= 24_000_000L) {
-                            lastAudioNs = nowNs
-                            val levels = AudioEngineManager.primaryStageLevels()
-                            val hasSignal = levels.any { it > 0.01f }
-                            if (hasSignal) pulse.update(levels) else pulse.synthesize(t)
-                        }
-                    } else {
-                        pulse.synthesize(t)
-                    }
-                    pulse.frame++
-                }
-            }
-            if (!MusicPlayerState.isPlaying && !layout.alwaysMoves) delay(16)
-        }
-    }
 
     val live = rememberSkinLive(layout.flags, preview, clock)
     val events = rememberSkinEvents(layout.events, pulse, preview, clock)
@@ -678,7 +645,7 @@ private fun SkinCover(block: SkinBlock.Cover, context: SkinContext, modifier: Mo
             TrackCanvasOverlay(
                 isPlaying = MusicPlayerState.isPlaying,
                 previewMode = false,
-                contentMode = if (block.fit) CanvasContentMode.FIT else CanvasContentMode.FILL,
+                contentMode = if (block.fit) CanvasContentMode.FIT_PORTRAIT else CanvasContentMode.CROP,
                 modifier = Modifier.fillMaxSize(),
             )
         }

@@ -92,7 +92,7 @@ internal class LyricClock(val lines: List<AirBeatsLyricsEntry>, private val posi
             singing = false
             return this
         }
-        val words = entry.words
+        val words = entry.words.orEmpty()
         val start = entry.time
         val end = words.lastOrNull()?.let { (it.endTime * 1000).toLong() }
             ?: lines.getOrNull(index + 1)?.time
