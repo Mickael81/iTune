@@ -127,7 +127,6 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.util)
-    implementation(libs.androidx.compose.animation.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.compose.shimmer)
     implementation(libs.compose.reorderable)
