@@ -15,7 +15,7 @@ android {
 
     defaultConfig {
         applicationId = "com.darkxvenom.itune"
-        minSdk = 21
+        minSdk = 24
         targetSdk = 36
         versionCode = 10
         versionName = "1.9"
@@ -127,6 +127,7 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.util)
+    implementation(libs.androidx.compose.animation.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.compose.shimmer)
     implementation(libs.compose.reorderable)
