@@ -138,6 +138,12 @@ object ModuleStoreRepository {
         prefs?.edit()?.putStringSet(KEY_FAVOURITES, next)?.apply()
     }
 
+    /** Called by ModuleManager so player/nav/menu surfaces stay in sync with every installed module. */
+    fun syncFromManager(context: Context, records: List<InstalledModuleRecord>) {
+        ensureInit(context)
+        saveInstalled(records)
+    }
+
     fun updateSkinSettings(context: Context, skin: ModuleSkinManifest) {
         ensureInit(context)
         val existing = _installed.value.firstOrNull { it.id == skin.id }

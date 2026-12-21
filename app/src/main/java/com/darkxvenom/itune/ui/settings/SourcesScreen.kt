@@ -207,10 +207,9 @@ fun SourcesScreen(
     BackHandler(onBack = onBack)
 
     if (showModulesHub) {
-        com.darkxvenom.itune.ui.settings.modules.ModulesHubScreen(
-            hasMiniPlayer = hasMiniPlayer,
-            onBack = { showModulesHub = false },
-            modifier = modifier,
+        com.darkxvenom.itune.ui.settings.modules.ModuleStoreHost(
+            initialRoute = com.darkxvenom.itune.ui.settings.modules.ModuleRoute.Manager,
+            onExit = { showModulesHub = false },
         )
         return
     }

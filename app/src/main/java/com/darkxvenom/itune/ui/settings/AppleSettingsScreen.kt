@@ -423,7 +423,13 @@ fun AppleSettingsScreen(
     var showDownloadedSongsPathDialog by remember { mutableStateOf(false) }
     var showAodSettings by rememberSaveable { mutableStateOf(false) }
     var showWidgetSettings by rememberSaveable { mutableStateOf(false) }
+    var showModuleStore by rememberSaveable { mutableStateOf(false) }
+    var showModulesManager by rememberSaveable { mutableStateOf(false) }
     var showSpotifyIntegration by rememberSaveable { mutableStateOf(false) }
+    val moduleEntries by com.darkxvenom.itune.modules.ModuleManager.entries.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        com.darkxvenom.itune.modules.ModuleManager.ensureInit(context)
+    }
     var showCustomizationStudio by rememberSaveable { mutableStateOf(false) }
     var customizationInitialQuery by remember { mutableStateOf("") }
     val openCustomizationStudio: (String) -> Unit = { query ->
@@ -433,10 +439,10 @@ fun AppleSettingsScreen(
     // Grouped sub-screen open when user taps a category bubble (null = main Settings hub).
     var activeSectionId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    BackHandler(enabled = activeSectionId != null && !showCustomizationStudio && !showSpotifyIntegration && !showAodSettings && !showWidgetSettings && !showLyricsSettings && !showDeveloperNews && !showProfileAccount && activeAudioEffectPage == null && activePicker == null && !showNameDialog && !showAboutDialog) {
+    BackHandler(enabled = activeSectionId != null && !showModuleStore && !showModulesManager && !showCustomizationStudio && !showSpotifyIntegration && !showAodSettings && !showWidgetSettings && !showLyricsSettings && !showDeveloperNews && !showProfileAccount && activeAudioEffectPage == null && activePicker == null && !showNameDialog && !showAboutDialog) {
         activeSectionId = null
     }
-    BackHandler(enabled = showCustomizationStudio && !showSpotifyIntegration && !showLyricsSettings && !showDeveloperNews && !showProfileAccount && activeAudioEffectPage == null && activePicker == null && !showNameDialog && !showAboutDialog) {
+    BackHandler(enabled = showCustomizationStudio && !showModuleStore && !showModulesManager && !showSpotifyIntegration && !showLyricsSettings && !showDeveloperNews && !showProfileAccount && activeAudioEffectPage == null && activePicker == null && !showNameDialog && !showAboutDialog) {
         showCustomizationStudio = false
     }
     BackHandler(enabled = showSpotifyIntegration && !showLyricsSettings && !showDeveloperNews && !showProfileAccount && activeAudioEffectPage == null && activePicker == null && !showNameDialog && !showAboutDialog) {
@@ -711,6 +717,16 @@ fun AppleSettingsScreen(
                     "aod always on display standby oled screen black idle timeout" to { showAodSettings = true },
                 ),
                 Triple(
+                    context.getString(R.string.settings_module_store),
+                    R.drawable.ic_settings_liquid_glass,
+                    "module store browse themes skins looks players sources packs plugins addons install" to { showModuleStore = true },
+                ),
+                Triple(
+                    context.getString(R.string.settings_module_manager),
+                    R.drawable.ic_settings_equalizer,
+                    "modules manager installed looks themes sources packs audio fx minigames lyrics" to { showModulesManager = true },
+                ),
+                Triple(
                     context.getString(R.string.settings_news_from_dev),
                     R.drawable.newspaper,
                     "news developer dev updates changelog announcements release" to { showDeveloperNews = true },
@@ -829,6 +845,12 @@ fun AppleSettingsScreen(
                                 title = context.getString(R.string.settings_customisation_glass),
                                 iconRes = R.drawable.ic_settings_liquid_glass,
                                 onClick = { openCustomizationStudio("") },
+                            ),
+                            SettingsCategoryItem(
+                                id = "cat_modules",
+                                title = context.getString(R.string.settings_module_manager),
+                                iconRes = R.drawable.ic_settings_animated_art,
+                                onClick = { showModulesManager = true },
                             ),
                             SettingsCategoryItem(
                                 id = "cat_widgets",
@@ -1093,6 +1115,22 @@ fun AppleSettingsScreen(
                                             haptics = haptics,
                                         )
 
+                                        Spacer(Modifier.height(14.dp))
+
+                                        // Module Store door directly on the main Settings page
+                                        com.darkxvenom.itune.ui.settings.modules.ModuleStoreCard(
+                                            subtitle = if (moduleEntries.isEmpty()) {
+                                                "Themes, players, sources, packs & more"
+                                            } else {
+                                                "${moduleEntries.size} installed · Browse & add modules"
+                                            },
+                                            onClick = {
+                                                haptics.play(Haptic.Tap)
+                                                showModuleStore = true
+                                            },
+                                            modifier = Modifier.padding(horizontal = SettingsHorizontalPadding),
+                                        )
+
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -1333,6 +1371,28 @@ fun AppleSettingsScreen(
                     WidgetSettingsScreen(
                         hasMiniPlayer = hasMiniPlayer,
                         onBack = { showWidgetSettings = false },
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = showModuleStore,
+                    enter = fadeIn(tween(200)) + slideInHorizontally(tween(260)) { it / 8 },
+                    exit = fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 8 },
+                ) {
+                    com.darkxvenom.itune.ui.settings.modules.ModuleStoreHost(
+                        initialRoute = com.darkxvenom.itune.ui.settings.modules.ModuleRoute.Browser,
+                        onExit = { showModuleStore = false },
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = showModulesManager,
+                    enter = fadeIn(tween(200)) + slideInHorizontally(tween(260)) { it / 8 },
+                    exit = fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 8 },
+                ) {
+                    com.darkxvenom.itune.ui.settings.modules.ModuleStoreHost(
+                        initialRoute = com.darkxvenom.itune.ui.settings.modules.ModuleRoute.Manager,
+                        onExit = { showModulesManager = false },
                     )
                 }
             }

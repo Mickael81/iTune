@@ -105,6 +105,7 @@ class MainActivity : ComponentActivity() {
         com.darkxvenom.itune.data.tidal.TidalInstances.init(this)
         com.darkxvenom.itune.data.sources.SourceRegistry.init(this)
         com.darkxvenom.itune.data.modules.ModuleStoreRepository.ensureInit(this)
+        com.darkxvenom.itune.modules.ModuleManager.ensureInit(this)
         lifecycleScope.launch(Dispatchers.IO) {
             com.darkxvenom.itune.data.tidal.TidalInstances.refresh()
         }
