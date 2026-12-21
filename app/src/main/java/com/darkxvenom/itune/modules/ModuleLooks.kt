@@ -191,12 +191,16 @@ internal object ModuleLooks {
             setter = { ctx, v -> SettingsStore.setString(ctx, SettingsStore.KEY_PLAYER_STYLE, v) },
             mapValue = { raw ->
                 when (raw.trim().lowercase()) {
-                    "primary", "dynamic", "flagship" -> SettingsStore.PLAYER_STYLE_PRIMARY
+                    "primary", "dynamic" -> SettingsStore.PLAYER_STYLE_PRIMARY
                     "secondary", "static", "classic" -> SettingsStore.PLAYER_STYLE_SECONDARY
+                    "flagship" -> SettingsStore.PLAYER_STYLE_FLAGSHIP
                     "turntable", "vinyl" -> SettingsStore.PLAYER_STYLE_TURNTABLE
                     "ipod", "classic_ipod" -> SettingsStore.PLAYER_STYLE_IPOD
                     "standby", "bedside" -> SettingsStore.PLAYER_STYLE_STANDBY
-                    "editorial", "poster" -> SettingsStore.PLAYER_STYLE_EDITORIAL
+                    "big_clock", "big clock", "clock" -> SettingsStore.PLAYER_STYLE_STANDBY_CLOCK
+                    "editorial", "poster" -> SettingsStore.PLAYER_STYLE_POSTER
+                    "timeline" -> SettingsStore.PLAYER_STYLE_TIMELINE
+                    "lyrics_stage", "lyrics stage" -> SettingsStore.PLAYER_STYLE_LYRICS_STAGE
                     "video" -> SettingsStore.PLAYER_STYLE_VIDEO
                     "module", "skin", "custom" -> SettingsStore.PLAYER_STYLE_MODULE
                     else -> null

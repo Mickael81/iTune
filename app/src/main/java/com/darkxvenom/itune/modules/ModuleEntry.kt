@@ -381,6 +381,7 @@ object ModuleManager {
                 GitHubReleases.Found.NoRelease -> LinkCheck.Failed("That GitHub repo has no published release yet.")
                 GitHubReleases.Found.NoModule -> LinkCheck.Failed("No .zip, .pack, .json, or .js asset found in the latest release.")
                 GitHubReleases.Found.Unreachable -> LinkCheck.Failed("Couldn't reach GitHub release. Check the URL and your connection.")
+                is GitHubReleases.Found.Newest -> LinkCheck.Failed("Release asset ${found.release.asset} was not downloaded.")
             }
         }
         val lower = trimmed.lowercase()
