@@ -47,6 +47,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
 import coil.Coil
 import coil.ImageLoader
 import coil.imageLoader
@@ -111,6 +112,8 @@ object MusicPlayerState : Player.Listener {
     private val autoSkipFailedTrackIds = mutableSetOf<String>()
     private var streamRetryAttemptCount = 0
     private var lastFailedStreamUrl: String? = null
+    private var pendingResumeSeekTrackId: String? = null
+    private var pendingResumeSeekMs: Long = 0L
     @Volatile private var coilConfigured = false
 
     // ── Observable UI States ──
@@ -476,8 +479,10 @@ object MusicPlayerState : Player.Listener {
             }
         }
 
+        val extractorsFactory = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
+
         return ExoPlayer.Builder(context, renderersFactory)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory))
             .setLooper(Looper.getMainLooper())
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -591,7 +596,13 @@ object MusicPlayerState : Player.Listener {
                 exoPlayer?.let { player ->
                     if (!restoredPendingStream && !resolvingStream) {
                         val pos = player.currentPosition.coerceAtLeast(0L)
-                        positionMs = pos
+                        val awaitingResumeSeek = pendingResumeSeekTrackId == currentTrack?.id &&
+                            pendingResumeSeekMs > 0L &&
+                            player.playbackState != Player.STATE_READY &&
+                            pos < 1_000L
+                        if (!awaitingResumeSeek) {
+                            positionMs = pos
+                        }
                         val dur = player.duration
                         if (dur > 0) {
                             durationMs = dur
@@ -701,6 +712,8 @@ object MusicPlayerState : Player.Listener {
             streamRetryAttemptCount = 0
             lastFailedStreamUrl = null
         }
+        pendingResumeSeekTrackId = null
+        pendingResumeSeekMs = 0L
         if (expandPlayer) expanded = true
         loadJob?.cancel()
 
@@ -1134,6 +1147,56 @@ object MusicPlayerState : Player.Listener {
         }
     }
 
+    private fun captureResumePositionMs(resetPos: Boolean): Long {
+        if (resetPos) return 0L
+        val playerPos = exoPlayer?.let { player ->
+            if (!restoredPendingStream && player.playbackState != Player.STATE_IDLE) {
+                player.currentPosition.coerceAtLeast(0L)
+            } else {
+                0L
+            }
+        } ?: 0L
+        return playerPos.takeIf { it > 0L } ?: positionMs.coerceAtLeast(0L)
+    }
+
+    private fun hotSwapPlayerStream(
+        track: MusicTrack,
+        streamUrl: String,
+        resumeAtMs: Long,
+    ) {
+        val targetPosMs = resumeAtMs.coerceAtLeast(0L)
+        loadJob?.cancel()
+        resolvingStream = false
+        restoredPendingStream = false
+        pendingResumeSeekTrackId = track.id.takeIf { targetPosMs > 0L }
+        pendingResumeSeekMs = targetPosMs
+
+        exoPlayer?.let { player ->
+            val shouldPlay = player.playWhenReady || player.isPlaying
+            val item = MediaItem.Builder()
+                .setMediaId(track.id)
+                .setUri(Uri.parse(streamUrl))
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(track.title)
+                        .setArtist(track.artists)
+                        .setAlbumTitle(track.album)
+                        .setArtworkUri((track.thumbnailUrl?.highQualityThumbnail() ?: track.thumbnailUrl)?.let(Uri::parse))
+                        .build()
+                )
+                .build()
+            positionMs = targetPosMs
+            isLoading = true
+            player.setMediaItem(item, targetPosMs)
+            player.prepare()
+            player.setPlaybackSpeed(if (holdingFast) 2f else playbackSpeed)
+            player.playWhenReady = shouldPlay
+            if (shouldPlay) player.play() else player.pause()
+            isPlaying = shouldPlay
+        }
+        appContext?.let { PlaybackService.sync(it) }
+    }
+
     /** Hot-swaps the currently playing track's stream to a specific provider (and optional track match/quality). */
     fun switchCurrentTrackProvider(
         providerId: String,
@@ -1147,6 +1210,7 @@ object MusicPlayerState : Player.Listener {
             Toast.makeText(ctx, ctx.getString(R.string.toast_offline_mode_cannot_upgrade_quality), Toast.LENGTH_SHORT).show()
             return
         }
+        val initialPosMs = captureResumePositionMs(restartFromZero)
         com.darkxvenom.itune.data.sources.ProviderSwitchManager.switchTo(
             track = track,
             providerId = providerId,
@@ -1157,26 +1221,12 @@ object MusicPlayerState : Player.Listener {
             if (currentTrack?.id != track.id) return@switchTo
             val stream = result.stream
             val srcName = result.source.displayName
-            exoPlayer?.let { player ->
-                val resumeAt = if (resetPos) 0L else player.currentPosition.coerceAtLeast(0L)
-                val wasPlaying = player.playWhenReady
-                val item = MediaItem.Builder()
-                    .setMediaId(track.id)
-                    .setUri(Uri.parse(stream.url))
-                    .setMediaMetadata(
-                        MediaMetadata.Builder()
-                            .setTitle(track.title)
-                            .setArtist(track.artists)
-                            .setAlbumTitle(track.album)
-                            .setArtworkUri((track.thumbnailUrl?.highQualityThumbnail() ?: track.thumbnailUrl)?.let(Uri::parse))
-                            .build()
-                    )
-                    .build()
-                player.setMediaItem(item, resumeAt)
-                player.prepare()
-                player.setPlaybackSpeed(if (holdingFast) 2f else playbackSpeed)
-                player.playWhenReady = wasPlaying
+            val resumeAt = if (resetPos) {
+                0L
+            } else {
+                captureResumePositionMs(false).takeIf { it > 0L } ?: initialPosMs
             }
+            hotSwapPlayerStream(track = track, streamUrl = stream.url, resumeAtMs = resumeAt)
             com.darkxvenom.itune.audio.StreamTraceStore.put(
                 track.id,
                 com.darkxvenom.itune.audio.StreamTrace(
@@ -1357,26 +1407,8 @@ object MusicPlayerState : Player.Listener {
                 evalSteps.add("Swapping playback seamlessly to $srcName ($fmtSummary)")
 
                 withContext(Dispatchers.Main) {
-                    exoPlayer?.let { player ->
-                        val resumeAt = player.currentPosition.coerceAtLeast(0L)
-                        val wasPlaying = player.playWhenReady
-                        val item = MediaItem.Builder()
-                            .setMediaId(track.id)
-                            .setUri(Uri.parse(winningStream.url))
-                            .setMediaMetadata(
-                                MediaMetadata.Builder()
-                                    .setTitle(track.title)
-                                    .setArtist(track.artists)
-                                    .setAlbumTitle(track.album)
-                                    .setArtworkUri((track.thumbnailUrl?.highQualityThumbnail() ?: track.thumbnailUrl)?.let(Uri::parse))
-                                    .build()
-                            )
-                            .build()
-                        player.setMediaItem(item, resumeAt)
-                        player.prepare()
-                        player.setPlaybackSpeed(if (holdingFast) 2f else playbackSpeed)
-                        player.playWhenReady = wasPlaying
-                    }
+                    val resumeAt = captureResumePositionMs(resetPos = false)
+                    hotSwapPlayerStream(track = track, streamUrl = winningStream.url, resumeAtMs = resumeAt)
                     Toast.makeText(ctx, ctx.getString(R.string.toast_upgraded_to_lossless_kbps, kbps), Toast.LENGTH_SHORT).show()
                 }
 
@@ -2108,6 +2140,26 @@ object MusicPlayerState : Player.Listener {
             }
             Player.STATE_READY -> {
                 isLoading = false
+                if (pendingResumeSeekTrackId != null && pendingResumeSeekTrackId == currentTrack?.id && pendingResumeSeekMs > 0L) {
+                    val targetMs = pendingResumeSeekMs
+                    pendingResumeSeekTrackId = null
+                    pendingResumeSeekMs = 0L
+                    exoPlayer?.let { player ->
+                        val dur = player.duration
+                        val clampedTarget = if (dur > 0L) {
+                            targetMs.coerceIn(0L, (dur - 500L).coerceAtLeast(0L))
+                        } else {
+                            targetMs
+                        }
+                        if (clampedTarget > 0L && kotlin.math.abs(player.currentPosition - clampedTarget) > 2_000L) {
+                            player.seekTo(clampedTarget)
+                            positionMs = clampedTarget
+                        }
+                    }
+                } else {
+                    pendingResumeSeekTrackId = null
+                    pendingResumeSeekMs = 0L
+                }
                 if (LiveLogs.enabled) exoPlayer?.audioFormat?.let { format ->
                     LiveLogs.event("Decoder", "Sample rate ${format.sampleRate} Hz, channels ${format.channelCount}, bitrate ${format.bitrate} bps")
                 }

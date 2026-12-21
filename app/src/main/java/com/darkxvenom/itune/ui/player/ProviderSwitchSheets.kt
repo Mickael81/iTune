@@ -626,7 +626,7 @@ fun ProviderSearchSheet(
                                             MusicPlayerState.switchCurrentTrackProvider(
                                                 providerId = candidate.providerId,
                                                 overrideTrackId = candidate.trackId,
-                                                restartFromZero = true,
+                                                restartFromZero = false,
                                             )
                                         }
                                         .padding(horizontal = 14.dp, vertical = 10.dp),
