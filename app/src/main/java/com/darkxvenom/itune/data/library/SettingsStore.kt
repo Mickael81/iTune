@@ -981,6 +981,7 @@ object SettingsStore {
         value.equals(PLAYER_STYLE_LYRICS_STAGE, ignoreCase = true) -> PLAYER_STYLE_LYRICS_STAGE
         value.equals(PLAYER_STYLE_VIDEO, ignoreCase = true) -> PLAYER_STYLE_VIDEO
         value.equals(PLAYER_STYLE_MODULE, ignoreCase = true) -> PLAYER_STYLE_MODULE
+        value.startsWith("module:", ignoreCase = true) -> value
         else -> PLAYER_STYLE_PRIMARY
     }
 

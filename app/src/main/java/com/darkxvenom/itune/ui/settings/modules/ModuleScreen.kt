@@ -59,6 +59,7 @@ internal fun ModuleScreen(
     checking: Boolean,
     onBack: () -> Unit,
     onRemoved: () -> Unit,
+    onOpenPage: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -99,6 +100,7 @@ internal fun ModuleScreen(
                     entry = entry,
                     onPick = { choice, option -> ModuleManager.setPick(context, entry.id, choice, option) },
                     onField = { field, value -> ModuleManager.setField(context, entry.id, field, value) },
+                    onOpenPage = onOpenPage,
                 )
                 if (entry.removable) {
                     Spacer(Modifier.height(18.dp))

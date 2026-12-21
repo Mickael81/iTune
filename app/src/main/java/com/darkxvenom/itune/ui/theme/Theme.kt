@@ -54,7 +54,7 @@ fun ITuneTheme(
         }
     }
 
-    val appFontFamily = AppFont.fromKey(appFont).family()
+    val appFontFamily = com.darkxvenom.itune.modules.skin.LookFont.family ?: AppFont.fromKey(appFont).family()
     CompositionLocalProvider(LocalAppFontFamily provides appFontFamily) {
         MaterialTheme(
             colorScheme = AppleDarkColorScheme,

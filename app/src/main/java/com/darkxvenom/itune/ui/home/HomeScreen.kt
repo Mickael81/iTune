@@ -537,6 +537,54 @@ fun HomeScreen(
     var showSources by remember { mutableStateOf(false) }
     var showIShare by remember { mutableStateOf(false) }
     var showDynamicIsland by remember { mutableStateOf(false) }
+    var activeModulePageRoute by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        com.darkxvenom.itune.modules.ModuleManager.ensureInit(context)
+    }
+
+    val pendingModuleRoute = com.darkxvenom.itune.ui.player.styles.ModuleRouteRouter.pendingRoute
+    LaunchedEffect(pendingModuleRoute) {
+        val raw = pendingModuleRoute ?: return@LaunchedEffect
+        com.darkxvenom.itune.ui.player.styles.ModuleRouteRouter.consume()
+        when {
+            raw.equals("home", ignoreCase = true) -> {
+                showSettings = false
+                showSources = false
+                currentScreen = AppScreen.HOME
+            }
+            raw.equals("browse", ignoreCase = true) || raw.equals("explore", ignoreCase = true) || raw.equals("new", ignoreCase = true) -> {
+                showSettings = false
+                showSources = false
+                currentScreen = AppScreen.BROWSE
+            }
+            raw.equals("radio", ignoreCase = true) -> {
+                showSettings = false
+                showSources = false
+                currentScreen = AppScreen.RADIO
+            }
+            raw.startsWith("library", ignoreCase = true) -> {
+                showSettings = false
+                showSources = false
+                currentScreen = AppScreen.LIBRARY
+            }
+            raw.equals("search", ignoreCase = true) || raw.startsWith("search:", ignoreCase = true) -> {
+                showSettings = false
+                showSources = false
+                currentScreen = AppScreen.SEARCH
+            }
+            raw.equals("settings", ignoreCase = true) || raw.startsWith("settings/", ignoreCase = true) -> {
+                showSettings = true
+            }
+            raw.equals("audio_lab", ignoreCase = true) || raw.equals("equalizer", ignoreCase = true) -> {
+                com.darkxvenom.itune.ui.settings.AudioLabLauncher.open()
+                showSettings = true
+            }
+            raw.startsWith("module_page/", ignoreCase = true) -> {
+                activeModulePageRoute = raw
+            }
+        }
+    }
     var showAvatarDialog by remember { mutableStateOf(false) }
     var showHomeGoogleLogin by remember { mutableStateOf(false) }
     var showRollPopup by remember { mutableStateOf(false) }
@@ -728,6 +776,15 @@ fun HomeScreen(
                 .then(with(AppBackdropRecede) { Modifier.backdropRecedeLayer() })
                 .then(if (liquidNav) Modifier.layerBackdrop(navBackdrop) else Modifier),
         ) {
+        com.darkxvenom.itune.ui.settings.modules.ModuleAppBackgroundHost(
+            currentScreen = when (currentScreen) {
+                AppScreen.HOME -> "home"
+                AppScreen.BROWSE -> "browse"
+                AppScreen.LIBRARY -> "library"
+                AppScreen.SEARCH -> "search"
+                AppScreen.RADIO -> "radio"
+            },
+        )
         val isDynamicTop = settingsState.topCardType == SettingsStore.TOP_CARD_TYPE_DYNAMIC
         val dynamicHeroHeightPx = with(density) { rememberDynamicHeroHeight().toPx() }.coerceAtLeast(1f)
         val dynamicScrollProgress by remember(isDynamicTop, dynamicHeroHeightPx) {
@@ -748,6 +805,11 @@ fun HomeScreen(
                     translationY = if (currentScreen == AppScreen.HOME) 0f else 99999f
                 }
         ) {
+            com.darkxvenom.itune.ui.settings.modules.ModuleTakeoverHost(
+                screenKey = "home",
+                onNavigateRoute = { r -> com.darkxvenom.itune.ui.player.styles.ModuleRouteRouter.open(r) },
+            ) {
+            Box(Modifier.fillMaxSize()) {
             // Main Scrollable Body with Unlocked Deep Spring Physics
             LazyColumn(
                 state = listState,
@@ -1076,6 +1138,8 @@ fun HomeScreen(
                 isVisible = isRefreshing && listState.firstVisibleItemIndex == 0,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
+            }
+            }
         }
 
         // SCREEN 2: BROWSE SCREEN (Retained)
@@ -1088,6 +1152,11 @@ fun HomeScreen(
                         translationY = if (currentScreen == AppScreen.BROWSE) 0f else 99999f
                     }
             ) {
+                com.darkxvenom.itune.ui.settings.modules.ModuleTakeoverHost(
+                    screenKey = "browse",
+                    onNavigateRoute = { r -> com.darkxvenom.itune.ui.player.styles.ModuleRouteRouter.open(r) },
+                ) {
+                Box(Modifier.fillMaxSize()) {
                 BrowseScreen(
                     onCategoryClick = { item ->
                         activeMoodCategory = item
@@ -1114,6 +1183,8 @@ fun HomeScreen(
                         onBack = { activeMoodCategory = null },
                     )
                 }
+                }
+                }
             }
         }
 
@@ -1127,6 +1198,11 @@ fun HomeScreen(
                         translationY = if (currentScreen == AppScreen.LIBRARY) 0f else 99999f
                     }
             ) {
+                com.darkxvenom.itune.ui.settings.modules.ModuleTakeoverHost(
+                    screenKey = "library",
+                    onNavigateRoute = { r -> com.darkxvenom.itune.ui.player.styles.ModuleRouteRouter.open(r) },
+                ) {
+                Box(Modifier.fillMaxSize()) {
                 LibraryScreen(
                     onPinClick = { pin ->
                         Toast.makeText(context, context.getString(R.string.toast_library_pin, pin.title), Toast.LENGTH_SHORT).show()
@@ -1188,6 +1264,7 @@ fun HomeScreen(
                     )
                 }
             }
+            }
         }
 
         // SCREEN 4: SEARCH SCREEN (Retained)
@@ -1200,6 +1277,10 @@ fun HomeScreen(
                         translationY = if (currentScreen == AppScreen.SEARCH) 0f else 99999f
                     }
             ) {
+                com.darkxvenom.itune.ui.settings.modules.ModuleTakeoverHost(
+                    screenKey = "search",
+                    onNavigateRoute = { r -> com.darkxvenom.itune.ui.player.styles.ModuleRouteRouter.open(r) },
+                ) {
                 SearchScreen(
                     onCategoryClick = {},
                     onProfileClick = {
@@ -1214,6 +1295,7 @@ fun HomeScreen(
                         showWrapExperience = true
                     },
                 )
+                }
             }
         }
 
@@ -1254,6 +1336,11 @@ fun HomeScreen(
             ) {
                 showSettings = false
             }
+            com.darkxvenom.itune.ui.settings.modules.ModuleTakeoverHost(
+                screenKey = "settings_hub",
+                onBack = { showSettings = false },
+                onNavigateRoute = { r -> com.darkxvenom.itune.ui.player.styles.ModuleRouteRouter.open(r) },
+            ) {
             AppleSettingsScreen(
                 hasMiniPlayer = hasMiniPlayer,
                 onBack = { showSettings = false },
@@ -1274,6 +1361,7 @@ fun HomeScreen(
                     showSources = true
                 },
             )
+            }
         }
 
         AnimatedVisibility(
@@ -1994,6 +2082,24 @@ fun HomeScreen(
                     switchingSourceBounds = null
                 },
             )
+        }
+
+        activeModulePageRoute?.let { route ->
+            val parts = route.removePrefix("module_page/").split("/", limit = 2)
+            if (parts.size == 2) {
+                com.darkxvenom.itune.ui.settings.modules.ModulePageOverlayDialog(
+                    moduleId = android.net.Uri.decode(parts[0]),
+                    pageId = android.net.Uri.decode(parts[1]),
+                    onNavigateRoute = { next ->
+                        if (next.startsWith("module_page/")) activeModulePageRoute = next
+                        else {
+                            activeModulePageRoute = null
+                            com.darkxvenom.itune.ui.player.styles.ModuleRouteRouter.open(next)
+                        }
+                    },
+                    onDismiss = { activeModulePageRoute = null },
+                )
+            }
         }
 
         val activeWrap = wrapData

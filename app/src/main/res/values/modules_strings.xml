@@ -229,4 +229,12 @@
     <string name="done_label">Done</string>
     <string name="module_store_catalogs_chip">Catalogs</string>
     <string name="module_store_manage_chip">Manage</string>
+    <string name="module_pages_section">Pages</string>
+    <string name="skin_customise_title">Customise</string>
+    <string name="skin_surface_fullscreen">Fullscreen</string>
+    <string name="skin_surface_fullscreen_exit">Exit fullscreen</string>
+    <string name="skin_bar_no_lyrics">No lyrics loaded</string>
+    <string name="module_settings_styled_by">Styled by %1$s</string>
+    <string name="module_settings_open_modules">Modules</string>
+    <string name="module_settings_original">Original</string>
 </resources>

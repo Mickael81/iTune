@@ -299,7 +299,106 @@ object ModuleFeed {
     }
 
     private fun modulesOf(body: JSONObject, sourceUrl: String): List<FeedModule> {
-        val list = body.optJSONArray("modules") ?: return emptyList()
+        val modulesArr = body.optJSONArray("modules")
+        if (modulesArr != null) {
+            return parseModulesArray(modulesArr, sourceUrl)
+        }
+        val entriesArr = body.optJSONArray("entries")
+        if (entriesArr != null) {
+            return parseEntriesArray(entriesArr, sourceUrl)
+        }
+        return emptyList()
+    }
+
+    private fun parseEntriesArray(list: JSONArray, sourceUrl: String): List<FeedModule> {
+        return (0 until list.length()).mapNotNull { index ->
+            val item = list.optJSONObject(index) ?: return@mapNotNull null
+            if (item.has("available") && !item.optBoolean("available", true)) return@mapNotNull null
+            val assets = item.optJSONArray("assets")
+            val firstZipUrl = if (assets != null) {
+                (0 until assets.length()).firstNotNullOfOrNull { a ->
+                    val ao = assets.optJSONObject(a)
+                    val au = ao?.optString("url")?.takeIf { it.startsWith("http") }
+                    val fmt = ao?.optString("format")?.lowercase().orEmpty()
+                    val name = ao?.optString("name")?.lowercase().orEmpty()
+                    if (au != null && (fmt == "zip" || name.endsWith(".zip") || au.endsWith(".zip", true))) au else null
+                } ?: assets.optJSONObject(0)?.optString("url")?.takeIf { it.startsWith("http") }
+            } else null
+            val firstModuleUrl = item.optJSONArray("modules")?.let { arr ->
+                (0 until arr.length()).firstNotNullOfOrNull { i ->
+                    arr.optString(i).takeIf { it.startsWith("http") }
+                }
+            }
+            val linkUrl = firstZipUrl ?: firstModuleUrl ?: item.optString("url").takeIf { it.startsWith("http") }
+                ?: item.optString("repo").takeIf { it.isNotBlank() }?.let { "https://github.com/$it" }
+            val name = item.optString("name").ifBlank { item.optString("repo").substringAfterLast('/') }.ifBlank { "module_$index" }
+            val id = item.optString("id").ifBlank {
+                (item.optString("repo").ifBlank { name }).lowercase().replace(Regex("[^a-z0-9._-]"), "_")
+            }
+            val desc = item.optString("description").ifBlank { item.optString("readme") }
+            val rawKind = item.optString("kind").lowercase()
+            val kind = when (rawKind) {
+                "look", "theme", "skin" -> FeedKind.Look
+                "player" -> FeedKind.Player
+                "source", "audio", "songs" -> FeedKind.Source
+                else -> FeedKind.Other
+            }
+            val install = when {
+                firstZipUrl != null || linkUrl?.endsWith(".zip", true) == true -> FeedInstall.Zip
+                else -> FeedInstall.Link
+            }
+            val iconUrl = item.optString("avatar").takeIf { it.startsWith("http") }
+                ?: item.optString("image").takeIf { it.startsWith("http") }
+            val bannerUrl = item.optString("image").takeIf { it.startsWith("http") }
+            val updatedMs = item.optLong("updated", -1L).takeIf { it > 0L }
+                ?: item.optString("updatedAt").takeIf { it.isNotBlank() }?.let(::parseIsoStamp)
+            FeedModule(
+                id = id,
+                name = name,
+                moduleId = null,
+                version = item.optString("version").takeIf { it.isNotBlank() && !item.isNull("version") },
+                author = item.optString("author").takeIf { it.isNotBlank() && !item.isNull("author") },
+                description = desc,
+                blurb = item.optString("description").ifBlank { desc.lineSequence().firstOrNull().orEmpty() }
+                    .replace(Regex("[*_`~>#]"), "").trim(),
+                kind = kind,
+                tags = listOfNotNull(rawKind.takeIf { it.isNotBlank() }?.replaceFirstChar { c -> c.uppercase() }),
+                paid = false,
+                locked = false,
+                icon = iconUrl,
+                banner = bannerUrl,
+                previews = listOfNotNull(bannerUrl),
+                install = install,
+                pack = emptyList(),
+                link = linkUrl,
+                size = null,
+                updated = updatedMs,
+                postUrl = item.optString("url").ifBlank { linkUrl ?: sourceUrl },
+                downloads = item.optInt("downloads", 0).coerceAtLeast(0),
+                category = rawKind.takeIf { it.isNotBlank() },
+                subcategory = null,
+                zipUrl = firstZipUrl,
+                ai = FeedAi.None,
+                weekly = 0,
+                lastWeek = 0,
+                favourites = 0,
+                favourite = false,
+            )
+        }
+    }
+
+    private fun parseIsoStamp(raw: String): Long? = runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            java.time.Instant.parse(raw.trim()).toEpochMilli()
+        } else {
+            val clean = raw.trim().substringBefore('.').removeSuffix("Z")
+            java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }.parse(clean)?.time
+        }
+    }.getOrNull()
+
+    private fun parseModulesArray(list: JSONArray, sourceUrl: String): List<FeedModule> {
         return (0 until list.length()).mapNotNull { index ->
             val item = list.optJSONObject(index) ?: return@mapNotNull null
             val linkUrl = item.optString("link").ifBlank { item.optString("url") }.ifBlank { item.optString("downloadUrl") }.takeIf { it.startsWith("http") }

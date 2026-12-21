@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -64,8 +65,14 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.em
+import coil.compose.AsyncImage
+import com.darkxvenom.itune.ui.theme.LookShapes
+import com.darkxvenom.itune.ui.theme.LookTheme
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -101,6 +108,21 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 val LocalStyleInteractive = compositionLocalOf<() -> Boolean> { { true } }
+val LocalStyleShowing = compositionLocalOf<() -> Boolean> { { true } }
+val LocalModuleStyle = compositionLocalOf<com.darkxvenom.itune.modules.skin.ModuleStyle?> { null }
+val LocalAppContentObscured = compositionLocalOf { false }
+
+@Composable
+fun rememberStyleShowing(): () -> Boolean = LocalStyleShowing.current
+
+object ModuleRouteRouter {
+    var onOpenRoute: ((String) -> Unit)? by mutableStateOf(null)
+    var onOpenArtist: ((browseId: String, name: String) -> Unit)? by mutableStateOf(null)
+    var onOpenAlbum: ((browseId: String, title: String) -> Unit)? by mutableStateOf(null)
+    var onOpenSearch: ((query: String) -> Unit)? by mutableStateOf(null)
+    var onOpenSheet: ((com.darkxvenom.itune.modules.skin.SheetKind) -> Unit)? by mutableStateOf(null)
+    var onClosePlayer: (() -> Unit)? by mutableStateOf(null)
+}
 
 internal suspend fun PointerInputScope.whileStyleInteractive(
     interactive: () -> Boolean,
@@ -322,6 +344,15 @@ class StyleActions(
     val onQueue: (() -> Unit)? = null,
     val onCollapse: (() -> Unit)? = null,
     val onSwitchStyle: (() -> Unit)? = null,
+    val onOpenArtist: ((String) -> Unit)? = null,
+    val onOpenAlbum: ((String) -> Unit)? = null,
+    val onOpenRoute: ((String) -> Unit)? = null,
+    val onOpenSheet: ((com.darkxvenom.itune.modules.skin.SheetKind) -> Unit)? = null,
+    val onEditPlayer: (() -> Unit)? = null,
+    val onClose: (() -> Unit)? = onCollapse,
+    val onEqualizer: (() -> Unit)? = null,
+    val onFullVideo: (() -> Unit)? = null,
+    val onExitVideoMode: (() -> Unit)? = null,
 )
 
 @Immutable
@@ -329,10 +360,40 @@ class StyleMenuExtra(
     val label: String,
     val icon: ImageVector? = null,
     @DrawableRes val iconRes: Int = 0,
+    val picture: Any? = null,
     val active: Boolean = false,
     val keepsOpen: Boolean = false,
+    val accent: Color? = null,
     val onClick: () -> Unit,
 )
+
+class ChevronArt(
+    val picture: Any?,
+    val pictureOpen: Any? = null,
+    val size: Dp? = null,
+    val shape: Shape? = null,
+    val tint: Color? = null,
+    val scale: Float = 0.56f,
+    val turns: Boolean = true,
+    val ring: BorderStroke? = null,
+)
+
+@Composable
+internal fun chevronMenuLabelStyle(color: Color, fontSize: TextUnit): TextStyle {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val fontFamily = SFProDisplay
+    return remember(color, fontSize, density, fontFamily) {
+        val shade = if (color.luminance() > 0.5f) Color.Black else Color.White
+        TextStyle(
+            color = color,
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = fontSize,
+            letterSpacing = (-0.035).em,
+            shadow = with(density) { androidx.compose.ui.graphics.Shadow(shade.copy(alpha = 0.35f), Offset(0f, 1.dp.toPx()), 8.dp.toPx()) },
+        )
+    }
+}
 
 @Composable
 fun StyleCircle(
@@ -347,6 +408,9 @@ fun StyleCircle(
     active: Boolean = false,
     shape: Shape = CircleShape,
     ring: BorderStroke? = null,
+    picture: Any? = null,
+    pictureTint: Color? = null,
+    pictureScale: Float = 0.56f,
 ) {
     val press = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
@@ -379,7 +443,15 @@ fun StyleCircle(
                 onClick()
             },
     ) {
-        if (iconRes != 0) {
+        if (picture != null) {
+            AsyncImage(
+                model = picture,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                colorFilter = pictureTint?.let { ColorFilter.tint(it) },
+                modifier = Modifier.size(size * pictureScale),
+            )
+        } else if (iconRes != 0) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null,
@@ -395,6 +467,70 @@ fun StyleCircle(
             )
         }
     }
+}
+
+@Composable
+internal fun MenuChevron(
+    open: Boolean,
+    tones: StyleTones,
+    size: Dp,
+    pill: Boolean,
+    opensDown: Boolean,
+    onOpenChange: (Boolean) -> Unit,
+    art: ChevronArt? = null,
+) {
+    val turn = remember { Animatable(if (open) 1f else 0f) }
+    LaunchedEffect(open) { turn.animateTo(if (open) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 380f)) }
+    val picture = if (open) art?.pictureOpen ?: art?.picture else art?.picture
+    val turns = art?.turns ?: true
+    val effectiveShape = art?.shape ?: if (LookShapes.square) androidx.compose.foundation.shape.RoundedCornerShape(0.dp) else CircleShape
+    val effectiveRing = art?.ring ?: if (LookTheme.outlinedDropdown) {
+        BorderStroke(LookTheme.outline.coerceAtLeast(1.dp), LookTheme.line ?: tones.ink)
+    } else null
+    val effectiveTones = if (LookTheme.noGrey) {
+        tones.copy(
+            chip = LookTheme.surface ?: LookTheme.background ?: tones.chip,
+            ink = LookTheme.ink ?: tones.ink,
+        )
+    } else tones
+    val customGlyph = LookTheme.dropdownConfig.let { cfg ->
+        if (open) (cfg.chevronOpen ?: cfg.chevron) else cfg.chevron
+    }
+    if (picture == null && customGlyph != null) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(size)
+                .clip(effectiveShape)
+                .background(effectiveTones.chip)
+                .then(if (effectiveRing != null) Modifier.border(effectiveRing, effectiveShape) else Modifier)
+                .clickable { onOpenChange(!open) },
+        ) {
+            Text(
+                text = customGlyph,
+                color = effectiveTones.ink,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                maxLines = 1,
+            )
+        }
+        return
+    }
+    StyleCircle(
+        icon = if (opensDown) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+        tones = effectiveTones,
+        size = size,
+        pill = pill,
+        onClick = { onOpenChange(!open) },
+        picture = picture,
+        shape = effectiveShape,
+        pictureTint = art?.tint,
+        pictureScale = art?.scale ?: 0.5f,
+        ring = effectiveRing,
+        modifier = Modifier.graphicsLayer {
+            if (turns) rotationZ = (if (opensDown && picture == null) 180f else 0f) + turn.value * 180f
+        },
+    )
 }
 
 @Composable
@@ -458,6 +594,7 @@ fun BoxScope.StyleMenu(
     extras: List<StyleMenuExtra> = emptyList(),
     queue: Boolean = true,
     atStart: Boolean = false,
+    chevron: ChevronArt? = null,
 ) {
     val corner = when {
         atStart && atBottom -> Alignment.BottomStart
@@ -573,6 +710,7 @@ fun BoxScope.StyleMenu(
                     StyleCircle(
                         icon = item.icon,
                         iconRes = item.iconRes,
+                        picture = item.picture,
                         tones = tones,
                         size = buttonSize + 6.dp,
                         onClick = item.onClick,
@@ -586,10 +724,6 @@ fun BoxScope.StyleMenu(
     }
 
     if (showButton) {
-        val turn = remember { Animatable(if (open) 1f else 0f) }
-        LaunchedEffect(open) {
-            turn.animateTo(if (open) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 380f))
-        }
         Box(
             modifier = Modifier
                 .align(corner)
@@ -600,16 +734,7 @@ fun BoxScope.StyleMenu(
                     bottom = if (atBottom) edge else 0.dp,
                 ),
         ) {
-            StyleCircle(
-                icon = if (atBottom) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                tones = tones,
-                size = buttonSize,
-                pill = pill,
-                onClick = { onOpenChange(!open) },
-                modifier = Modifier.graphicsLayer {
-                    rotationZ = turn.value * 180f
-                },
-            )
+            MenuChevron(open, tones, buttonSize, pill, opensDown = !atBottom, onOpenChange = onOpenChange, art = chevron)
         }
     }
 }

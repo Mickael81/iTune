@@ -58,29 +58,18 @@ internal fun ModuleOptions(
     entry: ModuleEntry,
     onPick: (choice: String, option: String) -> Unit,
     onField: (field: String, value: String) -> Unit,
+    onOpenPage: ((String) -> Unit)? = null,
 ) {
     val choices = entry.choices.filter { it.options.isNotEmpty() }
-    val skinFields = remember(entry.skin) {
-        val skin = entry.skin ?: return@remember emptyList()
-        val existingIds = entry.fields.mapTo(HashSet()) { it.id }
-        buildList {
-            if ("coverCornerDp" !in existingIds) add(ModuleField("coverCornerDp", "Cover Corner Radius", FieldKind.Text, skin.coverCornerDp.toString(), range = FieldRange(0f, 48f, 1f, "dp")))
-            if ("coverShape" !in existingIds) add(ModuleField("coverShape", "Cover Shape", FieldKind.Select, skin.coverShape, options = listOf(StreamOption("Rounded", "Rounded"), StreamOption("Edge", "Edge to Edge"), StreamOption("Circle", "Circle"), StreamOption("Square", "Square"))))
-            if ("useCoverAmbient" !in existingIds) add(ModuleField("useCoverAmbient", "Cover Ambient Glow", FieldKind.Toggle, skin.useCoverAmbient.toString()))
-            if ("useCanvasArtwork" !in existingIds) add(ModuleField("useCanvasArtwork", "Canvas Animated Artwork", FieldKind.Toggle, skin.useCanvasArtwork.toString()))
-            if ("showLyricsStrip" !in existingIds) add(ModuleField("showLyricsStrip", "Live Lyrics Strip", FieldKind.Toggle, skin.showLyricsStrip.toString()))
-            if ("showQualityBadge" !in existingIds) add(ModuleField("showQualityBadge", "Audio Quality Badge", FieldKind.Toggle, skin.showQualityBadge.toString()))
-            if ("showVolumeSlider" !in existingIds) add(ModuleField("showVolumeSlider", "Volume Slider", FieldKind.Toggle, skin.showVolumeSlider.toString()))
-            if ("frostedControls" !in existingIds) add(ModuleField("frostedControls", "Frosted Glass Controls", FieldKind.Toggle, skin.frostedControls.toString()))
-            if ("centerAlignInfo" !in existingIds) add(ModuleField("centerAlignInfo", "Center Song Title & Artist", FieldKind.Toggle, skin.centerAlignInfo.toString()))
-            if ("navBarHeightDp" !in existingIds) add(ModuleField("navBarHeightDp", "Nav Bar Height", FieldKind.Text, skin.navBarHeightDp.toString(), range = FieldRange(44f, 72f, 1f, "dp")))
-            if ("navBarShowLabels" !in existingIds) add(ModuleField("navBarShowLabels", "Nav Bar Labels", FieldKind.Toggle, skin.navBarShowLabels.toString()))
-        }
+    val allFields = entry.fields
+    val pages = remember(entry.id, entry.skin) {
+        entry.parsedSkin?.pages.orEmpty().filter { it.replaces.isEmpty() }
     }
-    val allFields = entry.fields + skinFields
-    if (choices.isEmpty() && allFields.isEmpty()) return
+    if (choices.isEmpty() && allFields.isEmpty() && pages.isEmpty()) return
 
-    PageSectionTitle(stringResource(R.string.module_options))
+    if (choices.isNotEmpty() || allFields.isNotEmpty()) {
+        PageSectionTitle(stringResource(R.string.module_options))
+    }
     choices.forEach { choice ->
         val picked = entry.picks[choice.id]?.takeIf { p -> choice.options.any { it.id == p } } ?: choice.options.first().id
         FieldLabel(choice.label)
@@ -113,6 +102,30 @@ internal fun ModuleOptions(
             Text(field.description, fontFamily = LocalAppFontFamily.current, fontSize = 12.sp, lineHeight = 17.sp, color = PageSoftText, modifier = Modifier.padding(top = 6.dp, start = 6.dp))
         }
         Spacer(Modifier.height(16.dp))
+    }
+    if (pages.isNotEmpty() && onOpenPage != null) {
+        PageSectionTitle(stringResource(R.string.module_pages_section))
+        Column(Modifier.fillMaxWidth().clip(RowShape).background(PageCardColor)) {
+            pages.forEachIndexed { index, page ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenPage(page.id) }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(page.title, fontFamily = LocalAppFontFamily.current, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Color.White)
+                        if (!page.subtitle.isNullOrBlank()) {
+                            Text(page.subtitle, fontFamily = LocalAppFontFamily.current, fontSize = 12.sp, color = PageSoftText)
+                        }
+                    }
+                }
+                if (index < pages.lastIndex) {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(Color.White.copy(alpha = 0.08f)))
+                }
+            }
+        }
     }
 }
 

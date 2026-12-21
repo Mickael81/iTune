@@ -21,6 +21,13 @@ import com.darkxvenom.itune.modules.browser.FeedResult
 import com.darkxvenom.itune.modules.browser.ModuleFeed
 import com.darkxvenom.itune.modules.browser.PackItem
 import com.darkxvenom.itune.modules.browser.withFavourite
+import com.darkxvenom.itune.modules.skin.ActiveSkin
+import com.darkxvenom.itune.modules.skin.LookValues
+import com.darkxvenom.itune.modules.skin.ModuleMenu
+import com.darkxvenom.itune.modules.skin.ModuleSkin
+import com.darkxvenom.itune.modules.skin.SkinParser
+import com.darkxvenom.itune.modules.skin.SkinParts
+import com.darkxvenom.itune.modules.skin.SkinPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -54,6 +61,8 @@ data class ModuleField(
     val description: String = "",
     val options: List<StreamOption> = emptyList(),
     val range: FieldRange? = null,
+    val optionLooks: Map<String, Map<String, String>> = emptyMap(),
+    val toggleLook: Map<String, String> = emptyMap(),
 )
 
 data class ModuleUpdate(val version: String?, val url: String, val stamp: String? = null)
@@ -107,7 +116,9 @@ data class ModuleEntry(
     val picks: Map<String, String> = emptyMap(),
     val values: Map<String, String> = emptyMap(),
     val look: Map<String, String> = emptyMap(),
+    val baseLook: Map<String, String> = emptyMap(),
     val skin: ModuleSkinManifest? = null,
+    val parsedSkin: ModuleSkin? = null,
     val hasPlayerLayout: Boolean = false,
     val hasSurface: Boolean = false,
     val localPath: String? = null,
@@ -117,6 +128,7 @@ data class ModuleEntry(
     fun adds(feature: ModuleFeature): Boolean = feature in adds
     val removable: Boolean
         get() = origin !is ModuleOrigin.BuiltIn && !(origin is ModuleOrigin.Pack && origin.preinstalled)
+    val restyles: Boolean get() = parsedSkin?.restyles == true || look.isNotEmpty() || skin != null
 }
 
 /** Result of checking a link, GitHub repo, catalog URL, or local file before confirming installation */
@@ -148,6 +160,7 @@ object ModuleManager {
     private const val KEY_ENTRIES = "entries_json"
     private const val KEY_PACKS = "packs_json"
     private const val KEY_FAVS = "favourites_set"
+    private const val KEY_ACTIVE_STYLE_PICK = "active_style_pick"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val http = OkHttpClient.Builder()
@@ -197,6 +210,17 @@ object ModuleManager {
             _favourites.value = p.getStringSet(KEY_FAVS, emptySet())?.toSet().orEmpty()
             _catalogUrls.value = parseCatalogUrls(SettingsStore.state.value.moduleCatalogUrls)
             _packs.value = decodePacks(p.getString(KEY_PACKS, "[]").orEmpty())
+            val savedPick = p.getString(KEY_ACTIVE_STYLE_PICK, "").orEmpty()
+            if (savedPick.isNotBlank()) ActiveSkin.restorePick(savedPick)
+            ActiveSkin.onPick = { key ->
+                prefs?.edit()?.putString(KEY_ACTIVE_STYLE_PICK, key)?.apply()
+                appContext?.let { ctx ->
+                    val currentStyle = SettingsStore.state.value.playerStyle
+                    if (currentStyle == SettingsStore.PLAYER_STYLE_MODULE || currentStyle.startsWith("module:")) {
+                        SettingsStore.setString(ctx, SettingsStore.KEY_PLAYER_STYLE, "module:$key")
+                    }
+                }
+            }
             val loaded = decodeEntries(p.getString(KEY_ENTRIES, "[]").orEmpty())
             // Migrate any previously installed records from ModuleStoreRepository once if empty
             val migrated = if (loaded.isEmpty()) migrateFromLegacy() else loaded
@@ -335,13 +359,16 @@ object ModuleManager {
         ensureInit(context)
         val next = _entries.value.map { entry ->
             if (entry.id != id) entry else {
-                val updatedSkin = applyFieldToSkin(entry.skin, fieldId, value)
-                val updatedLook = if (fieldId.startsWith("look.")) entry.look + (fieldId.removePrefix("look.") to value) else entry.look
-                entry.copy(values = entry.values + (fieldId to value), skin = updatedSkin, look = updatedLook)
+                val updatedValues = entry.values + (fieldId to value)
+                val updatedLook = computeEffectiveLook(entry.baseLook, entry.fields, updatedValues, fieldId)
+                entry.copy(values = updatedValues, look = updatedLook)
             }
         }
         updateEntriesAndSync(context, next)
     }
+
+    fun fieldValues(id: String): Map<String, String> =
+        _entries.value.firstOrNull { it.id == id }?.values.orEmpty()
 
     fun remove(context: Context, id: String) {
         ensureInit(context)
@@ -385,7 +412,10 @@ object ModuleManager {
             }
         }
         val lower = trimmed.lowercase()
-        if (lower.endsWith(".zip") || lower.endsWith(".itunepack") || lower.endsWith(".pack")) {
+        val looksLikeArchiveUrl = lower.endsWith(".zip") || lower.endsWith(".itunepack") || lower.endsWith(".pack") ||
+            lower.endsWith("pck") || lower.endsWith(".module") ||
+            lower.contains(".zip?")
+        if (looksLikeArchiveUrl) {
             val file = ModuleFeed.downloadFile(context, trimmed, trimmed.substringAfterLast("/").substringBefore("?"))
                 ?: return@withContext LinkCheck.Failed("Couldn't download that archive.")
             return@withContext inspectLocalFile(file, trimmed.substringAfter("://").substringBefore("/"), trimmed)
@@ -416,8 +446,8 @@ object ModuleManager {
             val json = JSONObject(body)
             val fromLabel = trimmed.substringAfter("://").substringBefore("/")
             when {
-                json.has("modules") -> {
-                    val count = json.optJSONArray("modules")?.length() ?: 0
+                json.has("modules") || json.has("entries") -> {
+                    val count = (json.optJSONArray("modules") ?: json.optJSONArray("entries"))?.length() ?: 0
                     LinkCheck.Ready(
                         id = "catalog_${trimmed.hashCode()}",
                         name = json.optString("name").ifBlank { "Open Module Catalog" },
@@ -649,26 +679,27 @@ object ModuleManager {
             var bannerPath: String? = null
 
             val localFile = ready.localFile
-            if (localFile != null && localFile.exists()) {
-                val lower = localFile.name.lowercase()
-                if (lower.endsWith(".zip") || lower.endsWith(".itunepack") || lower.endsWith(".pack")) {
-                    localFile.inputStream().use { unzipSafely(it, destDir) }
-                    val manifestFile = File(destDir, "manifest.json").takeIf { it.exists() }
-                        ?: File(destDir, "skin.json").takeIf { it.exists() }
-                        ?: File(destDir, "pack.json").takeIf { it.exists() }
-                    manifestFile?.let { f -> manifestJson = runCatching { JSONObject(f.readText()) }.getOrNull() }
-                    manifestJson?.optString("icon")?.takeIf { it.isNotBlank() && !it.startsWith("http") }?.let { rel ->
-                        File(destDir, rel).takeIf { it.exists() }?.let { iconPath = it.absolutePath }
-                    }
-                    manifestJson?.optString("banner")?.takeIf { it.isNotBlank() && !it.startsWith("http") }?.let { rel ->
-                        File(destDir, rel).takeIf { it.exists() }?.let { bannerPath = it.absolutePath }
-                    }
-                    if (bannerPath == null && manifestJson?.optString("banner")?.startsWith("http") == true) {
-                        bannerPath = manifestJson?.optString("banner")
-                    }
-                } else {
-                    localFile.copyTo(File(destDir, localFile.name), overwrite = true)
+            val isZipFile = localFile != null && localFile.exists() && isZipArchiveFile(localFile)
+            if (isZipFile && localFile != null) {
+                localFile.inputStream().use { unzipSafely(it, destDir) }
+                val manifestFile = File(destDir, "manifest.json").takeIf { it.exists() }
+                    ?: File(destDir, "skin.json").takeIf { it.exists() }
+                    ?: File(destDir, "pack.json").takeIf { it.exists() }
+                manifestFile?.let { f -> manifestJson = runCatching { JSONObject(f.readText()) }.getOrNull() }
+                manifestJson?.optString("icon")?.takeIf { it.isNotBlank() && !it.startsWith("http") }?.let { rel ->
+                    File(destDir, rel).takeIf { it.exists() }?.let { iconPath = it.absolutePath }
                 }
+                manifestJson?.optString("banner")?.takeIf { it.isNotBlank() && !it.startsWith("http") }?.let { rel ->
+                    File(destDir, rel).takeIf { it.exists() }?.let { bannerPath = it.absolutePath }
+                }
+                if (bannerPath == null && manifestJson?.optString("banner")?.startsWith("http") == true) {
+                    bannerPath = manifestJson?.optString("banner")
+                }
+            } else if (localFile != null && localFile.exists()) {
+                localFile.copyTo(File(destDir, localFile.name), overwrite = true)
+            }
+            if (!File(destDir, "manifest.json").exists() && manifestJson != null) {
+                runCatching { File(destDir, "manifest.json").writeText(manifestJson.toString()) }
             }
 
             // Register source index / JS plugin into PlaybackSources
@@ -699,11 +730,24 @@ object ModuleManager {
                 }
             }
 
-            val parsedLook = manifestJson?.optJSONObject("look")?.let { jsonToStringMap(it) }.orEmpty()
+            val baseLook = manifestJson?.optJSONObject("look")?.let { jsonToStringMap(it) }.orEmpty()
             val parsedChoices = parseChoices(manifestJson)
             val parsedFields = parseFields(manifestJson)
+            val initialValues = parsedFields.associate { f -> f.id to f.default }
+            val effectiveLook = computeEffectiveLook(baseLook, parsedFields, initialValues, null)
+            val manifestTextForSkin = File(destDir, "manifest.json").takeIf { it.exists() }?.readText()
+                ?: manifestJson?.toString()
+            val parsedRichSkin = manifestTextForSkin?.let { rawText ->
+                SkinParser.parseFromManifestText(
+                    moduleId = ready.id,
+                    moduleName = ready.name,
+                    manifestText = rawText,
+                    files = if (isZipFile) destDir else null,
+                    baseUrl = sourceUrl?.substringBeforeLast("/"),
+                )
+            }
             val parsedSkin = manifestJson?.let { json ->
-                if (ModuleFeature.Look in ready.adds || json.has("player") || json.has("players") || json.has("skin") || json.has("bar") || json.has("mini") || json.has("navBar") || json.has("accentColor")) {
+                if (parsedRichSkin != null || ModuleFeature.Look in ready.adds || json.has("player") || json.has("players") || json.has("skin") || json.has("bar") || json.has("mini") || json.has("navBar") || json.has("accentColor")) {
                     parseSkinFromManifest(json, ready.id, ready.name, ready.author ?: "Community", ready.version, ready.description)
                 } else null
             }
@@ -712,6 +756,7 @@ object ModuleManager {
             val flairs = manifestJson?.optJSONArray("flairs")?.let { arr ->
                 (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
             }.orEmpty()
+            val hasSurface = parsedRichSkin?.players.orEmpty().any { p -> p.all.any { it is com.darkxvenom.itune.modules.skin.SkinBlock.Surface } }
             val entry = ModuleEntry(
                 id = ready.id,
                 name = ready.name,
@@ -734,9 +779,13 @@ object ModuleManager {
                 addedAt = now,
                 choices = parsedChoices,
                 fields = parsedFields,
-                look = parsedLook,
+                values = initialValues,
+                look = effectiveLook,
+                baseLook = baseLook,
                 skin = parsedSkin,
-                hasPlayerLayout = parsedSkin != null || manifestJson?.has("player") == true || manifestJson?.has("players") == true,
+                parsedSkin = parsedRichSkin,
+                hasPlayerLayout = parsedRichSkin?.players?.isNotEmpty() == true || manifestJson?.has("player") == true || manifestJson?.has("players") == true,
+                hasSurface = hasSurface,
                 localPath = destDir.absolutePath,
             )
 
@@ -821,10 +870,47 @@ object ModuleManager {
     }
 
     private fun syncDerivedToRepository(context: Context) {
-        val activeLooks = _entries.value
-            .filter { it.enabled && it.look.isNotEmpty() }
-            .map { it.look }
+        val enabledEntries = _entries.value.filter { it.enabled }
+        val activeLooks = enabledEntries.map { entry ->
+            val extra = buildMap {
+                putAll(entry.look)
+                val rich = entry.parsedSkin
+                if (rich != null) {
+                    if (rich.players.isNotEmpty() && LookSetting.PLAYER_STYLE !in entry.look) {
+                        val firstStyle = "${rich.moduleId}/${rich.players.first().id}"
+                        put(LookSetting.PLAYER_STYLE, "module:$firstStyle")
+                    }
+                    if (rich.bar != null && LookSetting.BOTTOM_BAR !in entry.look) {
+                        put(LookSetting.BOTTOM_BAR, SettingsStore.NAV_BAR_STYLE_MODULE)
+                    }
+                }
+            }
+            extra
+        }.filter { it.isNotEmpty() }
         scope.launch { ModuleLooks.sync(context, activeLooks) }
+
+        val skinLookList = enabledEntries.mapNotNull { entry ->
+            entry.parsedSkin?.let { LookValues(it, entry.values) }
+        }
+        val skinParts = SkinParts(
+            players = skinLookList.filter { it.skin.players.isNotEmpty() },
+            lockScreens = skinLookList.filter { it.skin.lockScreens.isNotEmpty() },
+            font = skinLookList.firstOrNull { it.skin.font?.wholeApp == true }?.skin,
+            glassSkin = skinLookList.firstOrNull { it.skin.glass != null }?.skin,
+            glass = skinLookList.firstOrNull { it.skin.glass != null }?.skin?.glass,
+            bar = skinLookList.firstOrNull { it.skin.bar != null },
+            mini = skinLookList.firstOrNull { it.skin.mini != null },
+            pages = skinLookList.filter { it.skin.takeovers.isNotEmpty() || it.skin.pages.isNotEmpty() },
+            floating = skinLookList.firstOrNull { it.skin.floating != null },
+            sheet = skinLookList.firstOrNull { it.skin.sheet != null },
+            appBackground = skinLookList.firstOrNull { it.skin.appBackground != null },
+            menuStyle = skinLookList.firstOrNull { it.skin.menuStyle != null },
+            sheets = skinLookList.filter { it.skin.sheets.isNotEmpty() },
+            theme = skinLookList.firstOrNull { it.skin.theme != null },
+        )
+        ActiveSkin.publish(skinParts, scope)
+        ModuleMenu.publish(skinLookList.map { it.skin })
+
         val records = _entries.value.map { entry ->
             InstalledModuleRecord(
                 id = entry.id,
@@ -906,11 +992,18 @@ object ModuleManager {
                 "select", "choice", "enum" -> FieldKind.Select
                 else -> FieldKind.Text
             }
+            val optionLooks = LinkedHashMap<String, Map<String, String>>()
             val opts = obj.optJSONArray("options")?.let { oArr ->
                 (0 until oArr.length()).mapNotNull { j ->
-                    val o = oArr.optJSONObject(j) ?: return@mapNotNull null
-                    val oId = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                    StreamOption(oId, o.optString("label").ifBlank { oId }, o.optString("description"))
+                    val o = oArr.optJSONObject(j)
+                    if (o != null) {
+                        val oId = o.optString("value").ifBlank { o.optString("id") }.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        o.optJSONObject("look")?.let { lk -> optionLooks[oId] = jsonToStringMap(lk) }
+                        StreamOption(oId, o.optString("label").ifBlank { oId }, o.optString("description"))
+                    } else {
+                        val raw = oArr.optString(j).takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        StreamOption(raw, raw.replaceFirstChar { it.uppercase() })
+                    }
                 }
             }.orEmpty()
             val range = if (obj.has("min") && obj.has("max")) {
@@ -921,16 +1014,61 @@ object ModuleManager {
                     suffix = obj.optString("suffix"),
                 )
             } else null
+            val toggleLook = obj.optJSONObject("look")?.let(::jsonToStringMap).orEmpty()
+            val defaultVal = obj.optString("default").ifBlank {
+                when (kind) {
+                    FieldKind.Toggle -> "false"
+                    FieldKind.Select -> opts.firstOrNull()?.id.orEmpty()
+                    else -> if (range != null) range.min.toString() else ""
+                }
+            }
             ModuleField(
                 id = id,
                 label = obj.optString("label").ifBlank { id },
                 kind = kind,
-                default = obj.optString("default"),
+                default = defaultVal,
                 description = obj.optString("description"),
                 options = opts,
                 range = range,
+                optionLooks = optionLooks,
+                toggleLook = toggleLook,
             )
         }
+    }
+
+    private fun computeEffectiveLook(
+        baseLook: Map<String, String>,
+        fields: List<ModuleField>,
+        values: Map<String, String>,
+        changedFieldId: String?,
+    ): Map<String, String> {
+        val merged = LinkedHashMap(baseLook)
+        fields.forEach { field ->
+            val currentVal = (values[field.id] ?: field.default).trim()
+            if (field.kind == FieldKind.Toggle && currentVal.equals("true", ignoreCase = true) && field.toggleLook.isNotEmpty()) {
+                merged.putAll(field.toggleLook)
+            }
+            field.optionLooks[currentVal]?.let { patch ->
+                merged.putAll(patch)
+            }
+        }
+        if (changedFieldId != null && changedFieldId.startsWith("look.")) {
+            values[changedFieldId]?.let { v -> merged[changedFieldId.removePrefix("look.")] = v }
+        }
+        return merged
+    }
+
+    private fun isZipArchiveFile(file: File): Boolean {
+        val lower = file.name.lowercase()
+        if (lower.endsWith(".zip") || lower.endsWith(".itunepack") || lower.endsWith(".pack") || lower.endsWith("pck") || lower.endsWith(".module")) {
+            return true
+        }
+        return runCatching {
+            file.inputStream().use { s ->
+                val sig = ByteArray(4)
+                s.read(sig) == 4 && sig[0] == 0x50.toByte() && sig[1] == 0x4B.toByte()
+            }
+        }.getOrDefault(false)
     }
 
     private fun parseSkinFromManifest(
@@ -991,24 +1129,6 @@ object ModuleManager {
         )
     }
 
-    private fun applyFieldToSkin(skin: ModuleSkinManifest?, fieldId: String, value: String): ModuleSkinManifest? {
-        skin ?: return null
-        return when (fieldId) {
-            "coverCornerDp" -> skin.copy(coverCornerDp = value.toFloatOrNull()?.toInt()?.coerceIn(0, 48) ?: skin.coverCornerDp)
-            "useCoverAmbient" -> skin.copy(useCoverAmbient = value.toBooleanStrictOrNull() ?: skin.useCoverAmbient)
-            "useCanvasArtwork" -> skin.copy(useCanvasArtwork = value.toBooleanStrictOrNull() ?: skin.useCanvasArtwork)
-            "showLyricsStrip" -> skin.copy(showLyricsStrip = value.toBooleanStrictOrNull() ?: skin.showLyricsStrip)
-            "showQualityBadge" -> skin.copy(showQualityBadge = value.toBooleanStrictOrNull() ?: skin.showQualityBadge)
-            "showVolumeSlider" -> skin.copy(showVolumeSlider = value.toBooleanStrictOrNull() ?: skin.showVolumeSlider)
-            "frostedControls" -> skin.copy(frostedControls = value.toBooleanStrictOrNull() ?: skin.frostedControls)
-            "centerAlignInfo" -> skin.copy(centerAlignInfo = value.toBooleanStrictOrNull() ?: skin.centerAlignInfo)
-            "coverShape" -> skin.copy(coverShape = value)
-            "navBarHeightDp" -> skin.copy(navBarHeightDp = value.toFloatOrNull()?.toInt()?.coerceIn(44, 72) ?: skin.navBarHeightDp)
-            "navBarShowLabels" -> skin.copy(navBarShowLabels = value.toBooleanStrictOrNull() ?: skin.navBarShowLabels)
-            else -> skin
-        }
-    }
-
     private fun parseHexColorLong(raw: String?, fallback: Long): Long {
         val clean = raw?.trim()?.removePrefix("#").orEmpty()
         if (clean.isEmpty()) return fallback
@@ -1037,23 +1157,53 @@ object ModuleManager {
         }.getOrNull()
     }
 
-    private fun unzipSafely(input: InputStream, destDir: File) {
-        val canonicalRoot = destDir.canonicalPath
-        ZipInputStream(input.buffered()).use { zis ->
-            var entry = zis.nextEntry
-            var count = 0
-            while (entry != null && count < 512) {
-                val outFile = File(destDir, entry.name)
-                val outPath = outFile.canonicalPath
-                if (outPath == canonicalRoot || outPath.startsWith(canonicalRoot + File.separator)) {
-                    if (entry.isDirectory) outFile.mkdirs() else {
-                        outFile.parentFile?.mkdirs()
-                        outFile.outputStream().use { out -> zis.copyTo(out) }
+    private fun findManifestPrefix(zipFile: File): String {
+        return runCatching {
+            ZipInputStream(zipFile.inputStream().buffered()).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    val name = entry.name.replace('\\', '/')
+                    if (!entry.isDirectory && !name.startsWith("__MACOSX/") &&
+                        (name.substringAfterLast('/').equals("manifest.json", true) ||
+                            name.substringAfterLast('/').equals("skin.json", true))
+                    ) {
+                        val idx = name.lastIndexOf('/')
+                        return@use if (idx >= 0) name.substring(0, idx + 1) else ""
                     }
+                    entry = zis.nextEntry
                 }
-                count++
-                entry = zis.nextEntry
+                ""
             }
+        }.getOrDefault("")
+    }
+
+    private fun unzipSafely(input: InputStream, destDir: File) {
+        val tempZip = File.createTempFile("mod_unzip_", ".zip", destDir.parentFile ?: destDir)
+        try {
+            tempZip.outputStream().use { out -> input.copyTo(out) }
+            val commonPrefix = findManifestPrefix(tempZip)
+            val canonicalRoot = destDir.canonicalPath
+            ZipInputStream(tempZip.inputStream().buffered()).use { zis ->
+                var entry = zis.nextEntry
+                var count = 0
+                while (entry != null && count < 512) {
+                    val rel = entry.name.replace('\\', '/').removePrefix(commonPrefix)
+                    if (rel.isNotEmpty() && !rel.startsWith("__MACOSX/") && !rel.substringAfterLast('/').startsWith("._")) {
+                        val outFile = File(destDir, rel)
+                        val outPath = outFile.canonicalPath
+                        if (outPath == canonicalRoot || outPath.startsWith(canonicalRoot + File.separator)) {
+                            if (entry.isDirectory) outFile.mkdirs() else {
+                                outFile.parentFile?.mkdirs()
+                                outFile.outputStream().use { out -> zis.copyTo(out) }
+                            }
+                        }
+                    }
+                    count++
+                    entry = zis.nextEntry
+                }
+            }
+        } finally {
+            tempZip.delete()
         }
     }
 
@@ -1190,6 +1340,36 @@ object ModuleManager {
                     navBarShowLabels = s.optBoolean("navBarShowLabels", true),
                 )
             }
+            val localPath = o.optString("localPath").takeIf { it.isNotBlank() }
+            val savedValues = o.optJSONObject("values")?.let(::jsonToStringMap).orEmpty()
+            val manifestDir = localPath?.let { File(it) }?.takeIf { it.isDirectory }
+            val manifestFile = manifestDir?.let { dir ->
+                File(dir, "manifest.json").takeIf { it.isFile }
+                    ?: File(dir, "skin.json").takeIf { it.isFile }
+                    ?: File(dir, "pack.json").takeIf { it.isFile }
+            }
+            val manifestRaw = manifestFile?.let { f -> runCatching { f.readText() }.getOrNull() }
+            val manifestJson = manifestRaw?.let { txt -> runCatching { JSONObject(txt) }.getOrNull() }
+            val restoredChoices = parseChoices(manifestJson)
+            val restoredFields = parseFields(manifestJson)
+            val mergedValues = restoredFields.associate { it.id to it.default } + savedValues
+            val baseLook = manifestJson?.optJSONObject("look")?.let(::jsonToStringMap).orEmpty()
+            val mergedLook = if (restoredFields.isNotEmpty() || baseLook.isNotEmpty()) {
+                computeEffectiveLook(baseLook, restoredFields, mergedValues, null)
+            } else {
+                o.optJSONObject("look")?.let(::jsonToStringMap).orEmpty()
+            }
+            val richSkin = manifestRaw?.let { rawTxt ->
+                SkinParser.parseFromManifestText(
+                    moduleId = id,
+                    moduleName = o.optString("name", id),
+                    manifestText = rawTxt,
+                    files = manifestDir,
+                    baseUrl = srcLink.takeIf { it.isNotBlank() }?.substringBeforeLast('/'),
+                )
+            }
+            val hasSurface = o.optBoolean("hasSurface", false) ||
+                richSkin?.players.orEmpty().any { p -> p.all.any { it is com.darkxvenom.itune.modules.skin.SkinBlock.Surface } }
             ModuleEntry(
                 id = id,
                 name = o.optString("name", id),
@@ -1207,13 +1387,17 @@ object ModuleManager {
                 source = srcLink.takeIf { it.isNotBlank() }?.let { ModuleSourceRef(it, o.optString("sourceLabel").ifBlank { it }) },
                 installedAt = o.optLong("installedAt", 0L),
                 addedAt = o.optLong("addedAt", 0L),
-                hasPlayerLayout = o.optBoolean("hasPlayerLayout", false),
-                hasSurface = o.optBoolean("hasSurface", false),
-                localPath = o.optString("localPath").takeIf { it.isNotBlank() },
+                choices = restoredChoices,
+                fields = restoredFields,
+                hasPlayerLayout = o.optBoolean("hasPlayerLayout", false) || richSkin?.players?.isNotEmpty() == true,
+                hasSurface = hasSurface,
+                localPath = localPath,
                 picks = o.optJSONObject("picks")?.let(::jsonToStringMap).orEmpty(),
-                values = o.optJSONObject("values")?.let(::jsonToStringMap).orEmpty(),
-                look = o.optJSONObject("look")?.let(::jsonToStringMap).orEmpty(),
+                values = mergedValues,
+                look = mergedLook,
+                baseLook = baseLook,
                 skin = skin,
+                parsedSkin = richSkin,
             )
         }
     }.getOrDefault(emptyList())

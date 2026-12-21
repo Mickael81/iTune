@@ -115,6 +115,26 @@ fun FloatingNavBar(
     val settingsState by com.darkxvenom.itune.data.library.SettingsStore.state.collectAsState()
     val activeModuleSkin by com.darkxvenom.itune.data.modules.ModuleStoreRepository.activeSkin.collectAsState()
     val navStyle = settingsState.navBarStyle
+    val activeBar = com.darkxvenom.itune.modules.skin.ActiveSkin.bar
+    val useModuleBar = activeBar != null &&
+        navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_CLASSIC &&
+        navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_COMPACT &&
+        navStyle != com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_MINIMAL
+    if (useModuleBar && activeBar != null) {
+        ModuleNavBar(
+            active = activeBar,
+            selectedTab = selectedTab,
+            isSearchActive = isSearchActive,
+            activeRoute = com.darkxvenom.itune.ui.player.styles.ModuleRouteRouter.pendingRoute,
+            onTabSelected = onTabSelected,
+            onSearchClick = onSearchClick,
+            liquidGlassBackdrop = liquidGlassBackdrop,
+            blurStrengthPx = blurStrengthPx,
+            includeNavigationBarPadding = includeNavigationBarPadding,
+            modifier = modifier,
+        )
+        return
+    }
     val isModuleNav = navStyle == com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_MODULE
     val isClassicNav = navStyle == com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_CLASSIC
     val isCompactNav = navStyle == com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_COMPACT

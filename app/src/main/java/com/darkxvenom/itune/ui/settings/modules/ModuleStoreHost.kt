@@ -41,6 +41,7 @@ sealed interface ModuleRoute {
     data object Manager : ModuleRoute
     data class Category(val category: ModuleCategory) : ModuleRoute
     data class ModuleDetail(val id: String) : ModuleRoute
+    data class ModulePage(val moduleId: String, val pageId: String) : ModuleRoute
 }
 
 @Composable
@@ -208,6 +209,22 @@ fun ModuleStoreHost(
                     checking = checkingUpdate == route.id,
                     onBack = ::pop,
                     onRemoved = ::pop,
+                    onOpenPage = { pageId -> push(ModuleRoute.ModulePage(route.id, pageId)) },
+                )
+            }
+            is ModuleRoute.ModulePage -> {
+                ModulePageOverlayDialog(
+                    moduleId = route.moduleId,
+                    pageId = route.pageId,
+                    onNavigateRoute = { r ->
+                        if (r.startsWith("module_page/")) {
+                            val parts = r.removePrefix("module_page/").split("/", limit = 2)
+                            if (parts.size == 2) push(ModuleRoute.ModulePage(android.net.Uri.decode(parts[0]), android.net.Uri.decode(parts[1])))
+                        } else {
+                            com.darkxvenom.itune.ui.player.styles.ModuleRouteRouter.open(r)
+                        }
+                    },
+                    onDismiss = ::pop,
                 )
             }
         }

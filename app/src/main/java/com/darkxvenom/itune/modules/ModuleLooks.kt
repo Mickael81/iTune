@@ -190,7 +190,10 @@ internal object ModuleLooks {
             getter = { SettingsStore.state.value.playerStyle },
             setter = { ctx, v -> SettingsStore.setString(ctx, SettingsStore.KEY_PLAYER_STYLE, v) },
             mapValue = { raw ->
-                when (raw.trim().lowercase()) {
+                val clean = raw.trim()
+                if (clean.startsWith("module:", ignoreCase = true)) {
+                    clean
+                } else when (clean.lowercase()) {
                     "primary", "dynamic" -> SettingsStore.PLAYER_STYLE_PRIMARY
                     "secondary", "static", "classic" -> SettingsStore.PLAYER_STYLE_SECONDARY
                     "flagship" -> SettingsStore.PLAYER_STYLE_FLAGSHIP

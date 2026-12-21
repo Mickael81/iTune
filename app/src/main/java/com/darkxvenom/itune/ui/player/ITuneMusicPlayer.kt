@@ -578,6 +578,7 @@ fun ITuneMusicPlayer(
     var isSeeking by remember { mutableStateOf(false) }
     var seekPosition by remember { mutableLongStateOf(0L) }
     var isMoreMenuOpen by remember { mutableStateOf(false) }
+    var isCustomiseSheetOpen by remember { mutableStateOf(false) }
     var isISharePopupOpen by remember { mutableStateOf(false) }
     var isAudioOutputPopupOpen by remember { mutableStateOf(false) }
     var isAudioEnginePopupOpen by remember { mutableStateOf(false) }
@@ -1808,14 +1809,16 @@ fun ITuneMusicPlayer(
                 .graphicsLayer { alpha = canvasChromeAlpha }
         ) {
             // iOS Pull Handle Pill
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 2.dp)
-                    .size(width = 38.dp, height = 4.5.dp)
-                    .clip(RoundedCornerShape(2.5.dp))
-                    .background(Color.White.copy(alpha = 0.34f))
-            )
+            if (!com.darkxvenom.itune.ui.player.styles.moduleHidesHandle(settingsState.playerStyle, isModuleLyrics = false)) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 2.dp)
+                        .size(width = 38.dp, height = 4.5.dp)
+                        .clip(RoundedCornerShape(2.5.dp))
+                        .background(Color.White.copy(alpha = 0.34f))
+                )
+            }
 
             // Full Header Tap Target to collapse back to main player in Queue or Lyrics mode
             if (headerMorph > 0.8f) {
@@ -2426,30 +2429,71 @@ fun ITuneMusicPlayer(
                             !studioController.isOpen
                     },
                 ) {
-                    AlternatePlayerRouter(
-                        style = settingsState.playerStyle,
-                        actions = StyleActions(
-                            onOtherMenu = { isMoreMenuOpen = true },
-                            onCustomize = {
-                                studioController.open()
-                                studioController.customizeStyleId = settingsState.playerStyle
-                            },
-                            onLyrics = {
-                                MusicPlayerState.queueOpen = false
-                                MusicPlayerState.lyricsOpen = true
-                            },
-                            onQueue = {
-                                MusicPlayerState.lyricsOpen = false
-                                MusicPlayerState.queueOpen = true
-                            },
-                            onCollapse = onCollapse,
-                            onSwitchStyle = {
-                                context.playHoldRampHaptic()
-                                studioController.open()
-                            },
-                        ),
-                        modifier = Modifier.fillMaxSize(),
+                    val styleActions = StyleActions(
+                        onOtherMenu = { isMoreMenuOpen = true },
+                        onCustomize = {
+                            studioController.open()
+                            studioController.customizeStyleId = settingsState.playerStyle
+                        },
+                        onEditPlayer = {
+                            studioController.open()
+                        },
+                        onLyrics = {
+                            MusicPlayerState.queueOpen = false
+                            MusicPlayerState.lyricsOpen = true
+                        },
+                        onQueue = {
+                            MusicPlayerState.lyricsOpen = false
+                            MusicPlayerState.queueOpen = true
+                        },
+                        onCollapse = onCollapse,
+                        onOpenRoute = { r ->
+                            com.darkxvenom.itune.ui.player.styles.ModuleRouteRouter.open(r)
+                            onCollapse()
+                        },
+                        onSwitchStyle = {
+                            context.playHoldRampHaptic()
+                            studioController.open()
+                        },
                     )
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        com.darkxvenom.itune.ui.player.styles.LocalStyleShowing provides {
+                            MusicPlayerState.expanded && sp > 0.5f && !isLyricsOpen && !isQueueOpen
+                        },
+                    ) {
+                        AlternatePlayerRouter(
+                            style = settingsState.playerStyle,
+                            actions = styleActions,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    val activeModStyle = if (com.darkxvenom.itune.ui.player.styles.isModuleStyleId(settingsState.playerStyle)) {
+                        com.darkxvenom.itune.modules.skin.ActiveSkin.findStyle(settingsState.playerStyle)
+                    } else null
+                    activeModStyle?.let { ms ->
+                        ms.player.lyricsPage?.let { lp ->
+                            com.darkxvenom.itune.ui.player.styles.ModuleLyricsOrQueuePage(
+                                style = ms,
+                                page = lp,
+                                name = "lyrics",
+                                open = isLyricsOpen,
+                                actions = styleActions,
+                                onClose = { MusicPlayerState.lyricsOpen = false },
+                                onCoveredChange = {},
+                            )
+                        }
+                        ms.player.queuePage?.let { qp ->
+                            com.darkxvenom.itune.ui.player.styles.ModuleLyricsOrQueuePage(
+                                style = ms,
+                                page = qp,
+                                name = "queue",
+                                open = isQueueOpen,
+                                actions = styleActions,
+                                onClose = { MusicPlayerState.queueOpen = false },
+                                onCoveredChange = {},
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -2489,8 +2533,18 @@ fun ITuneMusicPlayer(
                 lastLyricsInteractionTime = System.currentTimeMillis()
                 isMoreMenuOpen = false
             },
+            onCustomise = if (com.darkxvenom.itune.ui.player.styles.isModuleStyleId(settingsState.playerStyle) && com.darkxvenom.itune.modules.skin.ActiveSkin.style?.player?.customise != null) {
+                { isCustomiseSheetOpen = true }
+            } else null,
             modifier = Modifier.zIndex(80f)
         )
+
+        if (isCustomiseSheetOpen) {
+            com.darkxvenom.itune.ui.player.menu.SkinCustomiseSheet(
+                onDismiss = { isCustomiseSheetOpen = false },
+                targetStyle = com.darkxvenom.itune.modules.skin.ActiveSkin.findStyle(settingsState.playerStyle),
+            )
+        }
 
         // ── 9. Apple SharePlay-Styled iShare Liquid Glass Popup (Water-Drop Origin from iShare Capsule) ──
         AppleISharePopup(

@@ -91,16 +91,18 @@ internal object GitHubReleases {
             val asset = assets.optJSONObject(i) ?: return@mapNotNull null
             val name = asset.optString("name")
             val url = asset.optString("browser_download_url")
+            val contentType = asset.optString("content_type").lowercase()
             val lower = name.lowercase()
-            val fits = (lower.endsWith(".zip") || lower.endsWith(".itunepack") || lower.endsWith(".pack") ||
-                lower.endsWith(".json") || lower.endsWith(".js")) &&
+            val isArchiveExt = lower.endsWith(".zip") || lower.endsWith(".itunepack") || lower.endsWith(".pack") ||
+                lower.endsWith("pck") || lower.endsWith(".module") || "zip" in contentType
+            val fits = (isArchiveExt || lower.endsWith(".json") || lower.endsWith(".js")) &&
                 url.startsWith("https://")
             val stamp = "${asset.optLong("id")}:${asset.optString("updated_at")}:${asset.optLong("size")}"
             if (fits && asset.optLong("size") <= MaxZipBytes) Asset(name, url, stamp) else null
         }
         return candidates.firstOrNull { it.name.contains("module", ignoreCase = true) && it.name.endsWith(".zip", ignoreCase = true) }
             ?: candidates.firstOrNull { it.name.endsWith(".zip", ignoreCase = true) }
-            ?: candidates.firstOrNull { it.name.endsWith(".itunepack", ignoreCase = true) || it.name.endsWith(".pack", ignoreCase = true) }
+            ?: candidates.firstOrNull { it.name.endsWith(".itunepack", ignoreCase = true) || it.name.endsWith(".pack", ignoreCase = true) || it.name.endsWith("pck", ignoreCase = true) }
             ?: candidates.firstOrNull()
     }
 

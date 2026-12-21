@@ -59,7 +59,10 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import com.darkxvenom.itune.modules.ModuleManager
+import com.darkxvenom.itune.modules.skin.ActiveSkin
 import com.darkxvenom.itune.ui.settings.AppleGlassSwitch
+import com.darkxvenom.itune.ui.settings.modules.ModuleOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -149,7 +152,7 @@ data class StyleCatalogItem(
     val customizable: Boolean = true,
 )
 
-private val StyleColumns: List<List<StyleCatalogItem>> = listOf(
+private val BuiltinStyleColumns: List<List<StyleCatalogItem>> = listOf(
     listOf(
         StyleCatalogItem(SettingsStore.PLAYER_STYLE_PRIMARY, "Current", "iTune Original Player", 0, 0, customizable = true),
         StyleCatalogItem(SettingsStore.PLAYER_STYLE_SECONDARY, "Secondary", "Album-Led Layout", 0, 1, customizable = true),
@@ -177,15 +180,52 @@ private val StyleColumns: List<List<StyleCatalogItem>> = listOf(
         StyleCatalogItem(SettingsStore.PLAYER_STYLE_TIMELINE, "Timeline", "Playhead Split Screen", 7, 0, customizable = true),
         StyleCatalogItem(SettingsStore.PLAYER_STYLE_LYRICS_STAGE, "Lyrics Stage", "Oversized Live Lyrics", 7, 1, customizable = true),
     ),
-    listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_MODULE, "Module", "Installed Look Module Layout", 8, 0, customizable = true),
-    ),
 )
 
-private val FlatCatalog: List<StyleCatalogItem> = StyleColumns.flatten()
+private fun buildStyleColumns(): List<List<StyleCatalogItem>> {
+    val entriesById = ModuleManager.entries.value.associateBy { it.id }
+    val moduleGroups = ActiveSkin.styles.groupBy { "${it.skin.moduleId}/${it.player.id}" }.values.toList()
+    val rawColumns = buildList {
+        add(BuiltinStyleColumns[0])
+        moduleGroups.forEach { group ->
+            add(
+                group.mapIndexed { rowIdx, modStyle ->
+                    val entry = entriesById[modStyle.skin.moduleId]
+                    val hasOptions = modStyle.player.customise != null || (entry?.fields?.isNotEmpty() == true)
+                    StyleCatalogItem(
+                        id = "module:${modStyle.key}",
+                        title = modStyle.label,
+                        subtitle = modStyle.skin.moduleName,
+                        column = 0,
+                        row = rowIdx,
+                        customizable = hasOptions,
+                    )
+                },
+            )
+        }
+        BuiltinStyleColumns.drop(1).forEach(::add)
+    }
+    return rawColumns.mapIndexed { colIdx, rows ->
+        rows.mapIndexed { rowIdx, item -> item.copy(column = colIdx, row = rowIdx) }
+    }
+}
 
-private fun findCatalogItem(styleId: String): StyleCatalogItem =
-    FlatCatalog.firstOrNull { it.id.equals(styleId, ignoreCase = true) } ?: FlatCatalog.first()
+private fun flatCatalog(columns: List<List<StyleCatalogItem>> = buildStyleColumns()): List<StyleCatalogItem> =
+    columns.flatten()
+
+private fun findCatalogItem(styleId: String, columns: List<List<StyleCatalogItem>> = buildStyleColumns()): StyleCatalogItem {
+    val flat = flatCatalog(columns)
+    if (styleId.equals(SettingsStore.PLAYER_STYLE_MODULE, ignoreCase = true)) {
+        val activeKey = ActiveSkin.style?.key
+        if (activeKey != null) {
+            flat.firstOrNull { it.id == "module:$activeKey" }?.let { return it }
+        }
+        flat.firstOrNull { it.id.startsWith("module:") }?.let { return it }
+    }
+    return flat.firstOrNull { it.id.equals(styleId, ignoreCase = true) }
+        ?: flat.firstOrNull { styleId.startsWith("module:") && it.id.startsWith("module:") && it.id.removePrefix("module:").startsWith(styleId.removePrefix("module:")) }
+        ?: flat.first()
+}
 
 // ---- Studio Motion State -----------------------------------------------------------------
 
@@ -245,22 +285,26 @@ class PlayerStudioController internal constructor(
     var liveStyle by mutableStateOf(initialStyle)
     var customizeStyleId by mutableStateOf<String?>(null)
 
-    val liveColumn: Int get() = findCatalogItem(liveStyle).column
-    val liveRow: Int get() = findCatalogItem(liveStyle).row
-    val columnCount: Int get() = StyleColumns.size
+    private val columns: List<List<StyleCatalogItem>> get() = buildStyleColumns()
+    val flat: List<StyleCatalogItem> get() = columns.flatten()
 
-    fun rowCount(col: Int): Int = StyleColumns.getOrNull(col)?.size ?: 1
+    val liveColumn: Int get() = findCatalogItem(liveStyle, columns).column
+    val liveRow: Int get() = findCatalogItem(liveStyle, columns).row
+    val columnCount: Int get() = columns.size
+
+    fun rowCount(col: Int): Int = columns.getOrNull(col)?.size ?: 1
 
     fun itemAt(col: Int, row: Int): StyleCatalogItem =
-        StyleColumns.getOrNull(col)?.getOrNull(row) ?: FlatCatalog.first()
+        columns.getOrNull(col)?.getOrNull(row) ?: flat.first()
 
     fun rowMotion(col: Int): StudioMotion =
         rowMap.getOrPut(col) { StudioMotion(scope, 0f) }
 
     fun open() {
-        val current = findCatalogItem(liveStyle)
+        val cols = columns
+        val current = findCatalogItem(liveStyle, cols)
         page.value = current.column.toFloat()
-        StyleColumns.indices.forEach { col ->
+        cols.indices.forEach { col ->
             rowMotion(col).value = if (col == current.column) current.row.toFloat() else 0f
         }
         customizeStyleId = null
@@ -276,7 +320,7 @@ class PlayerStudioController internal constructor(
     fun dismiss(velocity: Float = 0f) {
         if (!isOpen) return
         customizeStyleId = null
-        val cur = findCatalogItem(liveStyle)
+        val cur = findCatalogItem(liveStyle, columns)
         page.animateTo(cur.column.toFloat())
         rowMotion(cur.column).animateTo(cur.row.toFloat())
         selector.animateTo(0f, velocity = velocity) {
@@ -286,10 +330,13 @@ class PlayerStudioController internal constructor(
 
     fun selectAndClose(styleId: String, velocity: Float = 0f) {
         customizeStyleId = null
-        val target = findCatalogItem(styleId)
+        val target = findCatalogItem(styleId, columns)
         val sameStyle = target.id.equals(liveStyle, ignoreCase = true)
         page.animateTo(target.column.toFloat())
         rowMotion(target.column).animateTo(target.row.toFloat())
+        if (target.id.startsWith("module:", ignoreCase = true)) {
+            ActiveSkin.pick(target.id.removePrefix("module:"))
+        }
         if (!sameStyle) {
             liveStyle = target.id
             onApplyStyle(target.id)
@@ -410,6 +457,11 @@ fun AlternatePlayerRouter(
     modifier: Modifier = Modifier,
     previewMode: Boolean = false,
 ) {
+    if (isModuleStyleId(style)) {
+        val target = ActiveSkin.findStyle(style)
+        ModulePlayerStyle(target, actions, modifier, previewMode)
+        return
+    }
     when (style) {
         SettingsStore.PLAYER_STYLE_FLAGSHIP -> FlagshipSelectorPreviewCard(modifier = modifier)
         SettingsStore.PLAYER_STYLE_TURNTABLE -> TurntablePlayerStyle(actions, modifier, previewMode)
@@ -420,7 +472,6 @@ fun AlternatePlayerRouter(
         SettingsStore.PLAYER_STYLE_POSTER -> PosterPlayerStyle(actions, modifier, previewMode)
         SettingsStore.PLAYER_STYLE_TIMELINE -> TimelinePlayerStyle(actions, modifier, previewMode)
         SettingsStore.PLAYER_STYLE_LYRICS_STAGE -> LyricsStagePlayerStyle(actions, modifier, previewMode)
-        SettingsStore.PLAYER_STYLE_MODULE -> ModulePlayerStyle(actions, modifier, previewMode)
         else -> FlagshipPreviewCard(secondary = style == SettingsStore.PLAYER_STYLE_SECONDARY, modifier = modifier)
     }
 }
@@ -801,7 +852,8 @@ fun PlayerStyleSelectorOverlay(
                     },
                 ),
         ) {
-            val mountedItems by remember(controller) {
+            val catalog = controller.flat
+            val mountedItems by remember(controller, catalog) {
                 derivedStateOf {
                     val pos = controller.page.value
                     val minCol = (floor(pos).toInt() - 1).coerceIn(0, lastColumn)
@@ -811,7 +863,7 @@ fun PlayerStyleSelectorOverlay(
                     val liveRow = controller.liveRow
                     val handoff = controller.handoff.value > 0.001f
                     buildList {
-                        FlatCatalog.forEach { item ->
+                        catalog.forEach { item ->
                             val isLive = item.column == liveCol && item.row == liveRow
                             if (isLive && !handoff) return@forEach
                             if (item.column !in minCol..maxCol) return@forEach
@@ -872,7 +924,7 @@ fun PlayerStyleSelectorOverlay(
                 val stroke = 1.dp.toPx()
                 val radius = CardCorner.toPx() * e
                 val position = controller.page.value
-                FlatCatalog.forEach { item ->
+                catalog.forEach { item ->
                     val rowPos = controller.rowMotion(item.column).value
                     if (!g.visibleX(item.column, position) || !g.visibleY(item.row, rowPos)) return@forEach
                     val cx = g.centerX(item.column, position)
@@ -1138,8 +1190,35 @@ private fun PlayerStyleCustomizeSheet(
 
             Spacer(Modifier.height(16.dp))
 
-            when (styleId) {
-                SettingsStore.PLAYER_STYLE_FLAGSHIP -> {
+            when {
+                isModuleStyleId(styleId) -> {
+                    val modStyle = remember(styleId, ActiveSkin.styles) { ActiveSkin.findStyle(styleId) }
+                    val entries by ModuleManager.entries.collectAsStateWithLifecycle()
+                    val entry = modStyle?.skin?.let { s -> entries.firstOrNull { it.id == s.moduleId } }
+                    val customiseKeys = modStyle?.player?.customise?.keys
+                    val fields = if (entry != null) {
+                        if (customiseKeys != null) {
+                            customiseKeys.mapNotNull { k -> entry.fields.firstOrNull { it.id == k } }
+                        } else {
+                            entry.fields
+                        }
+                    } else emptyList()
+                    if (entry != null && fields.isNotEmpty()) {
+                        ModuleOptions(
+                            entry = entry.copy(fields = fields),
+                            onPick = { c, o -> ModuleManager.setPick(context, entry.id, c, o) },
+                            onField = { f, v -> ModuleManager.setField(context, entry.id, f, v) },
+                        )
+                    } else {
+                        Text(
+                            text = "No module customise options declared by this style.",
+                            color = Color.White.copy(alpha = 0.62f),
+                            fontFamily = SFProDisplay,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+                styleId == SettingsStore.PLAYER_STYLE_FLAGSHIP -> {
                     var flagshipTab by remember { mutableStateOf("cover") }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -1573,77 +1652,6 @@ private fun PlayerStyleCustomizeSheet(
                         displayOf = { SeekBarStyle.fromPref(it).displayName },
                         selected = state.flagshipSeekBarStyle,
                         onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_SEEK_BAR_STYLE, it) },
-                    )
-                }
-                SettingsStore.PLAYER_STYLE_MODULE -> {
-                    val skins = remember(state.activeModuleSkinId) {
-                        com.darkxvenom.itune.data.modules.ModuleStoreRepository.availableSkins()
-                    }
-                    val activeSkin = com.darkxvenom.itune.data.modules.ModuleStoreRepository.activeSkin.collectAsStateWithLifecycle().value
-                        ?: com.darkxvenom.itune.data.modules.ModuleStoreRepository.defaultBuiltInSkin
-                    CustomizeChipsRow(
-                        label = "Active Look Module",
-                        options = skins.map { it.id },
-                        displayOf = { id -> skins.firstOrNull { it.id == id }?.name ?: id },
-                        selected = activeSkin.id,
-                        onSelect = { com.darkxvenom.itune.data.modules.ModuleStoreRepository.selectActiveSkin(context, it) },
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    CustomizeChipsRow(
-                        label = "Cover Shape",
-                        options = listOf("Rounded", "Edge", "Square", "Circle"),
-                        selected = activeSkin.coverShape,
-                        onSelect = {
-                            com.darkxvenom.itune.data.modules.ModuleStoreRepository.updateSkinSettings(
-                                context,
-                                activeSkin.copy(coverShape = it),
-                            )
-                        },
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    CustomizeToggleRow(
-                        label = "Cover Ambient Glow",
-                        subtitle = "Tint background from the playing track artwork",
-                        checked = activeSkin.useCoverAmbient,
-                        onToggle = {
-                            com.darkxvenom.itune.data.modules.ModuleStoreRepository.updateSkinSettings(
-                                context,
-                                activeSkin.copy(useCoverAmbient = it),
-                            )
-                        },
-                    )
-                    CustomizeToggleRow(
-                        label = "Canvas Artwork",
-                        subtitle = "Allow animated Canvas inside module cover slot",
-                        checked = activeSkin.useCanvasArtwork,
-                        onToggle = {
-                            com.darkxvenom.itune.data.modules.ModuleStoreRepository.updateSkinSettings(
-                                context,
-                                activeSkin.copy(useCanvasArtwork = it),
-                            )
-                        },
-                    )
-                    CustomizeToggleRow(
-                        label = "Frosted Controls",
-                        subtitle = "Translucent glass surfaces behind buttons & lyrics",
-                        checked = activeSkin.frostedControls,
-                        onToggle = {
-                            com.darkxvenom.itune.data.modules.ModuleStoreRepository.updateSkinSettings(
-                                context,
-                                activeSkin.copy(frostedControls = it),
-                            )
-                        },
-                    )
-                    CustomizeToggleRow(
-                        label = "Center Song Info",
-                        subtitle = "Center title, artist, and live lyrics line",
-                        checked = activeSkin.centerAlignInfo,
-                        onToggle = {
-                            com.darkxvenom.itune.data.modules.ModuleStoreRepository.updateSkinSettings(
-                                context,
-                                activeSkin.copy(centerAlignInfo = it),
-                            )
-                        },
                     )
                 }
                 else -> {

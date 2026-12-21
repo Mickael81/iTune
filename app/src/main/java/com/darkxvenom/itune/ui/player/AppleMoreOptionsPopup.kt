@@ -661,6 +661,7 @@ fun AppleMoreOptionsPopup(
     maxHeightDp: Dp,
     rootCoordsProvider: () -> LayoutCoordinates?,
     onDismiss: () -> Unit,
+    onCustomise: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -968,6 +969,11 @@ fun AppleMoreOptionsPopup(
                                                 onDismiss()
                                                 AlwaysOnDisplayManager.activate()
                                             }
+                                        )
+                                        com.darkxvenom.itune.ui.player.menu.ModuleMenuRows(
+                                            song = track,
+                                            onDismiss = onDismiss,
+                                            onCustomise = onCustomise,
                                         )
                                     }
                                 }
