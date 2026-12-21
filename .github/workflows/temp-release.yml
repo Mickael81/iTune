@@ -1,12 +1,19 @@
 name: Temp Release Build
 
 on:
+  push:
+    branches:
+      - "**"
   workflow_dispatch:
     inputs:
       admin_chat_ids:
         description: 'Comma-separated Telegram Admin Chat IDs to receive the APK in DM'
         required: false
         default: '8699611292,7335083822'
+
+concurrency:
+  group: temp-release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-temp-release:
@@ -71,7 +78,16 @@ jobs:
         if: always()
         run: rm -f release.keystore
 
+      - name: Upload Temp Release APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: iTune-temp-release-${{ github.sha }}
+          path: iTune-release-temp.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Send APK to Admin DMs (No Topic)
+        continue-on-error: true
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_IDS: ${{ inputs.admin_chat_ids || '8699611292,7335083822' }}
