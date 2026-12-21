@@ -22,15 +22,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,6 +47,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -52,6 +57,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,6 +76,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -95,10 +102,16 @@ import com.darkxvenom.itune.ui.artist.haptics.Haptic
 import com.darkxvenom.itune.ui.artist.haptics.rememberHaptics
 import kotlinx.coroutines.delay
 
-private val SheetBg = Color(0xFF16161A)
-private val SheetCard = Color(0xFF232329)
-private val SheetMuted = Color(0xFF9898A0)
-private val SheetBorder = Color.White.copy(alpha = 0.10f)
+private val SheetBg = Color(0xFF000000)
+private val SheetGroup = Color(0xFF121214)
+private val SheetSurface = Color(0xFF1C1C1E)
+private val SheetMuted = Color(0xFF98989F)
+private val SheetSectionLabel = Color(0xFF8E8E93)
+private val SheetBorder = Color.White.copy(alpha = 0.14f)
+private val SheetCardBorder = Color.White.copy(alpha = 0.08f)
+private val SheetDivider = Color.White.copy(alpha = 0.08f)
+private val AppleGreen = Color(0xFF30D158)
+private val AppleRed = Color(0xFFFA2D48)
 
 @Composable
 fun ForceProviderSheet(
@@ -110,7 +123,8 @@ fun ForceProviderSheet(
     val switchState by ProviderSwitchManager.state.collectAsState()
     val configs by SourceRegistry.configs.collectAsState()
     val traces by StreamTraceStore.traces.collectAsState()
-    val currentSourceName = traces[track.id]?.source.orEmpty()
+    val currentTrace = traces[track.id]
+    val currentSourceName = currentTrace?.source.orEmpty()
     val providers = remember(configs) { ProviderSwitchManager.activeProviders() }
     val selectedQuality = remember { mutableStateMapOf<String, String>() }
 
@@ -132,8 +146,14 @@ fun ForceProviderSheet(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 20.dp)
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.72f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                )
+                .padding(horizontal = 14.dp, vertical = 18.dp)
                 .navigationBarsPadding(),
             contentAlignment = Alignment.BottomCenter,
         ) {
@@ -141,115 +161,171 @@ fun ForceProviderSheet(
                 modifier = Modifier
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
-                    .heightIn(max = 640.dp)
+                    .heightIn(max = 660.dp)
                     .clip(RoundedCornerShape(28.dp))
                     .background(SheetBg)
-                    .border(1.dp, SheetBorder, RoundedCornerShape(28.dp))
-                    .padding(horizontal = 18.dp, vertical = 18.dp)
+                    .border(0.75.dp, SheetBorder, RoundedCornerShape(28.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {}
+                    .padding(horizontal = 18.dp)
+                    .padding(top = 10.dp, bottom = 18.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "Switch Provider",
-                            color = Color.White,
-                            fontFamily = SFProDisplay,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
-                        )
-                        Text(
-                            text = "Switch '${track.title}' live without losing your spot",
-                            color = SheetMuted,
-                            fontFamily = SFProDisplay,
-                            fontSize = 12.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(SheetCard)
-                            .clickable {
+                AppleSheetGrabber()
+                Spacer(Modifier.height(12.dp))
+                AppleTrackPopupHeader(
+                    artUrl = track.thumbnailUrl,
+                    title = "Switch Provider",
+                    subtitle = listOfNotNull(
+                        track.title.takeIf { it.isNotBlank() },
+                        track.artists.takeIf { it.isNotBlank() },
+                    ).joinToString(" • ").ifBlank { "Switch playback stream live" },
+                    trailing = {
+                        AppleHeaderCircleButton(
+                            icon = Icons.Rounded.Search,
+                            contentDescription = "Search on provider",
+                            onClick = {
                                 haptics.play(Haptic.Tap)
                                 onOpenSearch()
                             },
-                    ) {
-                        Icon(Icons.Rounded.Search, contentDescription = "Search on provider", tint = Color.White, modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(SheetCard)
-                            .clickable {
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        AppleHeaderCircleButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "Close",
+                            onClick = {
                                 haptics.play(Haptic.SheetClose)
                                 onDismiss()
                             },
-                    ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(18.dp))
-                    }
-                }
+                        )
+                    },
+                )
 
                 Spacer(Modifier.height(14.dp))
+                HorizontalDivider(color = SheetDivider, thickness = 0.5.dp)
+                Spacer(Modifier.height(14.dp))
+
                 SwitchStatusBanner(switchState)
 
                 if (switchState is ProviderSwitchState.Working) {
-                    TextButton(onClick = { ProviderSwitchManager.cancel() }) {
-                        Text("Cancel", color = Color.White.copy(alpha = 0.8f), fontFamily = SFProDisplay)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = { ProviderSwitchManager.cancel() }) {
+                            Text("Cancel Switch", color = AppleRed, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
+
+                AppleSectionHeaderRow(
+                    title = "ACTIVE PROVIDERS",
+                    trailing = if (providers.isNotEmpty()) "${providers.size} ready" else null,
+                )
 
                 if (providers.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(SheetCard)
+                            .background(SheetGroup)
+                            .border(0.6.dp, SheetCardBorder, RoundedCornerShape(18.dp))
                             .padding(16.dp),
                     ) {
                         Text(
-                            text = "No enabled streaming providers found. Enable one in Sources / Modules.",
+                            text = "No enabled streaming providers found. Enable one in Sources or Modules.",
                             color = SheetMuted,
                             fontFamily = SFProDisplay,
-                            fontSize = 13.sp,
+                            fontSize = 13.5.sp,
                         )
                     }
                 } else {
-                    providers.forEach { source ->
-                        val options = remember(source.configId, source.kind) {
-                            ProviderSwitchManager.availableQualityOptions(source)
-                        }
-                        val activeLabel = selectedQuality[source.configId] ?: options.firstOrNull()?.first
-                        val isCurrent = currentSourceName.contains(source.displayName, ignoreCase = true)
-                        val isBusy = (switchState as? ProviderSwitchState.Working)?.providerId == source.configId
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(SheetGroup)
+                            .border(0.6.dp, SheetCardBorder, RoundedCornerShape(18.dp)),
+                    ) {
+                        providers.forEachIndexed { index, source ->
+                            val options = remember(source.configId, source.kind) {
+                                ProviderSwitchManager.availableQualityOptions(source)
+                            }
+                            val activeLabel = selectedQuality[source.configId] ?: options.firstOrNull()?.first
+                            val isCurrent = currentSourceName.contains(source.displayName, ignoreCase = true)
+                            val isBusy = (switchState as? ProviderSwitchState.Working)?.providerId == source.configId
 
-                        ProviderChoiceCard(
-                            source = source,
-                            isCurrent = isCurrent,
-                            busy = isBusy,
-                            options = options.map { it.first },
-                            selectedOption = activeLabel,
-                            onSelect = { label ->
-                                haptics.play(Haptic.Select)
-                                if (label != null) selectedQuality[source.configId] = label
-                                val chosenReq = options.firstOrNull { it.first == (label ?: activeLabel) }?.second
-                                    ?: options.first().second
-                                MusicPlayerState.switchCurrentTrackProvider(
-                                    providerId = source.configId,
-                                    request = chosenReq,
-                                    restartFromZero = false,
+                            ProviderChoiceRow(
+                                source = source,
+                                isCurrent = isCurrent,
+                                busy = isBusy,
+                                options = options.map { it.first },
+                                selectedOption = activeLabel,
+                                onSelect = { label ->
+                                    haptics.play(Haptic.Select)
+                                    if (label != null) selectedQuality[source.configId] = label
+                                    val chosenReq = options.firstOrNull { it.first == (label ?: activeLabel) }?.second
+                                        ?: options.first().second
+                                    MusicPlayerState.switchCurrentTrackProvider(
+                                        providerId = source.configId,
+                                        request = chosenReq,
+                                        restartFromZero = false,
+                                    )
+                                },
+                            )
+                            if (index < providers.lastIndex) {
+                                HorizontalDivider(
+                                    color = SheetDivider,
+                                    thickness = 0.5.dp,
+                                    modifier = Modifier.padding(start = 66.dp),
                                 )
-                            },
-                        )
-                        Spacer(Modifier.height(8.dp))
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+                    AppleSectionHeaderRow(title = "MANUAL LOOKUP")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(SheetGroup)
+                            .border(0.6.dp, SheetCardBorder, RoundedCornerShape(18.dp))
+                            .clickable {
+                                haptics.play(Haptic.Tap)
+                                onOpenSearch()
+                            }
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(SheetSurface),
+                        ) {
+                            Icon(Icons.Rounded.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "Search Song on Provider",
+                                color = Color.White,
+                                fontFamily = SFProDisplay,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.5.sp,
+                            )
+                            Text(
+                                text = "Pick an exact match across active catalogs",
+                                color = SheetMuted,
+                                fontFamily = SFProDisplay,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = SheetMuted, modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -323,8 +399,15 @@ fun ProviderSearchSheet(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 20.dp)
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.72f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                )
+                .imePadding()
+                .padding(horizontal = 14.dp, vertical = 18.dp)
                 .navigationBarsPadding(),
             contentAlignment = Alignment.BottomCenter,
         ) {
@@ -332,143 +415,178 @@ fun ProviderSearchSheet(
                 modifier = Modifier
                     .widthIn(max = 540.dp)
                     .fillMaxWidth()
-                    .heightIn(max = 680.dp)
+                    .heightIn(max = 700.dp)
                     .clip(RoundedCornerShape(28.dp))
                     .background(SheetBg)
-                    .border(1.dp, SheetBorder, RoundedCornerShape(28.dp))
-                    .padding(horizontal = 18.dp, vertical = 18.dp)
+                    .border(0.75.dp, SheetBorder, RoundedCornerShape(28.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {}
+                    .padding(horizontal = 18.dp)
+                    .padding(top = 10.dp, bottom = 18.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "Search on Provider",
-                            color = Color.White,
-                            fontFamily = SFProDisplay,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
-                        )
-                        Text(
-                            text = "Pick an exact match to play immediately",
-                            color = SheetMuted,
-                            fontFamily = SFProDisplay,
-                            fontSize = 12.5.sp,
-                        )
-                    }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(SheetCard)
-                            .clickable {
+                AppleSheetGrabber()
+                Spacer(Modifier.height(12.dp))
+                AppleTrackPopupHeader(
+                    artUrl = track.thumbnailUrl,
+                    title = "Search on Provider",
+                    subtitle = "Choose a matching track to switch live",
+                    trailing = {
+                        AppleHeaderCircleButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "Close",
+                            onClick = {
                                 haptics.play(Haptic.SheetClose)
                                 onDismiss()
                             },
-                    ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(18.dp))
-                    }
-                }
+                        )
+                    },
+                )
 
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(color = SheetDivider, thickness = 0.5.dp)
                 Spacer(Modifier.height(12.dp))
+
                 SwitchStatusBanner(switchState)
 
-                // Provider selector chips
+                if (providers.isNotEmpty()) {
+                    AppleSectionHeaderRow(title = "PROVIDER")
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
+                        providers.forEach { source ->
+                            val active = source.configId == selectedProviderId
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (active) Color.White else SheetSurface)
+                                    .border(
+                                        width = 0.6.dp,
+                                        color = if (active) Color.White else SheetCardBorder,
+                                        shape = RoundedCornerShape(50),
+                                    )
+                                    .clickable {
+                                        haptics.play(Haptic.Tick)
+                                        selectedProviderId = source.configId
+                                    }
+                                    .padding(horizontal = 13.dp),
+                            ) {
+                                Icon(
+                                    imageVector = sourceIcon(source.kind),
+                                    contentDescription = null,
+                                    tint = if (active) Color.Black else Color.White.copy(alpha = 0.8f),
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = source.displayName,
+                                    color = if (active) Color.Black else Color.White,
+                                    fontFamily = SFProDisplay,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.5.sp,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+
+                // Authentic iOS dark search field
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(SheetSurface)
+                        .border(0.6.dp, SheetCardBorder, RoundedCornerShape(13.dp))
+                        .padding(horizontal = 12.dp),
                 ) {
-                    providers.forEach { source ->
-                        val active = source.configId == selectedProviderId
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = SheetMuted, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = "Search song, artist, or album",
+                                color = SheetMuted,
+                                fontFamily = SFProDisplay,
+                                fontSize = 14.sp,
+                            )
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = Color.White,
+                                fontFamily = SFProDisplay,
+                                fontSize = 14.sp,
+                            ),
+                            cursorBrush = SolidColor(Color.White),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    submittedQuery = query.trim()
+                                    retryTick++
+                                    keyboard?.hide()
+                                },
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (query.isNotEmpty()) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .height(34.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(if (active) Color.White else SheetCard)
-                                .clickable {
-                                    haptics.play(Haptic.Tick)
-                                    selectedProviderId = source.configId
-                                }
-                                .padding(horizontal = 14.dp),
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.16f))
+                                .clickable { query = "" },
                         ) {
-                            Text(
-                                text = source.displayName,
-                                color = if (active) Color.Black else Color.White,
-                                fontFamily = SFProDisplay,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.5.sp,
-                                maxLines = 1,
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Clear",
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp),
                             )
                         }
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
-
-                // Search field
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(SheetCard)
-                        .padding(horizontal = 12.dp),
-                ) {
-                    Icon(Icons.Rounded.Search, contentDescription = null, tint = SheetMuted, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = Color.White,
-                            fontFamily = SFProDisplay,
-                            fontSize = 14.sp,
-                        ),
-                        cursorBrush = SolidColor(Color.White),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(
-                            onSearch = {
-                                submittedQuery = query.trim()
-                                retryTick++
-                                keyboard?.hide()
-                            },
-                        ),
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (query.isNotEmpty()) {
-                        Icon(
-                            Icons.Rounded.Close,
-                            contentDescription = "Clear",
-                            tint = SheetMuted,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clickable { query = "" },
-                        )
-                    }
-                }
-
                 Spacer(Modifier.height(14.dp))
+
+                AppleSectionHeaderRow(
+                    title = "RESULTS",
+                    trailing = when {
+                        searching -> "Searching…"
+                        results.isNotEmpty() -> "${results.size} matches"
+                        else -> null
+                    },
+                )
 
                 when {
                     searching -> {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 28.dp),
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(SheetGroup)
+                                .border(0.6.dp, SheetCardBorder, RoundedCornerShape(18.dp))
+                                .padding(vertical = 30.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             CircularProgressIndicator(
                                 color = Color.White,
                                 strokeWidth = 2.dp,
-                                modifier = Modifier.size(24.dp),
+                                modifier = Modifier.size(22.dp),
                             )
                         }
                     }
@@ -476,88 +594,233 @@ fun ProviderSearchSheet(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(SheetCard)
-                                .padding(16.dp),
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(SheetGroup)
+                                .border(0.6.dp, SheetCardBorder, RoundedCornerShape(18.dp))
+                                .padding(18.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = "No matching songs found on this provider.",
                                 color = SheetMuted,
                                 fontFamily = SFProDisplay,
-                                fontSize = 13.sp,
+                                fontSize = 13.5.sp,
                             )
                         }
                     }
                     else -> {
-                        results.forEach { candidate ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 8.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(SheetCard)
-                                    .clickable {
-                                        haptics.play(Haptic.Select)
-                                        MusicPlayerState.switchCurrentTrackProvider(
-                                            providerId = candidate.providerId,
-                                            overrideTrackId = candidate.trackId,
-                                            restartFromZero = true,
-                                        )
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                            ) {
-                                Box(
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(SheetGroup)
+                                .border(0.6.dp, SheetCardBorder, RoundedCornerShape(18.dp)),
+                        ) {
+                            results.forEachIndexed { idx, candidate ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color.White.copy(alpha = 0.08f)),
-                                    contentAlignment = Alignment.Center,
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            haptics.play(Haptic.Select)
+                                            MusicPlayerState.switchCurrentTrackProvider(
+                                                providerId = candidate.providerId,
+                                                overrideTrackId = candidate.trackId,
+                                                restartFromZero = true,
+                                            )
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
                                 ) {
-                                    if (!candidate.thumbnailUrl.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = candidate.thumbnailUrl,
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.size(44.dp),
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(SheetSurface)
+                                            .border(0.5.dp, SheetCardBorder, RoundedCornerShape(9.dp)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (!candidate.thumbnailUrl.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = candidate.thumbnailUrl,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.size(44.dp),
+                                            )
+                                        } else {
+                                            Icon(Icons.Rounded.MusicNote, null, tint = SheetMuted, modifier = Modifier.size(20.dp))
+                                        }
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = candidate.title,
+                                            color = Color.White,
+                                            fontFamily = SFProDisplay,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 14.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
-                                    } else {
-                                        Icon(Icons.Rounded.MusicNote, null, tint = SheetMuted, modifier = Modifier.size(20.dp))
+                                        Text(
+                                            text = buildString {
+                                                append(candidate.artists.ifBlank { candidate.providerName })
+                                                if (candidate.durationSec > 0L) {
+                                                    append(" • ")
+                                                    append(formatMusicDuration(candidate.durationSec))
+                                                }
+                                            },
+                                            color = SheetMuted,
+                                            fontFamily = SFProDisplay,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(SheetSurface),
+                                    ) {
+                                        Icon(Icons.Rounded.SwapHoriz, null, tint = Color.White, modifier = Modifier.size(16.dp))
                                     }
                                 }
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = candidate.title,
-                                        color = Color.White,
-                                        fontFamily = SFProDisplay,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = buildString {
-                                            append(candidate.artists.ifBlank { candidate.providerName })
-                                            if (candidate.durationSec > 0L) {
-                                                append(" • ")
-                                                append(formatMusicDuration(candidate.durationSec))
-                                            }
-                                        },
-                                        color = SheetMuted,
-                                        fontFamily = SFProDisplay,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                if (idx < results.lastIndex) {
+                                    HorizontalDivider(
+                                        color = SheetDivider,
+                                        thickness = 0.5.dp,
+                                        modifier = Modifier.padding(start = 70.dp),
                                     )
                                 }
-                                Icon(Icons.Rounded.SwapHoriz, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AppleSheetGrabber() {
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 36.dp, height = 4.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.34f)),
+        )
+    }
+}
+
+@Composable
+private fun AppleTrackPopupHeader(
+    artUrl: String?,
+    title: String,
+    subtitle: String,
+    trailing: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(46.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(SheetSurface)
+                .border(0.6.dp, SheetCardBorder, RoundedCornerShape(11.dp)),
+        ) {
+            if (!artUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = artUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(46.dp),
+                )
+            } else {
+                Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = SheetMuted, modifier = Modifier.size(20.dp))
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontFamily = SFProDisplay,
+                fontWeight = FontWeight.Bold,
+                fontSize = 20.sp,
+                letterSpacing = (-0.3).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                color = SheetMuted,
+                fontFamily = SFProDisplay,
+                fontSize = 12.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) { trailing() }
+    }
+}
+
+@Composable
+private fun AppleHeaderCircleButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(SheetSurface)
+            .border(0.5.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(17.dp))
+    }
+}
+
+@Composable
+private fun AppleSectionHeaderRow(
+    title: String,
+    trailing: String? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            color = SheetSectionLabel,
+            fontFamily = SFProDisplay,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp,
+            letterSpacing = 0.6.sp,
+        )
+        if (!trailing.isNullOrBlank()) {
+            Text(
+                text = trailing,
+                color = SheetMuted,
+                fontFamily = SFProDisplay,
+                fontWeight = FontWeight.Medium,
+                fontSize = 11.sp,
+            )
         }
     }
 }
@@ -574,13 +837,14 @@ private fun SwitchStatusBanner(state: ProviderSwitchState) {
                 .fillMaxWidth()
                 .padding(bottom = 12.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(SheetCard)
+                .background(SheetGroup)
+                .border(0.6.dp, SheetCardBorder, RoundedCornerShape(16.dp))
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
             when (state) {
                 is ProviderSwitchState.Working -> {
                     Text(
-                        text = "Switching to ${state.providerName}...",
+                        text = "Switching to ${state.providerName}…",
                         color = Color.White,
                         fontFamily = SFProDisplay,
                         fontWeight = FontWeight.Bold,
@@ -616,7 +880,7 @@ private fun SwitchStatusBanner(state: ProviderSwitchState) {
                 is ProviderSwitchState.Done -> {
                     Text(
                         text = "Now playing from ${state.providerName}",
-                        color = Color(0xFF30D158),
+                        color = AppleGreen,
                         fontFamily = SFProDisplay,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.5.sp,
@@ -631,7 +895,7 @@ private fun SwitchStatusBanner(state: ProviderSwitchState) {
                 is ProviderSwitchState.Failed -> {
                     Text(
                         text = "Couldn't switch to ${state.providerName}",
-                        color = Color(0xFFFF6961),
+                        color = AppleRed,
                         fontFamily = SFProDisplay,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.5.sp,
@@ -649,8 +913,15 @@ private fun SwitchStatusBanner(state: ProviderSwitchState) {
     }
 }
 
+private fun sourceIcon(kind: SourceKind): ImageVector = when (kind) {
+    SourceKind.HIRES -> Icons.Rounded.GraphicEq
+    SourceKind.YOUTUBE -> Icons.Rounded.Public
+    SourceKind.ADDON, SourceKind.CUSTOM_MODULE, SourceKind.MODULE -> Icons.Rounded.Extension
+    else -> Icons.Rounded.MusicNote
+}
+
 @Composable
-private fun ProviderChoiceCard(
+private fun ProviderChoiceRow(
     source: MusicSource,
     isCurrent: Boolean,
     busy: Boolean,
@@ -658,17 +929,9 @@ private fun ProviderChoiceCard(
     selectedOption: String?,
     onSelect: (String?) -> Unit,
 ) {
-    val icon = when (source.kind) {
-        SourceKind.HIRES -> Icons.Rounded.GraphicEq
-        SourceKind.YOUTUBE -> Icons.Rounded.Public
-        SourceKind.ADDON, SourceKind.CUSTOM_MODULE, SourceKind.MODULE -> Icons.Rounded.Extension
-        else -> Icons.Rounded.MusicNote
-    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(SheetCard)
             .clickable(enabled = !busy) { onSelect(null) }
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
@@ -677,10 +940,16 @@ private fun ProviderChoiceCard(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.08f)),
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(SheetSurface)
+                    .border(0.5.dp, if (isCurrent) AppleGreen.copy(alpha = 0.45f) else SheetCardBorder, RoundedCornerShape(11.dp)),
             ) {
-                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(
+                    imageVector = sourceIcon(source.kind),
+                    contentDescription = null,
+                    tint = if (isCurrent) AppleGreen else Color.White,
+                    modifier = Modifier.size(19.dp),
+                )
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -688,38 +957,61 @@ private fun ProviderChoiceCard(
                     text = source.displayName,
                     color = Color.White,
                     fontFamily = SFProDisplay,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     fontSize = 14.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (isCurrent) "Currently playing here" else "Tap to switch live",
-                    color = if (isCurrent) Color(0xFF30D158) else SheetMuted,
+                    text = if (isCurrent) "Active playback source" else "Tap to switch live",
+                    color = if (isCurrent) AppleGreen else SheetMuted,
                     fontFamily = SFProDisplay,
                     fontSize = 12.sp,
                 )
             }
             if (busy) {
                 CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+            } else if (isCurrent) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(AppleGreen.copy(alpha = 0.14f))
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                ) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = AppleGreen, modifier = Modifier.size(13.dp))
+                    Text(
+                        text = "Active",
+                        color = AppleGreen,
+                        fontFamily = SFProDisplay,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                    )
+                }
+            } else {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = SheetMuted, modifier = Modifier.size(20.dp))
             }
         }
         if (options.size > 1) {
             Spacer(Modifier.height(10.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .padding(start = 52.dp)
+                    .horizontalScroll(rememberScrollState()),
             ) {
                 options.forEach { label ->
                     val selected = label == selectedOption
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .height(28.dp)
+                            .height(27.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(if (selected) Color.White else Color.White.copy(alpha = 0.08f))
+                            .background(if (selected) Color.White else SheetSurface)
+                            .border(0.5.dp, if (selected) Color.White else SheetCardBorder, RoundedCornerShape(50))
                             .clickable(enabled = !busy) { onSelect(label) }
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = 11.dp),
                     ) {
                         Text(
                             text = label,

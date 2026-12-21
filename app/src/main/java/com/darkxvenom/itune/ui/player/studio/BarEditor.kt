@@ -223,7 +223,7 @@ fun BarEditor(
                             alpha = b * lerp(1f, 0.72f, dist)
                         }
                         .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xD91A1A20))
+                        .background(Color(0xEB08080A))
                         .border(
                             width = if (isSelected) 2.dp else 1.2.dp,
                             color = Color.White.copy(alpha = if (isSelected) 0.90f else 0.35f),

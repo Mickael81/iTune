@@ -103,7 +103,7 @@ private fun HostSheet(request: ModuleSheetRequest, sheet: SkinSheet, module: Act
     ModalBottomSheet(
         onDismissRequest = { ModuleSheets.close(request) },
         sheetState = sheetState,
-        containerColor = Color(0xFF16161A),
+        containerColor = Color.Black,
         contentColor = Color.White,
     ) {
         val context = rememberSheetContext(sheet, module, actions, close = { ModuleSheets.close(request) })

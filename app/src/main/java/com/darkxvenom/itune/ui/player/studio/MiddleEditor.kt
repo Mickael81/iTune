@@ -358,7 +358,7 @@ private fun MenuSlotEditRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xD91A1A1F))
+            .background(Color(0xEB08080A))
             .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),

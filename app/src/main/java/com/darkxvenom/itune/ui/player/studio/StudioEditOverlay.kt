@@ -430,7 +430,7 @@ private fun CoverEditor(
                                 alpha = coverAlpha * lerp(1f, 0.6f, dist)
                             }
                             .clip(RoundedCornerShape(28.dp))
-                            .background(Color(0xFF16161B))
+                            .background(Color.Black)
                             .border(
                                 width = if (selected) 2.dp else 1.2.dp,
                                 color = Color.White.copy(alpha = if (selected) 0.9f else 0.35f),

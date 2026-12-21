@@ -65,8 +65,8 @@ import com.darkxvenom.itune.modules.ModuleManager
 import com.darkxvenom.itune.ui.theme.LocalAppFontFamily
 import kotlinx.coroutines.launch
 
-private val SheetBg = Color(0xFF161618)
-private val TileBg = Color(0xFF232327)
+private val SheetBg = Color.Black
+private val TileBg = Color(0xFF121214)
 private val ProblemColor = Color(0xFFFF8A80)
 
 private sealed interface AddStep {

@@ -101,6 +101,7 @@ fun StudioSheets(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.56f * slide.value.coerceIn(0f, 1f)))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -116,10 +117,10 @@ fun StudioSheets(
                     alpha = p
                 }
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(Color(0xF5141418))
+                .background(Color.Black)
                 .border(
                     width = 0.75.dp,
-                    color = Color.White.copy(alpha = 0.12f),
+                    color = Color.White.copy(alpha = 0.14f),
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 )
                 .clickable(
@@ -130,44 +131,52 @@ fun StudioSheets(
                 .padding(top = 10.dp, bottom = navBottom + 16.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Drag handle pill matching screenshots
+                // Apple drag handle pill
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
-                        .width(42.dp)
+                        .width(36.dp)
                         .height(4.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.35f)),
+                        .background(Color.White.copy(alpha = 0.34f)),
                 )
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
 
                 val subtitle = when (sheet) {
-                    StudioSheet.CONTROLS -> "Controls"
-                    StudioSheet.SEEKBAR -> "Seek bar"
-                    StudioSheet.END_TIME -> "End timestamp"
+                    StudioSheet.CONTROLS -> "Playback Controls"
+                    StudioSheet.SEEKBAR -> "Seek Bar Style"
+                    StudioSheet.END_TIME -> "Time Display"
                     StudioSheet.MENU_SLOT -> {
-                        if (studio.sheetMenuSlot == FlagshipMenuLayout.SideSlot) "The button by the chevron"
-                        else "Menu button ${studio.sheetMenuSlot + 1}"
+                        if (studio.sheetMenuSlot == FlagshipMenuLayout.SideSlot) "Side Action Button"
+                        else "Action Button ${studio.sheetMenuSlot + 1}"
                     }
-                    StudioSheet.COVER_OPTIONS -> "Options for this cover"
+                    StudioSheet.COVER_OPTIONS -> "Player & Artwork"
                 }
 
                 Text(
-                    text = "What to change with",
+                    text = subtitle,
                     color = Color.White,
                     fontFamily = SFProDisplay,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
+                    fontSize = 20.sp,
+                    letterSpacing = (-0.3).sp,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = subtitle,
-                    color = Color.White.copy(alpha = 0.58f),
+                    text = "Tap an option to apply it live",
+                    color = Color(0xFF98989F),
                     fontFamily = SFProDisplay,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 13.sp,
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.5.dp)
+                        .background(Color.White.copy(alpha = 0.08f)),
+                )
+                Spacer(Modifier.height(14.dp))
 
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val maxListH = (maxHeight * 0.55f).coerceAtLeast(240.dp)
@@ -516,7 +525,8 @@ fun StudioSheets(
                         .fillMaxWidth()
                         .height(48.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
+                        .background(Color(0xFF1C1C1E))
+                        .border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape)
                         .clickable {
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             studio.closeSheet()
@@ -548,10 +558,10 @@ private fun StudioOptionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = if (selected) 0.12f else 0.06f))
+            .background(if (selected) Color(0xFF1C1C1E) else Color(0xFF121214))
             .border(
                 width = if (selected) 1.dp else 0.6.dp,
-                color = Color.White.copy(alpha = if (selected) 0.28f else 0.08f),
+                color = if (selected) Color.White.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.08f),
                 shape = RoundedCornerShape(18.dp),
             )
             .clickable(onClick = onClick)
@@ -560,14 +570,21 @@ private fun StudioOptionRow(
         Column(modifier = Modifier.weight(1f), content = content)
         if (!badge.isNullOrBlank()) {
             Spacer(Modifier.width(12.dp))
-            Text(
-                text = badge,
-                color = Color.White.copy(alpha = if (badge == "SELECTED") 0.65f else 0.45f),
-                fontFamily = SFProDisplay,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 10.sp,
-                letterSpacing = 0.6.sp,
-            )
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (badge == "SELECTED") Color.White else Color.White.copy(alpha = 0.10f))
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = badge,
+                    color = if (badge == "SELECTED") Color.Black else Color.White.copy(alpha = 0.72f),
+                    fontFamily = SFProDisplay,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.sp,
+                    letterSpacing = 0.5.sp,
+                )
+            }
         }
     }
 }
@@ -586,16 +603,17 @@ private fun StudioSwitchOptionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = 0.07f))
+            .background(Color(0xFF121214))
+            .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
             .clickable {
                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 onCheckedChange(!checked)
             }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, color = Color.White, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp)
-            Text(description, color = Color.White.copy(alpha = 0.55f), fontFamily = SFProDisplay, fontSize = 12.sp)
+            Text(description, color = Color(0xFF98989F), fontFamily = SFProDisplay, fontSize = 12.sp)
         }
         AppleGlassSwitch(
             checked = checked,
