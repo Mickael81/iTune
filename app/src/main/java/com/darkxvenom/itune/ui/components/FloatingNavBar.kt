@@ -57,6 +57,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -111,8 +112,27 @@ fun FloatingNavBar(
     includeNavigationBarPadding: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val dockHeight = 58.dp
-    val containerHeight = 66.dp
+    val settingsState by com.darkxvenom.itune.data.library.SettingsStore.state.collectAsState()
+    val activeModuleSkin by com.darkxvenom.itune.data.modules.ModuleStoreRepository.activeSkin.collectAsState()
+    val navStyle = settingsState.navBarStyle
+    val isModuleNav = navStyle == com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_MODULE
+    val isClassicNav = navStyle == com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_CLASSIC
+    val isCompactNav = navStyle == com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_COMPACT
+    val isMinimalNav = navStyle == com.darkxvenom.itune.data.library.SettingsStore.NAV_BAR_STYLE_MINIMAL
+    val showLabels = when {
+        isMinimalNav -> false
+        isModuleNav -> activeModuleSkin?.navBarShowLabels ?: settingsState.navBarShowLabels
+        else -> settingsState.navBarShowLabels
+    }
+    val dockHeight = when {
+        isModuleNav -> (activeModuleSkin?.navBarHeightDp ?: 58).dp
+        isCompactNav -> 50.dp
+        isMinimalNav -> 52.dp
+        isClassicNav -> 62.dp
+        else -> 58.dp
+    }
+    val containerHeight = dockHeight + 8.dp
+    val haptics = com.darkxvenom.itune.ui.artist.haptics.rememberHaptics()
 
     val density = LocalDensity.current
 
@@ -200,11 +220,16 @@ fun FloatingNavBar(
         modifier = modifier
             .fillMaxWidth()
             .then(if (includeNavigationBarPadding) Modifier.navigationBarsPadding() else Modifier)
-            .padding(bottom = 4.dp)
+            .padding(bottom = if (isClassicNav) 0.dp else 4.dp)
             .height(containerHeight)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = if (isClassicNav) 0.dp else 14.dp)
+            .then(
+                if (isClassicNav) {
+                    Modifier.background(Color(0xEE111114))
+                } else Modifier
+            ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (isClassicNav) 4.dp else 10.dp)
     ) {
         // Main Navigation Dock Area
         Box(
@@ -246,6 +271,7 @@ fun FloatingNavBar(
                                     val finalSlot = (dragFingerX / sWidth).toInt().coerceIn(0, tabCount - 1)
                                     isHolding = false
                                     hoveredIndex = finalSlot
+                                    haptics.play(com.darkxvenom.itune.ui.artist.haptics.Haptic.Select)
                                     currentOnTabSelected(NavTab.entries[finalSlot])
                                 } else {
                                     // Simple one-tap: IMMEDIATELY select tab, stay in normal resting shade!
@@ -443,7 +469,8 @@ fun FloatingNavBar(
                     iconRes = R.drawable.ic_nav_home,
                     isHighlighted = !isSearchActive && (if (isHolding) hoveredIndex == 0 else selectedTab == NavTab.HOME),
                     isHolding = isHolding,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    showLabel = showLabels,
                 )
 
                 AppleNavTabItem(
@@ -451,7 +478,8 @@ fun FloatingNavBar(
                     iconRes = R.drawable.ic_nav_new,
                     isHighlighted = !isSearchActive && (if (isHolding) hoveredIndex == 1 else selectedTab == NavTab.NEW),
                     isHolding = isHolding,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    showLabel = showLabels,
                 )
 
                 AppleNavTabItem(
@@ -459,7 +487,8 @@ fun FloatingNavBar(
                     iconRes = R.drawable.ic_nav_radio,
                     isHighlighted = !isSearchActive && (if (isHolding) hoveredIndex == 2 else selectedTab == NavTab.RADIO),
                     isHolding = isHolding,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    showLabel = showLabels,
                 )
 
                 AppleNavTabItem(
@@ -467,7 +496,8 @@ fun FloatingNavBar(
                     iconRes = R.drawable.ic_nav_library,
                     isHighlighted = !isSearchActive && (if (isHolding) hoveredIndex == 3 else selectedTab == NavTab.LIBRARY),
                     isHolding = isHolding,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    showLabel = showLabels,
                 )
             }
         }
@@ -505,7 +535,10 @@ fun FloatingNavBar(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
-                ) { onSearchClick() },
+                ) {
+                    haptics.play(com.darkxvenom.itune.ui.artist.haptics.Haptic.Tap)
+                    onSearchClick()
+                },
             contentAlignment = Alignment.Center
         ) {
             Column(
@@ -540,6 +573,7 @@ private fun AppleNavTabItem(
     iconRes: Int,
     isHighlighted: Boolean,
     isHolding: Boolean,
+    showLabel: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val targetColor = when {
@@ -568,23 +602,25 @@ private fun AppleNavTabItem(
                 painter = painterResource(id = iconRes),
                 contentDescription = label,
                 tint = contentColor,
-                modifier = Modifier.size(21.dp)
+                modifier = Modifier.size(if (showLabel) 21.dp else 23.dp)
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            @Suppress("DEPRECATION")
-            Text(
-                text = label,
-                color = contentColor,
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
-                fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium,
-                letterSpacing = (-0.2).sp,
-                style = TextStyle(
-                    platformStyle = PlatformTextStyle(
-                        includeFontPadding = false
+            if (showLabel) {
+                Spacer(modifier = Modifier.height(2.dp))
+                @Suppress("DEPRECATION")
+                Text(
+                    text = label,
+                    color = contentColor,
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium,
+                    letterSpacing = (-0.2).sp,
+                    style = TextStyle(
+                        platformStyle = PlatformTextStyle(
+                            includeFontPadding = false
+                        )
                     )
                 )
-            )
+            }
         }
     }
 }

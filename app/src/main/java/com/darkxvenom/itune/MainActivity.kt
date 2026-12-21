@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
         SettingsStore.ensureInit(this)
         com.darkxvenom.itune.data.tidal.TidalInstances.init(this)
         com.darkxvenom.itune.data.sources.SourceRegistry.init(this)
+        com.darkxvenom.itune.data.modules.ModuleStoreRepository.ensureInit(this)
         lifecycleScope.launch(Dispatchers.IO) {
             com.darkxvenom.itune.data.tidal.TidalInstances.refresh()
         }
@@ -191,6 +192,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val isTv = remember { TvDeviceUtils.isTv(this@MainActivity) }
+            val appHaptics = com.darkxvenom.itune.ui.artist.haptics.rememberHaptics()
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalHapticFeedback provides appHaptics,
+            ) {
             ITuneTheme(appFont = settingsState.appFont) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -403,6 +408,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
             }
         }
     }

@@ -1134,6 +1134,67 @@ object MusicPlayerState : Player.Listener {
         }
     }
 
+    /** Hot-swaps the currently playing track's stream to a specific provider (and optional track match/quality). */
+    fun switchCurrentTrackProvider(
+        providerId: String,
+        request: com.darkxvenom.itune.data.sources.StreamRequest = com.darkxvenom.itune.data.sources.SourceResolver.requestForNow(),
+        overrideTrackId: String? = null,
+        restartFromZero: Boolean = false,
+    ) {
+        val ctx = appContext ?: return
+        val track = currentTrack ?: return
+        if (SettingsStore.state.value.offlineMode) {
+            Toast.makeText(ctx, ctx.getString(R.string.toast_offline_mode_cannot_upgrade_quality), Toast.LENGTH_SHORT).show()
+            return
+        }
+        com.darkxvenom.itune.data.sources.ProviderSwitchManager.switchTo(
+            track = track,
+            providerId = providerId,
+            request = request,
+            overrideTrackId = overrideTrackId,
+            restartFromZero = restartFromZero,
+        ) { result, resetPos ->
+            if (currentTrack?.id != track.id) return@switchTo
+            val stream = result.stream
+            val srcName = result.source.displayName
+            exoPlayer?.let { player ->
+                val resumeAt = if (resetPos) 0L else player.currentPosition.coerceAtLeast(0L)
+                val wasPlaying = player.playWhenReady
+                val item = MediaItem.Builder()
+                    .setMediaId(track.id)
+                    .setUri(Uri.parse(stream.url))
+                    .setMediaMetadata(
+                        MediaMetadata.Builder()
+                            .setTitle(track.title)
+                            .setArtist(track.artists)
+                            .setAlbumTitle(track.album)
+                            .setArtworkUri((track.thumbnailUrl?.highQualityThumbnail() ?: track.thumbnailUrl)?.let(Uri::parse))
+                            .build()
+                    )
+                    .build()
+                player.setMediaItem(item, resumeAt)
+                player.prepare()
+                player.setPlaybackSpeed(if (holdingFast) 2f else playbackSpeed)
+                player.playWhenReady = wasPlaying
+            }
+            com.darkxvenom.itune.audio.StreamTraceStore.put(
+                track.id,
+                com.darkxvenom.itune.audio.StreamTrace(
+                    source = srcName,
+                    quality = result.qualitySummary,
+                    steps = result.steps,
+                ),
+            )
+            if (result.source.kind == com.darkxvenom.itune.data.sources.SourceKind.JIOSAAVN) {
+                com.darkxvenom.itune.data.saavn.SaavnQuality.set(track.id, com.darkxvenom.itune.data.saavn.SaavnStatus.HIGH_QUALITY)
+            } else {
+                com.darkxvenom.itune.data.saavn.SaavnQuality.clear(track.id)
+            }
+            MusicCacheManager.cacheStream(track, stream.url, source = srcName, replaceExisting = true)
+            Toast.makeText(ctx, "Switched to $srcName • ${result.qualitySummary}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     /**
      * 3-dot menu → "Upgrade Quality". Runs through every enabled source in priority order one by one.
      * As soon as an upgraded stream is found, it stops extracting, seamlessly switches playback at the

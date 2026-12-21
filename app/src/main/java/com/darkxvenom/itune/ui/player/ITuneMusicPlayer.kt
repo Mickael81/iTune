@@ -2580,6 +2580,31 @@ fun ITuneMusicPlayer(
                 .fillMaxSize()
                 .zIndex(90f),
         )
+
+        // ── 13. Live Provider Switch & Search Sheets ──
+        val providerSheetRequest by com.darkxvenom.itune.data.sources.ProviderSwitchManager.sheetRequest.collectAsStateWithLifecycle()
+        when (val req = providerSheetRequest) {
+            is com.darkxvenom.itune.data.sources.ProviderSheetRequest.Force -> {
+                ForceProviderSheet(
+                    track = req.track,
+                    onOpenSearch = {
+                        com.darkxvenom.itune.data.sources.ProviderSwitchManager.openSearchSheet(req.track)
+                    },
+                    onDismiss = {
+                        com.darkxvenom.itune.data.sources.ProviderSwitchManager.dismissSheet()
+                    },
+                )
+            }
+            is com.darkxvenom.itune.data.sources.ProviderSheetRequest.Search -> {
+                ProviderSearchSheet(
+                    track = req.track,
+                    onDismiss = {
+                        com.darkxvenom.itune.data.sources.ProviderSwitchManager.dismissSheet()
+                    },
+                )
+            }
+            null -> Unit
+        }
     }
 }
 

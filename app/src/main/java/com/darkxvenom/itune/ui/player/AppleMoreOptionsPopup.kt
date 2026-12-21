@@ -80,6 +80,8 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -820,6 +822,68 @@ fun AppleMoreOptionsPopup(
                                             }
                                         )
                                         PopupMenuDivider()
+
+                                        MorePopupVectorOptionRow(
+                                            icon = Icons.Rounded.SwapHoriz,
+                                            title = "Switch Provider",
+                                            onClick = {
+                                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                                val current = MusicPlayerState.currentTrack
+                                                onDismiss()
+                                                if (current != null) {
+                                                    com.darkxvenom.itune.data.sources.ProviderSwitchManager.openForceSheet(current)
+                                                }
+                                            }
+                                        )
+                                        PopupMenuDivider()
+
+                                        MorePopupVectorOptionRow(
+                                            icon = Icons.Rounded.Search,
+                                            title = "Search Song on Provider",
+                                            onClick = {
+                                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                                val current = MusicPlayerState.currentTrack
+                                                onDismiss()
+                                                if (current != null) {
+                                                    com.darkxvenom.itune.data.sources.ProviderSwitchManager.openSearchSheet(current)
+                                                }
+                                            }
+                                        )
+                                        PopupMenuDivider()
+
+                                        val moduleMenuActions by com.darkxvenom.itune.data.modules.ModuleStoreRepository.menuActions.collectAsState()
+                                        if (moduleMenuActions.isNotEmpty()) {
+                                            moduleMenuActions.forEach { modAction ->
+                                                MorePopupVectorOptionRow(
+                                                    icon = Icons.Rounded.MusicNote,
+                                                    title = modAction.title,
+                                                    onClick = {
+                                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                                        val current = MusicPlayerState.currentTrack
+                                                        onDismiss()
+                                                        if (current != null && modAction.urlTemplate.isNotBlank()) {
+                                                            val encodedTitle = java.net.URLEncoder.encode(current.title, "UTF-8")
+                                                            val encodedArtist = java.net.URLEncoder.encode(current.artists, "UTF-8")
+                                                            val url = modAction.urlTemplate
+                                                                .replace("{title}", encodedTitle)
+                                                                .replace("{artist}", encodedArtist)
+                                                                .replace("{id}", current.id)
+                                                            if (url.startsWith("https://") || url.startsWith("http://")) {
+                                                                runCatching {
+                                                                    context.startActivity(
+                                                                        android.content.Intent(
+                                                                            android.content.Intent.ACTION_VIEW,
+                                                                            android.net.Uri.parse(url),
+                                                                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    },
+                                                )
+                                                PopupMenuDivider()
+                                            }
+                                        }
 
                                         MorePopupVectorOptionRow(
                                             icon = Icons.AutoMirrored.Rounded.QueueMusic,

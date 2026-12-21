@@ -967,6 +967,11 @@ private fun StandbyNowPlayingPage(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
+                TrackCanvasOverlay(
+                    isPlaying = MusicPlayerState.isPlaying,
+                    previewMode = previewMode,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
 
@@ -1273,6 +1278,11 @@ private fun StandbyMusicTile(
                     } else {
                         Box(Modifier.fillMaxSize().background(Color(0xFF141417)))
                     }
+                    TrackCanvasOverlay(
+                        isPlaying = MusicPlayerState.isPlaying,
+                        previewMode = !live,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     Spacer(
                         Modifier
                             .fillMaxSize()

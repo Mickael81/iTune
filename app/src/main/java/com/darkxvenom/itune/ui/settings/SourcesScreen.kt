@@ -196,6 +196,7 @@ fun SourcesScreen(
     var remoteTracks by remember { mutableStateOf<List<MusicTrack>?>(null) }
     var remoteLoading by remember { mutableStateOf(false) }
     var remoteError by remember { mutableStateOf("") }
+    var showModulesHub by remember { mutableStateOf(false) }
 
     val activeCount = remember(configs) {
         configs.count { it.enabled }
@@ -204,6 +205,15 @@ fun SourcesScreen(
     val statusBarTop = stableStatusBarInsets().asPaddingValues().calculateTopPadding()
 
     BackHandler(onBack = onBack)
+
+    if (showModulesHub) {
+        com.darkxvenom.itune.ui.settings.modules.ModulesHubScreen(
+            hasMiniPlayer = hasMiniPlayer,
+            onBack = { showModulesHub = false },
+            modifier = modifier,
+        )
+        return
+    }
 
     Box(
         modifier = modifier
@@ -233,6 +243,45 @@ fun SourcesScreen(
                         lineHeight = 17.sp,
                         modifier = Modifier.padding(horizontal = 18.dp),
                     )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(SourcesCardGrey)
+                            .clickable {
+                                haptics.play(Haptic.Select)
+                                showModulesHub = true
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(SourcesIconContainerBg),
+                        ) {
+                            Icon(Icons.Rounded.Extension, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "Modules & Store",
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "Open store, look skins, custom players & local imports",
+                                color = AppleTextSecondary,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color(0xFF636366), modifier = Modifier.size(20.dp))
+                    }
                     Spacer(modifier = Modifier.height(16.dp))
                 }
 

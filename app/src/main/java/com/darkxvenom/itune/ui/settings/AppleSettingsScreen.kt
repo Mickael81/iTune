@@ -4566,6 +4566,46 @@ private fun buildSettingsSections(
                 checked = state.animatedArtwork,
                 onToggle = { onToggleBool(SettingsStore.KEY_ANIMATED_ARTWORK, it) },
             ),
+            SettingsEntry.Toggle(
+                id = "canvas_in_all_players",
+                title = "Canvas in All Players",
+                subtitle = "Enable animated cover art Canvas across Flagship, Turntable, Poster, Video, and Module players",
+                iconRes = R.drawable.ic_settings_animated_art,
+                keywords = listOf("canvas", "animated", "cover", "turntable", "poster", "video", "module"),
+                checked = state.canvasInAllPlayers,
+                onToggle = { onToggleBool(SettingsStore.KEY_CANVAS_IN_ALL_PLAYERS, it) },
+            ),
+            SettingsEntry.SegmentedToggle(
+                id = "nav_bar_style",
+                title = "Home Navigation Bar Style",
+                subtitle = when (state.navBarStyle) {
+                    SettingsStore.NAV_BAR_STYLE_COMPACT -> "Compact • Sleek pill bar with tighter height"
+                    SettingsStore.NAV_BAR_STYLE_CLASSIC -> "Classic • Full-width docked bottom bar"
+                    SettingsStore.NAV_BAR_STYLE_MINIMAL -> "Minimal • Icon-only floating dock"
+                    SettingsStore.NAV_BAR_STYLE_MODULE -> "Module • Styled by your active look module"
+                    else -> "Floating • Liquid glass pill dock with search orb"
+                },
+                iconRes = R.drawable.ic_settings_liquid_glass,
+                keywords = listOf("nav", "navbar", "navigation", "bar", "dock", "home", "module", "tabs"),
+                options = listOf(
+                    SettingsStore.NAV_BAR_STYLE_FLOATING,
+                    SettingsStore.NAV_BAR_STYLE_COMPACT,
+                    SettingsStore.NAV_BAR_STYLE_CLASSIC,
+                    SettingsStore.NAV_BAR_STYLE_MINIMAL,
+                    SettingsStore.NAV_BAR_STYLE_MODULE,
+                ),
+                selectedOption = state.navBarStyle,
+                onSelect = { onSelectString(SettingsStore.KEY_NAV_BAR_STYLE, it) },
+            ),
+            SettingsEntry.Toggle(
+                id = "nav_bar_show_labels",
+                title = "Show Nav Bar Labels",
+                subtitle = "Display tab text labels beneath navigation icons",
+                iconRes = R.drawable.ic_settings_liquid_glass,
+                keywords = listOf("nav", "navbar", "labels", "text", "icons"),
+                checked = state.navBarShowLabels,
+                onToggle = { onToggleBool(SettingsStore.KEY_NAV_BAR_SHOW_LABELS, it) },
+            ),
             SettingsEntry.Action(
                 id = "spotify_integration",
                 title = context.getString(R.string.settings_spotify_canvas_setup),
@@ -4632,26 +4672,42 @@ private fun buildSettingsSections(
                 selectedOption = state.playerType,
                 onSelect = { onSelectString(SettingsStore.KEY_PLAYER_TYPE, it) },
             ),
-            SettingsEntry.SegmentedToggle(
+            SettingsEntry.Picker(
                 id = "player_style",
                 title = context.getString(R.string.settings_player_style),
                 subtitle = when (state.playerStyle) {
                     SettingsStore.PLAYER_STYLE_SECONDARY -> "Secondary • Album-led player with a dedicated queue layout"
-                    SettingsStore.PLAYER_STYLE_PRIMARY -> "Primary • Current player layout (tap & hold player for all styles)"
-                    SettingsStore.PLAYER_STYLE_FLAGSHIP -> "Flagship • Ambient frost backdrop, own morphing mini player, lyrics & queue"
+                    SettingsStore.PLAYER_STYLE_PRIMARY -> "Primary • Current player layout (hold player for live studio)"
+                    SettingsStore.PLAYER_STYLE_FLAGSHIP -> "Flagship • Ambient frost backdrop, own mini player, lyrics & queue"
                     SettingsStore.PLAYER_STYLE_TURNTABLE -> "Turntable • Spinning vinyl platter & draggable tonearm"
+                    SettingsStore.PLAYER_STYLE_VIDEO -> "Video • Full-screen Canvas video & side lyrics pane"
                     SettingsStore.PLAYER_STYLE_IPOD -> "iPod • Interactive metallic shell & click wheel"
                     SettingsStore.PLAYER_STYLE_STANDBY -> "Standby • Dual-tile ambient display with clock & live lyrics"
                     SettingsStore.PLAYER_STYLE_STANDBY_CLOCK -> "Big Clock • Full-screen StandBy clocks & Always-On display"
                     SettingsStore.PLAYER_STYLE_POSTER -> "Poster • Editorial vinyl rim, progress ring & live word stage"
                     SettingsStore.PLAYER_STYLE_TIMELINE -> "Timeline • Playhead-split timestamps & minimalist transport"
                     SettingsStore.PLAYER_STYLE_LYRICS_STAGE -> "Lyrics Stage • Oversized word-by-word performance & timeline"
+                    SettingsStore.PLAYER_STYLE_MODULE -> "Module • Driven by your active installed look module"
                     else -> state.playerStyle
                 },
                 iconRes = R.drawable.ic_settings_liquid_glass,
-                keywords = listOf("player", "style", "primary", "secondary", "layout", "queue", "album", "controls"),
-                options = listOf(SettingsStore.PLAYER_STYLE_PRIMARY, SettingsStore.PLAYER_STYLE_SECONDARY),
-                selectedOption = state.playerStyle,
+                keywords = listOf("player", "style", "primary", "secondary", "flagship", "turntable", "video", "ipod", "standby", "poster", "timeline", "lyrics", "module"),
+                currentValue = state.playerStyle,
+                description = "Pick any player design. Every style keeps Primary & Secondary Dynamic/Static compatibility.",
+                options = listOf(
+                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_PRIMARY, "Original full player with Dynamic/Static modes"),
+                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_SECONDARY, "Album-led layout with live lyric strip"),
+                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_FLAGSHIP, "Ambient frost backdrop with full live studio"),
+                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_TURNTABLE, "Vinyl platter & draggable tonearm"),
+                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_VIDEO, "Full-screen Canvas video with lyrics pane"),
+                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_IPOD, "Classic metallic click-wheel experience"),
+                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_STANDBY, "Dual-tile clock & live lyrics nightstand"),
+                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_STANDBY_CLOCK, "Oversized ambient clock display"),
+                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_POSTER, "Circular editorial art & rim visualizer"),
+                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_TIMELINE, "Playhead-split minimalist layout"),
+                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_LYRICS_STAGE, "Oversized live lyrics performance stage"),
+                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_MODULE, "Custom layout from installed look module"),
+                ),
                 onSelect = { onSelectString(SettingsStore.KEY_PLAYER_STYLE, it) },
             ),
             SettingsEntry.Toggle(
@@ -4831,11 +4887,25 @@ private fun buildSettingsSections(
             SettingsEntry.Toggle(
                 id = "tactile_haptics",
                 title = context.getString(R.string.settings_tactile_haptics),
-                subtitle = context.getString(R.string.settings_subtle_pulse_feedback_across_player_controls),
+                subtitle = "Tap vibration & crisp tactile feedback (supports Android 5+ fallback)",
                 iconRes = R.drawable.ic_settings_haptics,
-                keywords = listOf("vibrate", "feedback", "touch", "haptic"),
+                keywords = listOf("vibrate", "feedback", "touch", "haptic", "vibration"),
                 checked = state.tactileHaptics,
                 onToggle = { onToggleBool(SettingsStore.KEY_TACTILE_HAPTICS, it) },
+            ),
+            SettingsEntry.SegmentedToggle(
+                id = "haptic_strength",
+                title = "Haptic Strength",
+                subtitle = if (state.hapticStrength == SettingsStore.HAPTIC_STRENGTH_STRONG) {
+                    "Strong • Punchy mechanical click on tap"
+                } else {
+                    "Gentle • Subtle light tick on tap"
+                },
+                iconRes = R.drawable.ic_settings_haptics,
+                keywords = listOf("vibrate", "strength", "gentle", "strong", "haptic", "intensity"),
+                options = listOf(SettingsStore.HAPTIC_STRENGTH_GENTLE, SettingsStore.HAPTIC_STRENGTH_STRONG),
+                selectedOption = state.hapticStrength,
+                onSelect = { onSelectString(SettingsStore.KEY_HAPTIC_STRENGTH, it) },
             ),
         ),
     ),

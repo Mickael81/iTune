@@ -158,21 +158,27 @@ private val StyleColumns: List<List<StyleCatalogItem>> = listOf(
         StyleCatalogItem(SettingsStore.PLAYER_STYLE_FLAGSHIP, "Flagship", "Ambient Frost & Own Lyrics/Queue", 1, 0, customizable = true),
     ),
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_TURNTABLE, "Turntable", "Vinyl Platter & Tonearm", 2, 0, customizable = false),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_TURNTABLE, "Turntable", "Vinyl Platter & Tonearm", 2, 0, customizable = true),
     ),
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_IPOD, "iPod", "Classic Click Wheel", 3, 0, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_VIDEO, "Video", "Full-Screen Canvas & Lyrics Pane", 3, 0, customizable = true),
     ),
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_STANDBY, "Standby", "Split Clocks & Live Lyrics", 4, 0, customizable = true),
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_STANDBY_CLOCK, "Big Clock", "Full-Screen StandBy Clocks", 4, 1, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_IPOD, "iPod", "Classic Click Wheel", 4, 0, customizable = true),
     ),
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_POSTER, "Poster", "Editorial Circle & Stage", 5, 0, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_STANDBY, "Standby", "Split Clocks & Live Lyrics", 5, 0, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_STANDBY_CLOCK, "Big Clock", "Full-Screen StandBy Clocks", 5, 1, customizable = true),
     ),
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_TIMELINE, "Timeline", "Playhead Split Screen", 6, 0, customizable = false),
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_LYRICS_STAGE, "Lyrics Stage", "Oversized Live Lyrics", 6, 1, customizable = false),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_POSTER, "Poster", "Editorial Circle & Stage", 6, 0, customizable = true),
+    ),
+    listOf(
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_TIMELINE, "Timeline", "Playhead Split Screen", 7, 0, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_LYRICS_STAGE, "Lyrics Stage", "Oversized Live Lyrics", 7, 1, customizable = true),
+    ),
+    listOf(
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_MODULE, "Module", "Installed Look Module Layout", 8, 0, customizable = true),
     ),
 )
 
@@ -360,33 +366,8 @@ fun Modifier.studioSheetLayer(controller: PlayerStudioController): Modifier = gr
     clip = true
 }
 
-@RequiresApi(Build.VERSION_CODES.S)
-private object Api31VibratorHelper {
-    fun getVibrator(context: Context): Vibrator? =
-        (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-}
-
-@Suppress("DEPRECATION")
 fun Context.playHoldRampHaptic() {
-    runCatching {
-        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Api31VibratorHelper.getVibrator(this)
-        } else {
-            getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        } ?: return
-        if (!vibrator.hasVibrator()) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl()) {
-            val steps = 8
-            val timings = LongArray(steps) { HoldRampMs / steps }
-            val amps = IntArray(steps) { i ->
-                val t = (i + 1f) / steps
-                (12 + 243 * t * t).toInt().coerceIn(1, 255)
-            }
-            vibrator.vibrate(VibrationEffect.createWaveform(timings, amps, -1))
-        } else {
-            vibrator.vibrate(28L)
-        }
-    }
+    com.darkxvenom.itune.ui.artist.haptics.Haptics.playHoldRamp(this, HoldRampMs)
 }
 
 fun Modifier.holdAnywhereToOpenSelector(
@@ -432,12 +413,14 @@ fun AlternatePlayerRouter(
     when (style) {
         SettingsStore.PLAYER_STYLE_FLAGSHIP -> FlagshipSelectorPreviewCard(modifier = modifier)
         SettingsStore.PLAYER_STYLE_TURNTABLE -> TurntablePlayerStyle(actions, modifier, previewMode)
+        SettingsStore.PLAYER_STYLE_VIDEO -> VideoPlayerStyle(actions, modifier, previewMode)
         SettingsStore.PLAYER_STYLE_IPOD -> IpodPlayerStyle(actions, modifier, previewMode)
         SettingsStore.PLAYER_STYLE_STANDBY -> StandbyTilesStyle(actions, modifier, previewMode)
         SettingsStore.PLAYER_STYLE_STANDBY_CLOCK -> StandbyBigClockStyle(actions, modifier, previewMode)
         SettingsStore.PLAYER_STYLE_POSTER -> PosterPlayerStyle(actions, modifier, previewMode)
         SettingsStore.PLAYER_STYLE_TIMELINE -> TimelinePlayerStyle(actions, modifier, previewMode)
         SettingsStore.PLAYER_STYLE_LYRICS_STAGE -> LyricsStagePlayerStyle(actions, modifier, previewMode)
+        SettingsStore.PLAYER_STYLE_MODULE -> ModulePlayerStyle(actions, modifier, previewMode)
         else -> FlagshipPreviewCard(secondary = style == SettingsStore.PLAYER_STYLE_SECONDARY, modifier = modifier)
     }
 }
@@ -447,51 +430,96 @@ fun FlagshipPreviewCard(
     secondary: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val settings by SettingsStore.state.collectAsStateWithLifecycle()
     val track = MusicPlayerState.currentTrack
     val artUrl = track?.thumbnailUrl?.highQualityThumbnail() ?: track?.thumbnailUrl
     val palette = rememberArtworkPalette(artUrl, dark = true, fallbackAccent = Color(0xFF3E4C63))
     val playing = MusicPlayerState.isPlaying
-    val pos = MusicPlayerState.positionMs
-    val dur = MusicPlayerState.durationMs.coerceAtLeast(1L)
-    val frac = (pos.toFloat() / dur).coerceIn(0f, 1f)
+    val livePosition = rememberLivePosition(animated = true, active = true)
+    val durationMs = rememberDurationMs()
+    val pos = livePosition.positionMs()
+    val frac = (pos.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    val isDynamic = !settings.playerType.equals("Static", ignoreCase = true)
+    val accent = if (settings.playerDynamicColoring) palette.accent else Color(0xFF4E5B70)
+    val corner = settings.coverCornerRadius.coerceIn(0, 36).dp
+    val fullScreenArt = settings.fullScreenCoverArt && !secondary
+    val traces by com.darkxvenom.itune.audio.StreamTraceStore.traces.collectAsStateWithLifecycle()
+    val qualityLabel = track?.let { traces[it.id]?.quality }?.takeIf { it.isNotBlank() } ?: "Audio"
+    val lyrics = MusicPlayerState.lyrics
+    val activeLine = remember(lyrics, pos / 400L) { lyrics.lastOrNull { it.timeMs <= pos }?.text }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF141418))
+            .background(if (isDynamic) Color(0xFF0E0E13) else Color(0xFF09090B))
             .graphicsLayer(),
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawRect(
-                Brush.verticalGradient(
-                    listOf(palette.accent.copy(alpha = 0.55f), Color(0xFF1A1920), Color(0xFF0A0A0C)),
-                ),
+        if (isDynamic) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawRect(
+                    Brush.verticalGradient(
+                        listOf(accent.copy(alpha = 0.68f), accent.copy(alpha = 0.24f), Color(0xFF0A0A0D)),
+                    ),
+                )
+            }
+        }
+        if (fullScreenArt && !artUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = artUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.14f),
+                            0.50f to Color.Black.copy(alpha = 0.34f),
+                            0.74f to Color.Black.copy(alpha = 0.80f),
+                            1f to Color.Black.copy(alpha = 0.96f),
+                        ),
+                    ),
             )
         }
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .padding(horizontal = 24.dp, vertical = 28.dp),
         ) {
-            Spacer(Modifier.height(10.dp))
+            // Grab handle matching real player
             Box(
-                modifier = Modifier
-                    .fillMaxWidth(if (secondary) 0.72f else 0.84f)
-                    .height(if (secondary) 190.dp else 240.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.08f)),
-            ) {
-                if (!artUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = artUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                Modifier
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.35f)),
+            )
+
+            if (!fullScreenArt) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(if (secondary) 0.78f else 0.90f)
+                        .height(if (secondary) 220.dp else 280.dp)
+                        .clip(RoundedCornerShape(corner))
+                        .background(Color.White.copy(alpha = 0.08f)),
+                ) {
+                    if (!artUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = artUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
+            } else {
+                Spacer(Modifier.weight(1f))
             }
+
             Column(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.weight(1f)) {
@@ -500,13 +528,13 @@ fun FlagshipPreviewCard(
                             color = Color.White,
                             fontFamily = SFProDisplay,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
+                            fontSize = 19.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = track?.artists.orEmpty(),
-                            color = Color.White.copy(alpha = 0.65f),
+                            color = Color.White.copy(alpha = 0.68f),
                             fontFamily = SFProDisplay,
                             fontWeight = FontWeight.Medium,
                             fontSize = 14.sp,
@@ -514,22 +542,96 @@ fun FlagshipPreviewCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Icon(Icons.Rounded.Favorite, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f)),
+                    ) {
+                        Icon(Icons.Rounded.Favorite, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
                 }
-                Spacer(Modifier.height(14.dp))
-                Canvas(Modifier.fillMaxWidth().height(5.dp)) {
-                    drawRoundRect(Color.White.copy(alpha = 0.25f), cornerRadius = CornerRadius(4f))
-                    drawRoundRect(Color.White, size = Size(size.width * frac, size.height), cornerRadius = CornerRadius(4f))
+
+                if (secondary && !activeLine.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = activeLine,
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontFamily = SFProDisplay,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                Spacer(Modifier.height(18.dp))
+
+                Spacer(Modifier.height(12.dp))
+                SeekBarTrack(
+                    style = SeekBarStyle.fromPref(settings.flagshipSeekBarStyle),
+                    fractionProvider = { frac },
+                    activeColor = Color.White,
+                    inactiveColor = Color.White.copy(alpha = 0.25f),
+                    animateWave = playing,
+                    clockRunning = playing,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(makeStyleTimeString(pos), color = Color.White.copy(alpha = 0.58f), fontFamily = SFProDisplay, fontSize = 10.5.sp)
+                    if (!settings.hideQualityTag) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text(qualityLabel, color = Color.White.copy(alpha = 0.85f), fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 9.5.sp)
+                        }
+                    }
+                    Text(makeStyleTimeString(durationMs), color = Color.White.copy(alpha = 0.58f), fontFamily = SFProDisplay, fontSize = 10.5.sp)
+                }
+
+                Spacer(Modifier.height(12.dp))
                 Row(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Rounded.SkipPrevious, null, tint = Color.White, modifier = Modifier.size(30.dp))
-                    Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(38.dp))
+                    Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(40.dp))
                     Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(30.dp))
+                }
+
+                if (!settings.hideVolumeBar) {
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.18f)),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(0.65f)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.85f)),
+                        )
+                    }
                 }
             }
         }
@@ -991,20 +1093,19 @@ private fun PlayerStyleCustomizeSheet(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.56f))
-            .clickable { onDismiss() },
+            .background(Color.Transparent),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 500.dp)
+                .widthIn(max = 520.dp)
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(Color(0xFF1C1C20))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(Color(0xE618181D))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 .clickable(enabled = false) {}
                 .navigationBarsPaddingSafe()
-                .padding(horizontal = 22.dp, vertical = 18.dp)
+                .padding(horizontal = 20.dp, vertical = 14.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -1439,8 +1540,120 @@ private fun PlayerStyleCustomizeSheet(
                         checked = state.posterVisualizer,
                         onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_POSTER_VISUALIZER, it) },
                     )
+                    CustomizeToggleRow(
+                        label = "Canvas Artwork",
+                        subtitle = "Play looping video covers in compatible styles",
+                        checked = state.canvasInAllPlayers && state.animatedArtwork,
+                        onToggle = {
+                            SettingsStore.setBoolean(context, SettingsStore.KEY_ANIMATED_ARTWORK, it)
+                            SettingsStore.setBoolean(context, SettingsStore.KEY_CANVAS_IN_ALL_PLAYERS, it)
+                        },
+                    )
+                }
+                SettingsStore.PLAYER_STYLE_VIDEO -> {
+                    CustomizeToggleRow(
+                        label = "Show Whole Video",
+                        subtitle = "Fit video with ambient glow instead of cropping",
+                        checked = state.videoModeWholeVideo,
+                        onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_VIDEO_MODE_WHOLE_VIDEO, it) },
+                    )
+                    CustomizeToggleRow(
+                        label = "Animated Artwork & Canvas",
+                        subtitle = "Play looping Canvas video when available",
+                        checked = state.animatedArtwork && state.canvasInAllPlayers,
+                        onToggle = {
+                            SettingsStore.setBoolean(context, SettingsStore.KEY_ANIMATED_ARTWORK, it)
+                            SettingsStore.setBoolean(context, SettingsStore.KEY_CANVAS_IN_ALL_PLAYERS, it)
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    CustomizeChipsRow(
+                        label = "Seek Bar Style",
+                        options = SeekBarStyle.entries.map { it.prefValue },
+                        displayOf = { SeekBarStyle.fromPref(it).displayName },
+                        selected = state.flagshipSeekBarStyle,
+                        onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_SEEK_BAR_STYLE, it) },
+                    )
+                }
+                SettingsStore.PLAYER_STYLE_MODULE -> {
+                    val skins = remember(state.activeModuleSkinId) {
+                        com.darkxvenom.itune.data.modules.ModuleStoreRepository.availableSkins()
+                    }
+                    val activeSkin = com.darkxvenom.itune.data.modules.ModuleStoreRepository.activeSkin.collectAsStateWithLifecycle().value
+                        ?: com.darkxvenom.itune.data.modules.ModuleStoreRepository.defaultBuiltInSkin
+                    CustomizeChipsRow(
+                        label = "Active Look Module",
+                        options = skins.map { it.id },
+                        displayOf = { id -> skins.firstOrNull { it.id == id }?.name ?: id },
+                        selected = activeSkin.id,
+                        onSelect = { com.darkxvenom.itune.data.modules.ModuleStoreRepository.selectActiveSkin(context, it) },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    CustomizeChipsRow(
+                        label = "Cover Shape",
+                        options = listOf("Rounded", "Edge", "Square", "Circle"),
+                        selected = activeSkin.coverShape,
+                        onSelect = {
+                            com.darkxvenom.itune.data.modules.ModuleStoreRepository.updateSkinSettings(
+                                context,
+                                activeSkin.copy(coverShape = it),
+                            )
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    CustomizeToggleRow(
+                        label = "Cover Ambient Glow",
+                        subtitle = "Tint background from the playing track artwork",
+                        checked = activeSkin.useCoverAmbient,
+                        onToggle = {
+                            com.darkxvenom.itune.data.modules.ModuleStoreRepository.updateSkinSettings(
+                                context,
+                                activeSkin.copy(useCoverAmbient = it),
+                            )
+                        },
+                    )
+                    CustomizeToggleRow(
+                        label = "Canvas Artwork",
+                        subtitle = "Allow animated Canvas inside module cover slot",
+                        checked = activeSkin.useCanvasArtwork,
+                        onToggle = {
+                            com.darkxvenom.itune.data.modules.ModuleStoreRepository.updateSkinSettings(
+                                context,
+                                activeSkin.copy(useCanvasArtwork = it),
+                            )
+                        },
+                    )
+                    CustomizeToggleRow(
+                        label = "Frosted Controls",
+                        subtitle = "Translucent glass surfaces behind buttons & lyrics",
+                        checked = activeSkin.frostedControls,
+                        onToggle = {
+                            com.darkxvenom.itune.data.modules.ModuleStoreRepository.updateSkinSettings(
+                                context,
+                                activeSkin.copy(frostedControls = it),
+                            )
+                        },
+                    )
+                    CustomizeToggleRow(
+                        label = "Center Song Info",
+                        subtitle = "Center title, artist, and live lyrics line",
+                        checked = activeSkin.centerAlignInfo,
+                        onToggle = {
+                            com.darkxvenom.itune.data.modules.ModuleStoreRepository.updateSkinSettings(
+                                context,
+                                activeSkin.copy(centerAlignInfo = it),
+                            )
+                        },
+                    )
                 }
                 else -> {
+                    CustomizeChipsRow(
+                        label = "Player Mode",
+                        options = listOf("Dynamic", "Static"),
+                        selected = state.playerType,
+                        onSelect = { SettingsStore.setString(context, SettingsStore.KEY_PLAYER_TYPE, it) },
+                    )
+                    Spacer(Modifier.height(10.dp))
                     CustomizeToggleRow(
                         label = "Dynamic Artwork Colors",
                         subtitle = "Extract vibrant cover hues for controls",
@@ -1452,6 +1665,35 @@ private fun PlayerStyleCustomizeSheet(
                         subtitle = "Blend artwork seamlessly into backdrop",
                         checked = state.fullScreenCoverArt,
                         onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_FULL_SCREEN_COVER_ART, it) },
+                    )
+                    CustomizeToggleRow(
+                        label = "Hide Quality Badge",
+                        subtitle = "Hide bitrate/lossless pill below seek bar",
+                        checked = state.hideQualityTag,
+                        onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_HIDE_QUALITY_TAG, it) },
+                    )
+                    CustomizeToggleRow(
+                        label = "Hide Volume Slider",
+                        subtitle = "Hide the bottom volume bar",
+                        checked = state.hideVolumeBar,
+                        onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_HIDE_VOLUME_BAR, it) },
+                    )
+                    CustomizeToggleRow(
+                        label = "Animated Artwork & Canvas",
+                        subtitle = "Play Canvas video loops in every compatible player",
+                        checked = state.animatedArtwork && state.canvasInAllPlayers,
+                        onToggle = {
+                            SettingsStore.setBoolean(context, SettingsStore.KEY_ANIMATED_ARTWORK, it)
+                            SettingsStore.setBoolean(context, SettingsStore.KEY_CANVAS_IN_ALL_PLAYERS, it)
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    CustomizeChipsRow(
+                        label = "Seek Bar Style",
+                        options = SeekBarStyle.entries.map { it.prefValue },
+                        displayOf = { SeekBarStyle.fromPref(it).displayName },
+                        selected = state.flagshipSeekBarStyle,
+                        onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_SEEK_BAR_STYLE, it) },
                     )
                 }
             }

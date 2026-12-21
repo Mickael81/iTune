@@ -493,6 +493,7 @@ fun PosterPlayerStyle(
                     center = Offset(0.13f, 0.06f),
                     radius = 1.14f,
                     unit = posterW,
+                    previewMode = previewMode,
                     modifier = Modifier.fillMaxWidth().height(posterW * 1.22f),
                 )
                 val bottomPad = navBottom + 28.dp
@@ -571,6 +572,7 @@ fun PosterPlayerStyle(
                     center = Offset(0.04f, 0.30f),
                     radius = 0.953f,
                     unit = posterH,
+                    previewMode = previewMode,
                     modifier = Modifier.fillMaxHeight().width(posterH),
                 )
                 Box(
@@ -821,6 +823,7 @@ private fun CirclePosterCover(
     center: Offset,
     radius: Float,
     unit: Dp,
+    previewMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -871,6 +874,11 @@ private fun CirclePosterCover(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            TrackCanvasOverlay(
+                isPlaying = MusicPlayerState.isPlaying,
+                previewMode = previewMode,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
@@ -932,6 +940,11 @@ fun TimelinePlayerStyle(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
+                    TrackCanvasOverlay(
+                        isPlaying = MusicPlayerState.isPlaying,
+                        previewMode = previewMode,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {

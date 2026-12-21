@@ -86,6 +86,13 @@ data class SettingsUiState(
     val timeSyncedLyrics: Boolean = true,
     val playerType: String = "Dynamic",
     val playerStyle: String = SettingsStore.PLAYER_STYLE_PRIMARY,
+    val videoModeWholeVideo: Boolean = false,
+    val activeModuleSkinId: String = "",
+    val canvasInAllPlayers: Boolean = true,
+    val navBarStyle: String = SettingsStore.NAV_BAR_STYLE_FLOATING,
+    val navBarShowLabels: Boolean = true,
+    val moduleCatalogUrls: String = "",
+    val moduleStoreAutoCheckUpdates: Boolean = true,
     val lyricsAnimationStyle: String = SettingsStore.LYRICS_ANIM_CLASSIC,
     val standbyClockFace: String = SettingsStore.STANDBY_CLOCK_BIG,
     val standbyNightTint: String = SettingsStore.STANDBY_TINT_ORANGE,
@@ -133,6 +140,7 @@ data class SettingsUiState(
     val playerSwipeDownAnywhere: Boolean = true,
     val playerSwipeUpFollows: Boolean = true,
     val tactileHaptics: Boolean = true,
+    val hapticStrength: String = SettingsStore.HAPTIC_STRENGTH_GENTLE,
     val cellularStreaming: String = "High Quality",
     val downloadOverWifiOnly: Boolean = true,
     val automaticDownloads: Boolean = false,
@@ -295,6 +303,23 @@ object SettingsStore {
     const val PLAYER_STYLE_POSTER = "Poster"
     const val PLAYER_STYLE_TIMELINE = "Timeline"
     const val PLAYER_STYLE_LYRICS_STAGE = "Lyrics Stage"
+    const val PLAYER_STYLE_VIDEO = "Video"
+    const val PLAYER_STYLE_MODULE = "Module"
+    const val KEY_VIDEO_MODE_WHOLE_VIDEO = "video_mode_whole_video"
+    const val KEY_ACTIVE_MODULE_SKIN_ID = "active_module_skin_id"
+    const val KEY_CANVAS_IN_ALL_PLAYERS = "canvas_in_all_players"
+    const val KEY_NAV_BAR_STYLE = "nav_bar_style"
+    const val KEY_NAV_BAR_SHOW_LABELS = "nav_bar_show_labels"
+    const val NAV_BAR_STYLE_FLOATING = "Floating"
+    const val NAV_BAR_STYLE_COMPACT = "Compact"
+    const val NAV_BAR_STYLE_CLASSIC = "Classic"
+    const val NAV_BAR_STYLE_MINIMAL = "Minimal"
+    const val NAV_BAR_STYLE_MODULE = "Module"
+    const val KEY_MODULE_CATALOG_URLS = "module_catalog_urls"
+    const val KEY_MODULE_STORE_AUTO_CHECK = "module_store_auto_check"
+    const val KEY_HAPTIC_STRENGTH = "haptic_strength"
+    const val HAPTIC_STRENGTH_GENTLE = "Gentle"
+    const val HAPTIC_STRENGTH_STRONG = "Strong"
     const val KEY_LYRICS_ANIMATION_STYLE = "lyrics_animation_style"
     const val LYRICS_ANIM_CLASSIC = "Classic"
     const val LYRICS_ANIM_APPLE = "Apple"
@@ -599,6 +624,10 @@ object SettingsStore {
             KEY_UPGRADE_CACHED -> cur.copy(upgradeCachedSongs = value)
             KEY_SOUND_CHECK -> cur.copy(soundCheck = value)
             KEY_ANIMATED_ARTWORK -> cur.copy(animatedArtwork = value)
+            KEY_CANVAS_IN_ALL_PLAYERS -> cur.copy(canvasInAllPlayers = value)
+            KEY_VIDEO_MODE_WHOLE_VIDEO -> cur.copy(videoModeWholeVideo = value)
+            KEY_NAV_BAR_SHOW_LABELS -> cur.copy(navBarShowLabels = value)
+            KEY_MODULE_STORE_AUTO_CHECK -> cur.copy(moduleStoreAutoCheckUpdates = value)
             KEY_CANVAS_OVER_CELLULAR -> cur.copy(canvasOverCellular = value)
             KEY_SPOTIFY_CANVAS_AUTO_HIDE -> cur.copy(spotifyCanvasAutoHide = value)
             KEY_PRIORITIZE_SPOTIFY_CANVAS -> cur.copy(prioritizeSpotifyCanvas = value)
@@ -695,6 +724,8 @@ object SettingsStore {
             KEY_APP_LANGUAGE -> AppLocaleManager.normalizeLanguageChoice(trimmed)
             KEY_SWITCH_STYLE -> normalizeSwitchStyle(trimmed)
             KEY_PLAYER_STYLE -> normalizePlayerStyle(trimmed)
+            KEY_NAV_BAR_STYLE -> normalizeNavBarStyle(trimmed)
+            KEY_HAPTIC_STRENGTH -> normalizeHapticStrength(trimmed)
             KEY_LYRICS_ANIMATION_STYLE -> normalizeLyricsAnimationStyle(trimmed)
             KEY_STANDBY_CLOCK_FACE -> normalizeStandbyClockFace(trimmed)
             KEY_STANDBY_NIGHT_TINT -> normalizeStandbyNightTint(trimmed)
@@ -716,6 +747,10 @@ object SettingsStore {
             KEY_PLAYER_TYPE -> cur.copy(playerType = if (normalized.equals("Static", ignoreCase = true)) "Static" else "Dynamic")
             KEY_SWITCH_STYLE -> cur.copy(switchStyle = normalized)
             KEY_PLAYER_STYLE -> cur.copy(playerStyle = normalized)
+            KEY_ACTIVE_MODULE_SKIN_ID -> cur.copy(activeModuleSkinId = normalized)
+            KEY_NAV_BAR_STYLE -> cur.copy(navBarStyle = normalized)
+            KEY_MODULE_CATALOG_URLS -> cur.copy(moduleCatalogUrls = value.trim())
+            KEY_HAPTIC_STRENGTH -> cur.copy(hapticStrength = normalized)
             KEY_LYRICS_ANIMATION_STYLE -> cur.copy(lyricsAnimationStyle = normalized)
             KEY_LYRICS_TRANSLATE_LANGUAGE -> cur.copy(lyricsTranslateLanguage = normalized)
             KEY_LYRICS_TRANSLATE_MODE -> cur.copy(lyricsTranslateMode = normalized)
@@ -944,8 +979,21 @@ object SettingsStore {
         value.equals(PLAYER_STYLE_POSTER, ignoreCase = true) -> PLAYER_STYLE_POSTER
         value.equals(PLAYER_STYLE_TIMELINE, ignoreCase = true) -> PLAYER_STYLE_TIMELINE
         value.equals(PLAYER_STYLE_LYRICS_STAGE, ignoreCase = true) -> PLAYER_STYLE_LYRICS_STAGE
+        value.equals(PLAYER_STYLE_VIDEO, ignoreCase = true) -> PLAYER_STYLE_VIDEO
+        value.equals(PLAYER_STYLE_MODULE, ignoreCase = true) -> PLAYER_STYLE_MODULE
         else -> PLAYER_STYLE_PRIMARY
     }
+
+    fun normalizeNavBarStyle(value: String): String = when {
+        value.equals(NAV_BAR_STYLE_COMPACT, ignoreCase = true) -> NAV_BAR_STYLE_COMPACT
+        value.equals(NAV_BAR_STYLE_CLASSIC, ignoreCase = true) -> NAV_BAR_STYLE_CLASSIC
+        value.equals(NAV_BAR_STYLE_MINIMAL, ignoreCase = true) -> NAV_BAR_STYLE_MINIMAL
+        value.equals(NAV_BAR_STYLE_MODULE, ignoreCase = true) -> NAV_BAR_STYLE_MODULE
+        else -> NAV_BAR_STYLE_FLOATING
+    }
+
+    fun normalizeHapticStrength(value: String): String =
+        if (value.equals(HAPTIC_STRENGTH_STRONG, ignoreCase = true)) HAPTIC_STRENGTH_STRONG else HAPTIC_STRENGTH_GENTLE
 
     fun normalizeLyricsAnimationStyle(value: String): String = when {
         value.equals(LYRICS_ANIM_APPLE, ignoreCase = true) ||
@@ -1154,6 +1202,13 @@ object SettingsStore {
             afterglowDuration = p.getString(KEY_AFTERGLOW_DURATION, "Off") ?: "Off",
             soundCheck = p.getBoolean(KEY_SOUND_CHECK, true),
             animatedArtwork = p.getBoolean(KEY_ANIMATED_ARTWORK, true),
+            canvasInAllPlayers = p.getBoolean(KEY_CANVAS_IN_ALL_PLAYERS, true),
+            videoModeWholeVideo = p.getBoolean(KEY_VIDEO_MODE_WHOLE_VIDEO, false),
+            activeModuleSkinId = p.getString(KEY_ACTIVE_MODULE_SKIN_ID, "") ?: "",
+            navBarStyle = normalizeNavBarStyle(p.getString(KEY_NAV_BAR_STYLE, NAV_BAR_STYLE_FLOATING) ?: NAV_BAR_STYLE_FLOATING),
+            navBarShowLabels = p.getBoolean(KEY_NAV_BAR_SHOW_LABELS, true),
+            moduleCatalogUrls = p.getString(KEY_MODULE_CATALOG_URLS, "") ?: "",
+            moduleStoreAutoCheckUpdates = p.getBoolean(KEY_MODULE_STORE_AUTO_CHECK, true),
             canvasOverCellular = p.getBoolean(KEY_CANVAS_OVER_CELLULAR, false),
             spotifySpdcToken = EncryptedAuthPrefs.getDecrypted(context, KEY_SPOTIFY_SPDC_TOKEN).orEmpty(),
             spotifyCanvasAutoHide = p.getBoolean(KEY_SPOTIFY_CANVAS_AUTO_HIDE, true),
@@ -1211,6 +1266,7 @@ object SettingsStore {
             playerSwipeDownAnywhere = p.getBoolean(KEY_PLAYER_SWIPE_DOWN_ANYWHERE, true),
             playerSwipeUpFollows = p.getBoolean(KEY_PLAYER_SWIPE_UP_FOLLOWS, true),
             tactileHaptics = p.getBoolean(KEY_TACTILE_HAPTICS, true),
+            hapticStrength = normalizeHapticStrength(p.getString(KEY_HAPTIC_STRENGTH, HAPTIC_STRENGTH_GENTLE) ?: HAPTIC_STRENGTH_GENTLE),
             cellularStreaming = p.getString(KEY_CELLULAR_STREAMING, "High Quality") ?: "High Quality",
             downloadOverWifiOnly = p.getBoolean(KEY_DOWNLOAD_WIFI_ONLY, true),
             automaticDownloads = p.getBoolean(KEY_AUTO_DOWNLOADS, false),

@@ -1804,6 +1804,30 @@ private fun SignalPipelinePage(
                 fontFamily = SFProDisplay,
             )
         }
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.White.copy(alpha = 0.08f))
+                .clickable {
+                    val current = track ?: com.darkxvenom.itune.backend.MusicPlayerState.currentTrack
+                    if (current != null) {
+                        com.darkxvenom.itune.data.sources.ProviderSwitchManager.openForceSheet(current)
+                    }
+                }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = "Switch Provider Live",
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = SFProDisplay,
+            )
+        }
     }
 }
 

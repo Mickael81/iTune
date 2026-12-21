@@ -248,6 +248,21 @@ internal fun PlayerStyleLivePreview(styleKey: String, settings: SettingsUiState)
             PreviewBar(62.dp, 6.5.dp, VisualBoneDim)
             PreviewBar(88.dp, 6.5.dp, VisualBoneDim)
         }
+        SettingsStore.PLAYER_STYLE_VIDEO -> Column(
+            verticalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.6f), Color(0xFF0A0A0C)))).padding(10.dp),
+        ) {
+            Box(Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(10.dp)).background(artBrush))
+            MiniNowPlayingFooter(accent = accent, showBadge = true, showVol = false)
+        }
+        SettingsStore.PLAYER_STYLE_MODULE -> Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.45f), Color(0xFF111116)))).padding(10.dp),
+        ) {
+            Box(Modifier.size(66.dp).clip(RoundedCornerShape(18.dp)).background(artBrush))
+            Spacer(Modifier.height(8.dp))
+            MiniNowPlayingFooter(accent = accent, showBadge = true, showVol = false)
+        }
         SettingsStore.PLAYER_STYLE_SECONDARY -> Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxSize().background(Color(0xFF202026)).padding(top = 10.dp),

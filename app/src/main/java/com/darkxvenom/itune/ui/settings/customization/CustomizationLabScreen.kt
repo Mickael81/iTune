@@ -137,12 +137,14 @@ private val PlayerStyleOptions = listOf(
     SettingsStore.PLAYER_STYLE_PRIMARY,
     SettingsStore.PLAYER_STYLE_SECONDARY,
     SettingsStore.PLAYER_STYLE_TURNTABLE,
+    SettingsStore.PLAYER_STYLE_VIDEO,
     SettingsStore.PLAYER_STYLE_IPOD,
     SettingsStore.PLAYER_STYLE_STANDBY,
     SettingsStore.PLAYER_STYLE_STANDBY_CLOCK,
     SettingsStore.PLAYER_STYLE_POSTER,
     SettingsStore.PLAYER_STYLE_TIMELINE,
     SettingsStore.PLAYER_STYLE_LYRICS_STAGE,
+    SettingsStore.PLAYER_STYLE_MODULE,
 )
 
 private val TopCardOptions = listOf(

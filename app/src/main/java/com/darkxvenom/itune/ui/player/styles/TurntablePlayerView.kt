@@ -816,6 +816,11 @@ fun TurntablePlayerStyle(
                                     .graphicsLayer { colorFilter = ColorFilter.colorMatrix(desatMatrix) },
                             )
                         }
+                        TrackCanvasOverlay(
+                            isPlaying = playing,
+                            previewMode = previewMode,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                 }
 
