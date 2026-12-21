@@ -14,6 +14,7 @@ package com.darkxvenom.itune.ui.player
 
 import androidx.compose.ui.res.stringResource
 import com.darkxvenom.itune.ui.aod.AlwaysOnDisplayManager
+import com.darkxvenom.itune.ui.player.capture.CaptureModeManager
 
 import android.Manifest
 import android.content.ClipData
@@ -82,6 +83,7 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -961,6 +963,17 @@ fun AppleMoreOptionsPopup(
                                         )
                                         PopupMenuDivider()
 
+                                        MorePopupVectorOptionRow(
+                                            icon = Icons.Rounded.Videocam,
+                                            title = "Capture Mode",
+                                            onClick = {
+                                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                                onDismiss()
+                                                CaptureModeManager.activate()
+                                            }
+                                        )
+                                        PopupMenuDivider()
+
                                         MorePopupOptionRow(
                                             iconRes = R.drawable.ic_menu_aod,
                                             title = "Always On Display",
@@ -1002,6 +1015,17 @@ fun AppleMoreOptionsPopup(
                                             }
                                         )
                                         PopupMenuDivider()
+                                        MorePopupVectorOptionRow(
+                                            icon = Icons.Rounded.Videocam,
+                                            title = "Capture Mode",
+                                            onClick = {
+                                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                                onDismiss()
+                                                CaptureModeManager.activate()
+                                            }
+                                        )
+                                        PopupMenuDivider()
+
                                         MorePopupOptionRow(
                                             iconRes = R.drawable.ic_menu_aod,
                                             title = "Always On Display",

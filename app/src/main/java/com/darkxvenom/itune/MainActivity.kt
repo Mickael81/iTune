@@ -63,6 +63,7 @@ import com.darkxvenom.itune.recognition.MusicRecognitionController
 import com.darkxvenom.itune.recognition.MusicRecognitionTileService
 import com.darkxvenom.itune.ui.aod.AlwaysOnDisplayManager
 import com.darkxvenom.itune.ui.aod.AppleAlwaysOnDisplayOverlay
+import com.darkxvenom.itune.ui.player.capture.AppleCaptureModeOverlay
 import com.darkxvenom.itune.ui.home.HomeScreen
 import com.darkxvenom.itune.ui.player.AppleVolumeManager
 import com.darkxvenom.itune.ui.player.AppleVolumeOverlay
@@ -406,6 +407,7 @@ class MainActivity : ComponentActivity() {
                             }
                             AppleVolumeOverlay()
                             AppleAlwaysOnDisplayOverlay()
+                            AppleCaptureModeOverlay()
                         }
                     }
                 }

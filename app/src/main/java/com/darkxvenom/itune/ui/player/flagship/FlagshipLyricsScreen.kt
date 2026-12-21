@@ -135,13 +135,14 @@ private const val ImmersiveDelayMs = 3_500L
 private const val IdleRecenterDelayMs = 3_500L
 private const val ScrollDirectionThresholdPx = 6L
 private const val RecenterDurationMs = 950
+internal const val FlagshipLyricsRecenterMs = RecenterDurationMs
 private const val LyricsActiveZoom = 1.06f
 
 private val LyricsFontSize = 32.sp
 private val LyricsLineHeight = 40.sp
 
-private val SmoothRecenterEasing = CubicBezierEasing(0.42f, 0f, 0.16f, 1f)
-private val BlurStageRadii = floatArrayOf(0f, 5f, 12f)
+internal val SmoothRecenterEasing = CubicBezierEasing(0.42f, 0f, 0.16f, 1f)
+internal val FlagshipBlurStageRadii = floatArrayOf(0f, 5f, 12f)
 
 private val SoftLightWhiteBoost = ColorFilter.colorMatrix(
     ColorMatrix(
@@ -169,12 +170,12 @@ private class FlagshipLyricsPadding : PaddingValues {
     override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = 0.dp
 }
 
-private enum class DuetSide {
+internal enum class DuetSide {
     START,
     END,
 }
 
-private sealed interface FlagshipLyricRow {
+internal sealed interface FlagshipLyricRow {
     val key: String
 
     data class Line(
@@ -207,7 +208,7 @@ private fun parseDuetLine(raw: String): Pair<String, DuetSide> {
     }
 }
 
-private fun findFlagshipActiveLyricIndex(lines: List<LyricsLine>, positionMs: Long): Int {
+internal fun findFlagshipActiveLyricIndex(lines: List<LyricsLine>, positionMs: Long): Int {
     if (lines.isEmpty()) return -1
     var lo = 0
     var hi = lines.lastIndex
@@ -224,7 +225,7 @@ private fun findFlagshipActiveLyricIndex(lines: List<LyricsLine>, positionMs: Lo
     return best
 }
 
-private fun buildFlagshipWordTimings(entry: LyricsLine, cleanText: String, endMs: Long): List<AirBeatsWordTimestamp> {
+internal fun buildFlagshipWordTimings(entry: LyricsLine, cleanText: String, endMs: Long): List<AirBeatsWordTimestamp> {
     if (entry.words.isNotEmpty()) {
         return entry.words.map { w ->
             AirBeatsWordTimestamp(
@@ -250,7 +251,7 @@ private fun buildFlagshipWordTimings(entry: LyricsLine, cleanText: String, endMs
     }
 }
 
-private fun buildFlagshipLyricRows(lines: List<LyricsLine>): List<FlagshipLyricRow> {
+internal fun buildFlagshipLyricRows(lines: List<LyricsLine>): List<FlagshipLyricRow> {
     if (lines.isEmpty()) return emptyList()
     val rows = ArrayList<FlagshipLyricRow>(lines.size + 6)
     if (lines.first().timeMs > InterludeGapMs) {
@@ -662,7 +663,7 @@ internal fun FlagshipLyricsScreen(
                                         val blurRadiusPx = if (isUnsynced || userScrolling || dist == 0) {
                                             0f
                                         } else {
-                                            BlurStageRadii[dist.coerceIn(0, BlurStageRadii.lastIndex)]
+                                            FlagshipBlurStageRadii[dist.coerceIn(0, FlagshipBlurStageRadii.lastIndex)]
                                         }
                                         val lineAlpha by animateFloatAsState(
                                             targetValue = when {
@@ -741,7 +742,7 @@ internal fun FlagshipLyricsScreen(
 }
 
 @Composable
-private fun FlagshipLyricLineItem(
+internal fun FlagshipLyricLineItem(
     entry: LyricsLine,
     cleanText: String,
     duetSide: DuetSide,
@@ -760,6 +761,11 @@ private fun FlagshipLyricLineItem(
     scale: Float,
     blurEffect: androidx.compose.ui.graphics.RenderEffect?,
     onClick: () -> Unit,
+    fontSize: androidx.compose.ui.unit.TextUnit = LyricsFontSize,
+    lineHeight: androidx.compose.ui.unit.TextUnit = LyricsLineHeight,
+    horizontalPadding: Dp = FlagshipHeaderArtX,
+    verticalPadding: Dp = 10.dp,
+    baseTextAlpha: Float = 0.42f,
 ) {
     val textAlign = if (duetSide == DuetSide.END) TextAlign.End else TextAlign.Start
     val originX = if (duetSide == DuetSide.END) 1f else 0f
@@ -767,8 +773,8 @@ private fun FlagshipLyricLineItem(
     val lineStyle = TextStyle(
         fontFamily = SFProDisplay,
         fontWeight = FontWeight.Bold,
-        fontSize = LyricsFontSize,
-        lineHeight = LyricsLineHeight,
+        fontSize = fontSize,
+        lineHeight = lineHeight,
         letterSpacing = (-0.5).sp,
         textAlign = textAlign,
     ).withLetterMotionFeatures(motionSpec.risesWords)
@@ -779,7 +785,7 @@ private fun FlagshipLyricLineItem(
 
     val lineModifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = FlagshipHeaderArtX, vertical = 10.dp)
+        .padding(horizontal = horizontalPadding, vertical = verticalPadding)
         .then(if (softLight) Modifier.onPlaced { rowCoords[0] = it } else Modifier)
         .graphicsLayer {
             scaleX = scale
@@ -840,7 +846,7 @@ private fun FlagshipLyricLineItem(
                 buildFlagshipWordTimings(baseEntry, displayText, endMs)
             }
             val activeAmplitude = remember { { 1f } }
-            val mutedBase = remember { ColorProducer { Color.White.copy(alpha = 0.42f) } }
+            val mutedBase = remember(baseTextAlpha) { ColorProducer { Color.White.copy(alpha = baseTextAlpha) } }
             AppleKaraokeSweepText(
                 text = displayText,
                 words = words,
@@ -848,8 +854,8 @@ private fun FlagshipLyricLineItem(
                 waveAmplitudeProvider = activeAmplitude,
                 baseColor = mutedBase,
                 highlightColor = Color.White,
-                fontSize = LyricsFontSize,
-                lineHeight = LyricsLineHeight,
+                fontSize = fontSize,
+                lineHeight = lineHeight,
                 fontFamily = SFProDisplay,
                 highBloom = motionSpec.shaded,
                 textAlign = textAlign,
@@ -930,7 +936,7 @@ private fun computeEdgeFadeMask(
 }
 
 @Composable
-private fun FlagshipInterludeDots(
+internal fun FlagshipInterludeDots(
     active: Boolean,
     startMs: Long,
     endMs: Long,

@@ -111,6 +111,10 @@ object AlwaysOnDisplayManager {
     private fun checkIdleTimeout() {
         if (!isAppForeground) return
         if (_isActive.value) return
+        if (com.darkxvenom.itune.ui.player.capture.CaptureModeManager.isActive.value) {
+            lastInteractionTimeMs = System.currentTimeMillis()
+            return
+        }
 
         val aodEnabled = SettingsStore.isAodEnabled()
         if (!aodEnabled) return

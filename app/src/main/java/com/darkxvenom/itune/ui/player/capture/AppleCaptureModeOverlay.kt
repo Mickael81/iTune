@@ -1,0 +1,1136 @@
+/*
+ * Copyright (C) 2026 DxV Studio ~~ Dark
+ *
+ * Originally created by DxV Studio ~~ Dark.
+ * Credits: DxV Studio, AirBeats, and Dark.
+ *
+ * This file is part of iTune and is licensed under the GNU General Public License v3.0 (GPL-3.0).
+ * Any copying, modification, or redistribution of this code must strictly comply with the
+ * terms of the project LICENSE file and retain full author credit.
+ */
+
+package com.darkxvenom.itune.ui.player.capture
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import android.provider.Settings
+import android.view.HapticFeedbackConstants
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.MediaStoreOutputOptions
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recorder
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoCapture
+import androidx.camera.video.VideoRecordEvent
+import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.EaseInOut
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cameraswitch
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Size
+import com.darkxvenom.itune.backend.MusicPlayerState
+import com.darkxvenom.itune.backend.MusicTrack
+import com.darkxvenom.itune.backend.formatMusicDuration
+import com.darkxvenom.itune.backend.highQualityThumbnail
+import com.darkxvenom.itune.backend.lyrics.LyricsTranslationHelper
+import com.darkxvenom.itune.data.library.SettingsStore
+import com.darkxvenom.itune.ui.player.SFProDisplay
+import com.darkxvenom.itune.ui.player.flagship.FlagshipBlurCache
+import com.darkxvenom.itune.ui.player.flagship.FlagshipInterludeDots
+import com.darkxvenom.itune.ui.player.flagship.FlagshipLyricLineItem
+import com.darkxvenom.itune.ui.player.flagship.FlagshipLyricRow
+import com.darkxvenom.itune.ui.player.flagship.FlagshipLyricsRecenterMs
+import com.darkxvenom.itune.ui.player.flagship.FollowArtworkAmbient
+import com.darkxvenom.itune.ui.player.flagship.SmoothRecenterEasing
+import com.darkxvenom.itune.ui.player.flagship.ToneAccent
+import com.darkxvenom.itune.ui.player.flagship.ToneDeep
+import com.darkxvenom.itune.ui.player.flagship.ToneSeamLeft
+import com.darkxvenom.itune.ui.player.flagship.buildFlagshipLyricRows
+import com.darkxvenom.itune.ui.player.flagship.findFlagshipActiveLyricIndex
+import com.darkxvenom.itune.ui.player.flagship.flagshipVerticalListFade
+import com.darkxvenom.itune.ui.player.flagship.rememberFlagshipAmbientColors
+import com.darkxvenom.itune.ui.player.styles.AppleLyricsStagger
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
+import dev.chrisbanes.haze.HazeProgressive
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private val CaptureLyricsBlurRadii = floatArrayOf(0f, 3.5f, 9f, 15f)
+private val CaptureLyricsFontSize = 27.sp
+private val CaptureLyricsLineHeight = 34.sp
+private val CaptureRed = Color(0xFFFF3B30)
+
+@Composable
+fun AppleCaptureModeOverlay(
+    modifier: Modifier = Modifier,
+) {
+    val active by CaptureModeManager.isActive.collectAsStateWithLifecycle()
+
+    AnimatedVisibility(
+        visible = active,
+        enter = fadeIn(tween(260, easing = FastOutSlowInEasing)),
+        exit = fadeOut(tween(220, easing = FastOutSlowInEasing)),
+        modifier = modifier,
+    ) {
+        val track = MusicPlayerState.currentTrack
+        CaptureModeContent(
+            track = track,
+            onDismiss = { CaptureModeManager.dismiss() },
+        )
+    }
+}
+
+@OptIn(ExperimentalHazeApi::class)
+@Composable
+private fun CaptureModeContent(
+    track: MusicTrack?,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var hasCameraPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    var hasAudioPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    var permissionRequestedOnce by remember { mutableStateOf(false) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { results ->
+        hasCameraPermission = results[Manifest.permission.CAMERA]
+            ?: (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+        hasAudioPermission = results[Manifest.permission.RECORD_AUDIO]
+            ?: (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+    }
+
+    LaunchedEffect(Unit) {
+        val camGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        hasCameraPermission = camGranted
+        hasAudioPermission = micGranted
+        if (!camGranted && !permissionRequestedOnce) {
+            permissionRequestedOnce = true
+            permissionLauncher.launch(
+                arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO),
+            )
+        }
+    }
+
+    var useFrontCamera by remember { mutableStateOf(true) }
+    var flipSpinTarget by remember { mutableFloatStateOf(0f) }
+    val flipRotation by animateFloatAsState(
+        targetValue = flipSpinTarget,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
+        label = "cameraFlipSpin",
+    )
+
+    var isRecording by remember { mutableStateOf(false) }
+    var elapsedSec by remember { mutableLongStateOf(0L) }
+    var savedUri by remember { mutableStateOf<Uri?>(null) }
+    var cameraError by remember { mutableStateOf<String?>(null) }
+
+    var previewView by remember { mutableStateOf<PreviewView?>(null) }
+    var videoCapture by remember { mutableStateOf<VideoCapture<Recorder>?>(null) }
+    var activeRecording by remember { mutableStateOf<Recording?>(null) }
+
+    fun stopActiveRecording() {
+        runCatching { activeRecording?.stop() }
+        activeRecording = null
+        isRecording = false
+    }
+
+    BackHandler {
+        if (isRecording) stopActiveRecording()
+        onDismiss()
+    }
+
+    DisposableEffect(Unit) {
+        val prevKeepScreenOn = view.keepScreenOn
+        view.keepScreenOn = true
+        onDispose {
+            view.keepScreenOn = prevKeepScreenOn
+            runCatching { activeRecording?.stop() }
+            activeRecording = null
+        }
+    }
+
+    // Live camera binding whenever permission or lens direction changes
+    LaunchedEffect(hasCameraPermission, useFrontCamera, previewView, lifecycleOwner) {
+        val pv = previewView
+        if (!hasCameraPermission || pv == null) return@LaunchedEffect
+
+        val future = ProcessCameraProvider.getInstance(context)
+        future.addListener(
+            {
+                runCatching {
+                    val provider = future.get()
+                    val preferred = if (useFrontCamera) {
+                        CameraSelector.DEFAULT_FRONT_CAMERA
+                    } else {
+                        CameraSelector.DEFAULT_BACK_CAMERA
+                    }
+                    val fallback = if (useFrontCamera) {
+                        CameraSelector.DEFAULT_BACK_CAMERA
+                    } else {
+                        CameraSelector.DEFAULT_FRONT_CAMERA
+                    }
+                    val selector = when {
+                        provider.hasCamera(preferred) -> preferred
+                        provider.hasCamera(fallback) -> fallback
+                        else -> null
+                    }
+                    if (selector == null) {
+                        cameraError = "No camera available on this device"
+                        return@runCatching
+                    }
+
+                    val preview = Preview.Builder().build().also {
+                        it.surfaceProvider = pv.surfaceProvider
+                    }
+                    val recorder = Recorder.Builder()
+                        .setQualitySelector(QualitySelector.from(Quality.HIGHEST))
+                        .build()
+                    val vc = VideoCapture.withOutput(recorder)
+
+                    provider.unbindAll()
+                    provider.bindToLifecycle(lifecycleOwner, selector, preview, vc)
+                    videoCapture = vc
+                    cameraError = null
+                }.onFailure { err ->
+                    cameraError = err.message ?: "Unable to start camera preview"
+                }
+            },
+            ContextCompat.getMainExecutor(context),
+        )
+    }
+
+    // Fallback ticking timer while recording (supplements MediaCodec recordedDurationNanos)
+    LaunchedEffect(isRecording) {
+        if (!isRecording) {
+            elapsedSec = 0L
+            return@LaunchedEffect
+        }
+        val startedAt = System.currentTimeMillis()
+        while (isActive && isRecording) {
+            val sec = ((System.currentTimeMillis() - startedAt) / 1000L).coerceAtLeast(0L)
+            if (sec > elapsedSec) elapsedSec = sec
+            delay(250L)
+        }
+    }
+
+    // Auto-hide saved confirmation pill after 4 seconds
+    LaunchedEffect(savedUri) {
+        if (savedUri != null) {
+            delay(4_000L)
+            savedUri = null
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun toggleRecording() {
+        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        if (isRecording) {
+            stopActiveRecording()
+            return
+        }
+        val vc = videoCapture
+        if (vc == null) {
+            Toast.makeText(context, "Camera initializing…", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val name = "iTune_Capture_${System.currentTimeMillis()}"
+        savedUri = null
+        val canWriteMediaStore = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+            PackageManager.PERMISSION_GRANTED
+        val pending = if (canWriteMediaStore) {
+            val contentValues = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/iTune Captures")
+                }
+            }
+            val outputOptions = MediaStoreOutputOptions.Builder(
+                context.contentResolver,
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            )
+                .setContentValues(contentValues)
+                .build()
+            vc.output.prepareRecording(context, outputOptions)
+        } else {
+            val outDir = java.io.File(
+                context.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES) ?: context.filesDir,
+                "Captures",
+            ).apply { mkdirs() }
+            val outFile = java.io.File(outDir, "$name.mp4")
+            vc.output.prepareRecording(context, FileOutputOptions.Builder(outFile).build())
+        }.apply {
+            if (hasAudioPermission) withAudioEnabled()
+        }
+        activeRecording = pending.start(ContextCompat.getMainExecutor(context)) { event ->
+            when (event) {
+                is VideoRecordEvent.Start -> {
+                    isRecording = true
+                    elapsedSec = 0L
+                }
+                is VideoRecordEvent.Status -> {
+                    val statSec = (event.recordingStats.recordedDurationNanos / 1_000_000_000L).coerceAtLeast(0L)
+                    if (statSec >= 0L) elapsedSec = statSec
+                }
+                is VideoRecordEvent.Finalize -> {
+                    isRecording = false
+                    activeRecording = null
+                    if (!event.hasError()) {
+                        savedUri = event.outputResults.outputUri
+                        Toast.makeText(context, "Saved capture to Gallery", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Recording ended (${event.error})", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    val rawArt = track?.thumbnailUrl?.highQualityThumbnail() ?: track?.thumbnailUrl
+    val ambientColors = rememberFlagshipAmbientColors()
+    FollowArtworkAmbient(ambientColors, rawArt)
+    val deepTone = ambientColors.tone(ToneDeep)
+    val accentTone = ambientColors.tone(ToneAccent)
+    val seamTone = ambientColors.tone(ToneSeamLeft)
+
+    val hazeState = remember { HazeState() }
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+    ) {
+        if (!hasCameraPermission) {
+            CapturePermissionScreen(
+                statusTop = statusTop,
+                onRequest = {
+                    if (permissionRequestedOnce) {
+                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                            PackageManager.PERMISSION_GRANTED
+                        if (!granted) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.fromParts("package", context.packageName, null),
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }.onFailure {
+                                permissionLauncher.launch(
+                                    arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO),
+                                )
+                            }
+                        }
+                    } else {
+                        permissionRequestedOnce = true
+                        permissionLauncher.launch(
+                            arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO),
+                        )
+                    }
+                },
+                onDismiss = onDismiss,
+            )
+            return@Box
+        }
+
+        // Layer 1: Full-screen live CameraX PreviewView in COMPATIBLE (TextureView) mode for blur support
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = hazeState),
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    PreviewView(ctx).apply {
+                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                        scaleType = PreviewView.ScaleType.FILL_CENTER
+                    }.also { previewView = it }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        // Subtle dark top scrim so status bar & top chrome remain legible over bright sky
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(statusTop + 84.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.36f), Color.Transparent),
+                    ),
+                ),
+        )
+
+        // Layer 2: Soft atmospheric bottom frosted blur + album art ambient gradient behind lyrics
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.60f)
+                .align(Alignment.BottomCenter)
+                .hazeEffect(state = hazeState) {
+                    tints = emptyList()
+                    blurRadius = 22.dp
+                    noiseFactor = 0f
+                    inputScale = HazeInputScale.Fixed(0.5f)
+                    progressive = HazeProgressive.verticalGradient(
+                        easing = EaseInOut,
+                        startIntensity = 0f,
+                        endIntensity = 1f,
+                    )
+                }
+                .background(
+                    Brush.verticalGradient(
+                        0.00f to Color.Transparent,
+                        0.18f to accentTone.copy(alpha = 0.16f),
+                        0.40f to seamTone.copy(alpha = 0.56f),
+                        0.68f to deepTone.copy(alpha = 0.84f),
+                        1.00f to Color.Black.copy(alpha = 0.86f),
+                    ),
+                ),
+        )
+
+        // Layer 3: Apple-style bottom content stage (Mini Album Row + Sing Lyrics + Record Shutter)
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            val topSpacerHeight = maxHeight * 0.485f
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = navBottom),
+            ) {
+                Spacer(modifier = Modifier.height(topSpacerHeight))
+
+                if (track != null) {
+                    // Mini Cover Art + Song Title & Artist Row (aligned cleanly with lyrics margin)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .shadow(10.dp, RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF1C1C1E))
+                                .border(0.6.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp)),
+                        ) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(rawArt)
+                                    .size(Size.ORIGINAL)
+                                    .crossfade(true)
+                                    .build(),
+                                contentDescription = track.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = track.title,
+                                color = Color.White,
+                                fontFamily = SFProDisplay,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.5.sp,
+                                lineHeight = 19.sp,
+                                letterSpacing = (-0.25).sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (track.artists.isNotBlank()) {
+                                Text(
+                                    text = track.artists,
+                                    color = Color.White.copy(alpha = 0.80f),
+                                    fontFamily = SFProDisplay,
+                                    fontWeight = FontWeight.Normal,
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 17.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Live Synced Apple Lyrics following exact animation, font, word sweep & progressive blur
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        CaptureModeLyricsList(
+                            track = track,
+                            isPlaying = MusicPlayerState.isPlaying,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+
+                // Bottom-centered Apple Capture Shutter / Stop Button
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp, bottom = 18.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppleCaptureShutterButton(
+                        isRecording = isRecording,
+                        onClick = { toggleRecording() },
+                    )
+                }
+            }
+        }
+
+        // Layer 4: Top Apple Chrome (Close X left, Dynamic ● 0:06 Timer center, Flip Camera right)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = statusTop + 12.dp, start = 18.dp, end = 18.dp)
+                .align(Alignment.TopCenter),
+        ) {
+            // Top-Left Close Button
+            CaptureFrostedIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = "Close Capture Mode",
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    if (isRecording) stopActiveRecording()
+                    onDismiss()
+                },
+                modifier = Modifier.align(Alignment.CenterStart),
+            )
+
+            // Top-Center Recording Indicator Pill (● 0:06) or Saved Toast Pill
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isRecording,
+                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.9f),
+                exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.9f),
+                modifier = Modifier.align(Alignment.Center),
+            ) {
+                CaptureRecordingTimerPill(elapsedSec = elapsedSec)
+            }
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !isRecording && savedUri != null,
+                enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.92f),
+                exit = fadeOut(tween(240)),
+                modifier = Modifier.align(Alignment.Center),
+            ) {
+                savedUri?.let { uri ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.64f))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                            .clickable {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW)
+                                            .setDataAndType(uri, "video/mp4")
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                                    )
+                                }
+                            }
+                            .padding(horizontal = 13.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = "Saved • View",
+                            color = Color.White,
+                            fontFamily = SFProDisplay,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+            }
+
+            // Top-Right Front / Back Camera Switch Button
+            CaptureFrostedIconButton(
+                icon = Icons.Rounded.Cameraswitch,
+                contentDescription = if (useFrontCamera) "Switch to Back Camera" else "Switch to Front Camera",
+                rotationZ = flipRotation,
+                alpha = if (isRecording) 0.55f else 1f,
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    if (isRecording) {
+                        Toast.makeText(context, "Stop recording to switch camera", Toast.LENGTH_SHORT).show()
+                    } else {
+                        flipSpinTarget += 180f
+                        useFrontCamera = !useFrontCamera
+                    }
+                },
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
+
+        if (cameraError != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = statusTop + 62.dp, start = 24.dp, end = 24.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = cameraError.orEmpty(),
+                    color = Color.White.copy(alpha = 0.88f),
+                    fontFamily = SFProDisplay,
+                    fontSize = 12.5.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CaptureRecordingTimerPill(elapsedSec: Long) {
+    val pulse = rememberInfiniteTransition(label = "recDotPulse")
+    val dotAlpha by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(750, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "recDotAlpha",
+    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.64f))
+            .border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(CaptureRed.copy(alpha = dotAlpha)),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = formatMusicDuration(elapsedSec),
+            color = Color.White,
+            style = TextStyle(
+                fontFamily = SFProDisplay,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.5.sp,
+                letterSpacing = 0.2.sp,
+                fontFeatureSettings = "tnum",
+            ),
+        )
+    }
+}
+
+@Composable
+private fun AppleCaptureShutterButton(
+    isRecording: Boolean,
+    onClick: () -> Unit,
+) {
+    val innerSize by animateDpAsState(
+        targetValue = if (isRecording) 26.dp else 58.dp,
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = 420f),
+        label = "captureShutterInnerSize",
+    )
+    val innerCorner by animateDpAsState(
+        targetValue = if (isRecording) 7.dp else 29.dp,
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = 420f),
+        label = "captureShutterCorner",
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(74.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.16f))
+            .border(3.5.dp, Color.White.copy(alpha = 0.92f), CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(innerSize)
+                .clip(RoundedCornerShape(innerCorner))
+                .background(CaptureRed),
+        )
+    }
+}
+
+@Composable
+private fun CaptureFrostedIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    rotationZ: Float = 0f,
+    alpha: Float = 1f,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(38.dp)
+            .graphicsLayer { this.alpha = alpha }
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.42f))
+            .border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer { this.rotationZ = rotationZ },
+        )
+    }
+}
+
+@Composable
+private fun CapturePermissionScreen(
+    statusTop: androidx.compose.ui.unit.Dp,
+    onRequest: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .padding(horizontal = 28.dp),
+    ) {
+        CaptureFrostedIconButton(
+            icon = Icons.Rounded.Close,
+            contentDescription = "Close",
+            onClick = onDismiss,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(top = statusTop + 12.dp),
+        )
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF141416))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Videocam,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(34.dp),
+                )
+            }
+            Spacer(modifier = Modifier.height(18.dp))
+            Text(
+                text = "Camera Access Required",
+                color = Color.White,
+                fontFamily = SFProDisplay,
+                fontWeight = FontWeight.Bold,
+                fontSize = 21.sp,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Allow iTune to access your camera so you can sing along with live Apple Lyrics in Capture Mode.",
+                color = Color.White.copy(alpha = 0.68f),
+                fontFamily = SFProDisplay,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .clickable(onClick = onRequest)
+                    .padding(horizontal = 26.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    text = "Allow Camera",
+                    color = Color.Black,
+                    fontFamily = SFProDisplay,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CaptureModeLyricsList(
+    track: MusicTrack,
+    isPlaying: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
+    val motionSpec = remember(settingsState.lyricsAnimationStyle) {
+        SettingsStore.lyricsMotionSpec(settingsState.lyricsAnimationStyle)
+    }
+    val lines = MusicPlayerState.lyrics.toList()
+    val offsetMs = MusicPlayerState.lyricsOffsetMs
+
+    val translationMap by LyricsTranslationHelper.currentSongTranslations.collectAsStateWithLifecycle()
+    val targetLang = settingsState.lyricsTranslateLanguage
+    LaunchedEffect(track.id, targetLang) {
+        if (track.id.isNotBlank() && !translationMap.containsKey(track.id)) {
+            LyricsTranslationHelper.getTranslationsForSong(view.context, track.id, targetLang)
+        }
+    }
+    val translatedLines = translationMap[track.id]
+    val alignedTranslations = remember(lines, translatedLines) {
+        LyricsTranslationHelper.alignTranslationsToLines(lines, translatedLines)
+    }
+    val isUnsynced = remember(lines) {
+        lines.size > 2 && lines.count { it.timeMs > 0L } <= 1
+    }
+
+    val clockMs = remember { mutableLongStateOf(MusicPlayerState.positionMs) }
+    LaunchedEffect(isPlaying, track.id) {
+        clockMs.longValue = MusicPlayerState.positionMs
+        if (!isPlaying) return@LaunchedEffect
+        var lastFrame = withFrameMillis { it }
+        var basePos = MusicPlayerState.positionMs
+        while (isActive) {
+            withFrameMillis { now ->
+                val dt = (now - lastFrame).coerceIn(0L, 120L)
+                lastFrame = now
+                basePos += dt
+                val playerPos = MusicPlayerState.positionMs
+                if (abs(playerPos - basePos) > 450L) basePos = playerPos
+                clockMs.longValue = basePos
+            }
+        }
+    }
+
+    val effectivePos by remember(offsetMs) {
+        derivedStateOf { (clockMs.longValue + offsetMs).coerceAtLeast(0L) }
+    }
+    val activeIndex by remember(lines, isUnsynced) {
+        derivedStateOf {
+            if (isUnsynced || lines.isEmpty()) -1 else findFlagshipActiveLyricIndex(lines, effectivePos)
+        }
+    }
+    val rows = remember(lines) { buildFlagshipLyricRows(lines) }
+    val rowOfLine = remember(rows, lines) {
+        IntArray(lines.size).also { map ->
+            rows.forEachIndexed { rowIdx, row -> if (row is FlagshipLyricRow.Line) map[row.index] = rowIdx }
+        }
+    }
+    val activeInterlude by remember(rows, isUnsynced) {
+        derivedStateOf {
+            if (isUnsynced) Int.MIN_VALUE
+            else rows.firstOrNull {
+                it is FlagshipLyricRow.Interlude && effectivePos in it.startMs..it.endMs
+            }?.let { (it as FlagshipLyricRow.Interlude).afterIndex } ?: Int.MIN_VALUE
+        }
+    }
+
+    val initialRow = remember(track.id) {
+        if (activeIndex in rowOfLine.indices) rowOfLine[activeIndex] else 0
+    }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialRow)
+    val stagger = remember(rows) { AppleLyricsStagger(rows.size + 1) }
+    LaunchedEffect(stagger, motionSpec.risesWords) {
+        if (motionSpec.risesWords) stagger.run()
+    }
+
+    val topPad = 2.dp
+    val topPadPx = with(LocalDensity.current) { topPad.toPx() }
+    LaunchedEffect(activeIndex, activeInterlude, rows.size, motionSpec.risesWords) {
+        if (rows.isEmpty()) return@LaunchedEffect
+        val targetRow = when {
+            activeInterlude != Int.MIN_VALUE ->
+                rows.indexOfFirst { it is FlagshipLyricRow.Interlude && it.afterIndex == activeInterlude }
+            activeIndex in rowOfLine.indices -> rowOfLine[activeIndex]
+            else -> -1
+        }
+        if (targetRow !in rows.indices) return@LaunchedEffect
+        val visibleItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetRow }
+        if (visibleItem != null) {
+            val delta = visibleItem.offset - topPadPx
+            if (abs(delta) > 6f) {
+                if (motionSpec.risesWords) {
+                    stagger.anchorRow = targetRow
+                    listState.scroll {
+                        var prev = 0f
+                        animate(
+                            initialValue = 0f,
+                            targetValue = delta,
+                            animationSpec = tween(durationMillis = FlagshipLyricsRecenterMs, easing = SmoothRecenterEasing),
+                        ) { value, _ ->
+                            val consumed = scrollBy(value - prev)
+                            prev += consumed
+                            if (consumed != 0f) {
+                                for (item in listState.layoutInfo.visibleItemsInfo) {
+                                    if (item.index > targetRow) {
+                                        stagger.holdBack(item.index, consumed * 0.35f)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    listState.animateScrollBy(
+                        value = delta,
+                        animationSpec = tween(durationMillis = FlagshipLyricsRecenterMs, easing = SmoothRecenterEasing),
+                    )
+                }
+            }
+        } else {
+            listState.animateScrollToItem(index = targetRow, scrollOffset = (-topPadPx).roundToInt())
+        }
+    }
+
+    val listCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    if (rows.isEmpty()) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            Text(
+                text = "Lyrics unavailable for this song",
+                color = Color.White.copy(alpha = 0.56f),
+                fontFamily = SFProDisplay,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+        return
+    }
+
+    LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(top = topPad, bottom = 72.dp),
+        modifier = modifier.flagshipVerticalListFade(
+            topFadeFraction = 0.03f,
+            bottomFadeStart = 0.52f,
+        ),
+    ) {
+        itemsIndexed(
+            items = rows,
+            key = { _, row -> row.key },
+        ) { rowIndex, row ->
+            when (row) {
+                is FlagshipLyricRow.Interlude -> {
+                    FlagshipInterludeDots(
+                        active = activeInterlude == row.afterIndex,
+                        startMs = row.startMs,
+                        endMs = row.endMs,
+                        positionProvider = { effectivePos },
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
+                    )
+                }
+                is FlagshipLyricRow.Line -> {
+                    val isCurrent = row.index == activeIndex
+                    val isPast = activeIndex >= 0 && row.index < activeIndex
+                    val dist = if (activeIndex < 0) 0 else abs(row.index - activeIndex)
+                    val blurRadiusPx = if (isUnsynced || dist == 0) {
+                        0f
+                    } else {
+                        CaptureLyricsBlurRadii[dist.coerceIn(0, CaptureLyricsBlurRadii.lastIndex)]
+                    }
+                    val lineAlpha by animateFloatAsState(
+                        targetValue = when {
+                            isUnsynced || isCurrent -> 1f
+                            isPast -> 0.22f
+                            dist == 1 -> 0.60f
+                            dist == 2 -> 0.34f
+                            else -> 0.16f
+                        },
+                        animationSpec = tween(durationMillis = 360),
+                        label = "captureLineAlpha",
+                    )
+                    val lineScale by animateFloatAsState(
+                        targetValue = when {
+                            isUnsynced -> 1f
+                            isCurrent -> 1.03f
+                            else -> 0.98f
+                        },
+                        animationSpec = spring(dampingRatio = 0.80f, stiffness = 360f),
+                        label = "captureLineScale",
+                    )
+                    val blurEffect = FlagshipBlurCache.get(blurRadiusPx, TileMode.Decal)
+                    val transText = alignedTranslations[row.index]
+
+                    FlagshipLyricLineItem(
+                        entry = row.entry,
+                        cleanText = row.cleanText,
+                        duetSide = row.duetSide,
+                        endMs = row.endMs,
+                        translation = transText,
+                        replaceOriginal = settingsState.lyricsReplaceOriginal && !transText.isNullOrBlank(),
+                        isCurrent = isCurrent,
+                        isUnsynced = isUnsynced,
+                        motionSpec = motionSpec,
+                        staggerLagProvider = { if (motionSpec.risesWords) stagger.lagOf(rowIndex) else 0f },
+                        positionProvider = { effectivePos },
+                        softLight = false,
+                        bottomFadeStart = 0.52f,
+                        listCoords = listCoords,
+                        alpha = lineAlpha,
+                        scale = lineScale,
+                        blurEffect = blurEffect,
+                        fontSize = CaptureLyricsFontSize,
+                        lineHeight = CaptureLyricsLineHeight,
+                        horizontalPadding = 24.dp,
+                        verticalPadding = 6.dp,
+                        baseTextAlpha = 0.46f,
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            MusicPlayerState.seekTo((row.entry.timeMs - offsetMs).coerceAtLeast(0L))
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
