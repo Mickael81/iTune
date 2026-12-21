@@ -120,6 +120,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
@@ -2215,8 +2216,12 @@ private fun SettingsAccountQuickSwitchRow(
             profiles.map { acc to it }
         }
     }
+    val pillSilver = Color(0xFFE2E2E8)
+    val pillSilverMuted = Color(0xFFB8B8C2)
+    val pillBorderMuted = Color(0xFF54545A)
+    val grayMatrix = remember { ColorMatrix().apply { setToSaturation(0f) } }
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = SettingsHorizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -2230,11 +2235,11 @@ private fun SettingsAccountQuickSwitchRow(
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(
-                        if (selected) AppleMusicRed.copy(alpha = 0.22f) else SettingsCardGrey,
+                        if (selected) Color(0xFF141417) else Color.Black,
                     )
                     .border(
-                        width = if (selected) 1.dp else 0.6.dp,
-                        color = if (selected) AppleMusicRed else Color.White.copy(alpha = 0.14f),
+                        width = if (selected) 1.1.dp else 0.75.dp,
+                        color = if (selected) pillSilver else pillBorderMuted,
                         shape = CircleShape,
                     )
                     .clickable { onSelect(acc, prof) }
@@ -2246,7 +2251,8 @@ private fun SettingsAccountQuickSwitchRow(
                     modifier = Modifier
                         .size(22.dp)
                         .clip(CircleShape)
-                        .background(Color.White),
+                        .background(Color(0xFF1C1C20))
+                        .border(0.6.dp, pillSilverMuted.copy(alpha = 0.45f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (!prof.avatar.isNullOrBlank()) {
@@ -2254,19 +2260,21 @@ private fun SettingsAccountQuickSwitchRow(
                             model = prof.avatar,
                             contentDescription = prof.name,
                             contentScale = ContentScale.Crop,
+                            colorFilter = ColorFilter.colorMatrix(grayMatrix),
                             modifier = Modifier.fillMaxSize().clip(CircleShape),
                         )
                     } else {
                         Image(
                             painter = painterResource(R.drawable.ic_google_logo),
                             contentDescription = null,
+                            colorFilter = ColorFilter.tint(pillSilver),
                             modifier = Modifier.size(13.dp),
                         )
                     }
                 }
                 Text(
                     text = prof.name.ifBlank { acc.name.ifBlank { "Account" } },
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = if (selected) Color(0xFFF2F2F7) else pillSilverMuted,
                     fontSize = 12.5.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
@@ -2279,15 +2287,15 @@ private fun SettingsAccountQuickSwitchRow(
             Row(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                    .background(Color.Black)
+                    .border(0.75.dp, pillSilverMuted.copy(alpha = 0.6f), CircleShape)
                     .clickable(onClick = onManageAll)
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = stringResource(R.string.ui_accounts),
-                    color = AppleMusicRed,
+                    color = pillSilver,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -4034,8 +4042,8 @@ internal fun SettingsModalFrame(
                     ) {}
                     .shadow(28.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black, spotColor = Color.Black)
                     .clip(RoundedCornerShape(22.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(0.75.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(22.dp)),
+                    .background(Color.Black)
+                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 content()

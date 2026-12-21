@@ -1444,7 +1444,7 @@ internal fun AiLanguageSelectorDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF1C1C1E))
+                .background(Color.Black)
                 .border(0.75.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(20.dp))
                 .padding(20.dp)
         ) {

@@ -1939,8 +1939,8 @@ private fun AccountActionMenuDialog(
                         interactionSource = remember { MutableInteractionSource() }
                     ) { /* absorb inner click */ }
                     .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF141416))
-                    .border(1.dp, Color(0xFF2C2C2E), RoundedCornerShape(22.dp))
+                    .background(Color.Black)
+                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
                     .padding(vertical = 18.dp, horizontal = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -2092,8 +2092,8 @@ private fun AccountRenameDialog(
                         interactionSource = remember { MutableInteractionSource() }
                     ) { /* absorb */ }
                     .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF141416))
-                    .border(1.dp, Color(0xFF2C2C2E), RoundedCornerShape(22.dp))
+                    .background(Color.Black)
+                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
                     .padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -2224,8 +2224,8 @@ private fun AccountDeleteConfirmDialog(
                         interactionSource = remember { MutableInteractionSource() }
                     ) { /* absorb */ }
                     .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF141416))
-                    .border(1.dp, Color(0xFF2C2C2E), RoundedCornerShape(22.dp))
+                    .background(Color.Black)
+                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
                     .padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {

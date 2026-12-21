@@ -819,7 +819,7 @@ private fun ChartRegionPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF1C1C1E),
+        containerColor = Color.Black,
         contentColor = Color.White
     ) {
         Column(

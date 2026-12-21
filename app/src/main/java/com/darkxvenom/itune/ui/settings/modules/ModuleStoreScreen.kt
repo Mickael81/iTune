@@ -148,7 +148,7 @@ internal fun ModuleStoreScreen(
             if (removing && entry != null) {
                 AlertDialog(
                     onDismissRequest = { removing = false },
-                    containerColor = Color(0xFF1C1C1E),
+                    containerColor = Color.Black,
                     title = { Text(stringResource(R.string.module_remove_title, module.name), color = Color.White, fontFamily = LocalAppFontFamily.current, fontWeight = FontWeight.Bold) },
                     text = { Text(stringResource(R.string.module_remove_body), color = PageSoft, fontFamily = LocalAppFontFamily.current) },
                     confirmButton = {

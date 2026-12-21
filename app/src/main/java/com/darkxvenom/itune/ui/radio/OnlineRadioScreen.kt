@@ -102,7 +102,7 @@ import com.darkxvenom.itune.ui.theme.AppleTextSecondary
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 private val RadioGroupSurface = Color(0xFF1C1C1E)
-private val RadioModalSurface = Color(0xFF1C1C1E)
+private val RadioModalSurface = Color.Black
 private val RadioGroupBorder = Color.White.copy(alpha = 0.08f)
 private val RadioDividerColor = Color.White.copy(alpha = 0.08f)
 

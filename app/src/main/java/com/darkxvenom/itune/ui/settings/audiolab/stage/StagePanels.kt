@@ -15,6 +15,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -260,7 +261,15 @@ internal fun StageAddDialog(
 ) {
     val fontFamily = LocalAppFontFamily.current
     Dialog(onDismissRequest = onDismiss) {
-        LabCard(padding = 16.dp) {
+        val cardShape = RoundedCornerShape(26.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(Color.Black)
+                .border(0.8.dp, Color.White.copy(alpha = 0.14f), cardShape)
+                .padding(16.dp),
+        ) {
             LabSectionLabel("Add to the room")
             Spacer(Modifier.height(6.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

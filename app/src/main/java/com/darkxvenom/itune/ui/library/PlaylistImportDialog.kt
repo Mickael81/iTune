@@ -258,7 +258,7 @@ internal fun PlaylistImportDialog(
                         spotColor = Color.Black,
                     )
                     .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF1E1E22))
+                    .background(Color.Black)
                     .border(
                         width = 0.75.dp,
                         color = Color.White.copy(alpha = 0.14f),
@@ -359,7 +359,7 @@ internal fun PlaylistImportDialog(
                                                     .clip(RoundedCornerShape(12.dp))
                                                     .background(
                                                         if (isSelected) SPOTIFY_GREEN.copy(alpha = 0.22f)
-                                                        else Color(0xFF141416),
+                                                        else Color(0xFF111113),
                                                     )
                                                     .border(
                                                         width = 1.dp,
@@ -412,8 +412,8 @@ internal fun PlaylistImportDialog(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = SPOTIFY_GREEN,
                                 unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
-                                focusedContainerColor = Color(0xFF141416),
-                                unfocusedContainerColor = Color(0xFF141416),
+                                focusedContainerColor = Color(0xFF111113),
+                                unfocusedContainerColor = Color(0xFF111113),
                                 focusedTextColor = Color.White,
                                 unfocusedTextColor = Color.White,
                             ),
@@ -456,7 +456,7 @@ internal fun PlaylistImportDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF141416))
+                                .background(Color(0xFF111113))
                                 .border(
                                     width = 0.8.dp,
                                     color = if (autoAddFutureSongs) SPOTIFY_GREEN.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f),
@@ -651,7 +651,7 @@ internal fun PlaylistImportDialog(
                                 .fillMaxWidth()
                                 .heightIn(max = 110.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF141416))
+                                .background(Color(0xFF111113))
                                 .padding(8.dp)
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(4.dp),

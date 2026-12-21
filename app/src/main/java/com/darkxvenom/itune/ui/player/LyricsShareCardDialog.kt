@@ -131,7 +131,7 @@ internal fun LyricsShareCardDialog(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier.fillMaxWidth().fillMaxHeight(.92f).padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(28.dp), color = Color(0xFF101112), tonalElevation = 0.dp,
+            shape = RoundedCornerShape(28.dp), color = Color.Black, tonalElevation = 0.dp,
         ) {
             Column(Modifier.fillMaxSize()) {
                 Row(

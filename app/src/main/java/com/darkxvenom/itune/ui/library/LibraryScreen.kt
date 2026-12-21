@@ -1007,7 +1007,7 @@ private fun LibraryLikedSongsMenuRow(
         Icon(
             imageVector = SfIcons.StarFill,
             contentDescription = stringResource(R.string.ui_liked_songs),
-            tint = LibraryCrimsonAccent,
+            tint = Color.White,
             modifier = Modifier.size(22.dp)
         )
 
@@ -1060,7 +1060,7 @@ private fun LibraryWrappersMenuRow(
         Icon(
             painter = painterResource(id = R.drawable.ic_itune_waves),
             contentDescription = "Wrappers",
-            tint = Color(0xFFFA2D48),
+            tint = Color.White,
             modifier = Modifier.size(22.dp),
         )
         Spacer(modifier = Modifier.width(17.dp))
@@ -1110,7 +1110,7 @@ private fun LibraryCachedSongsMenuRow(
         Icon(
             painter = painterResource(id = R.drawable.ic_settings_downloads),
             contentDescription = stringResource(R.string.ui_downloaded_cached),
-            tint = Color(0xFF007AFF),
+            tint = Color.White,
             modifier = Modifier.size(22.dp)
         )
 

@@ -111,7 +111,7 @@ internal fun PlaylistImportChoiceDialog(
                         spotColor = Color.Black,
                     )
                     .clip(RoundedCornerShape(24.dp))
-                    .background(Color(0xFF16161A))
+                    .background(Color.Black)
                     .border(
                         width = 0.8.dp,
                         color = Color.White.copy(alpha = 0.16f),

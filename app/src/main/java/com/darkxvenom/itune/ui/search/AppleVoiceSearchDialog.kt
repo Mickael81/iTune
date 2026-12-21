@@ -134,7 +134,7 @@ fun AppleVoiceOptionsDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFF1E1E20))
+                        .background(Color.Black)
                         .border(
                             width = 0.5.dp,
                             color = Color.White.copy(alpha = 0.12f),
@@ -199,7 +199,7 @@ fun AppleVoiceOptionsDialog(
                         .fillMaxWidth()
                         .height(52.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFF1E1E20))
+                        .background(Color.Black)
                         .border(
                             width = 0.5.dp,
                             color = Color.White.copy(alpha = 0.12f),
@@ -486,7 +486,7 @@ fun AppleVoiceSearchDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xF0050505))
+                .background(Color.Black)
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {

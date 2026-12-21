@@ -1960,7 +1960,7 @@ private fun IShareDialogShell(
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                     .shadow(28.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black, spotColor = Color.Black)
                     .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF1E1E22))
+                    .background(Color.Black)
                     .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

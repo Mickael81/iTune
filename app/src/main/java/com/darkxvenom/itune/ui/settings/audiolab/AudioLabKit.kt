@@ -969,7 +969,7 @@ internal fun PresetNameDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .clip(RoundedCornerShape(28.dp))
-                .background(Color(0xFF1C1C1E))
+                .background(Color.Black)
                 .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(28.dp))
                 .padding(20.dp),
         ) {

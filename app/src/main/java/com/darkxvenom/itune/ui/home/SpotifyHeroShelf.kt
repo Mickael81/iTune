@@ -394,12 +394,7 @@ private fun GlassMenu(
                 .width(236.dp)
                 .shadow(24.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(shape)
-                .background(
-                    Brush.linearGradient(
-                        0f to Color(0xD9505057),
-                        1f to Color(0xD9242428),
-                    ),
-                )
+                .background(Color.Black)
                 .border(
                     1.dp,
                     Brush.linearGradient(

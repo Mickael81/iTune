@@ -50,8 +50,8 @@ import com.darkxvenom.itune.ui.theme.LocalAppFontFamily
 import kotlinx.coroutines.launch
 
 private val BrowserDone = Color(0xFF3A3A3A)
-private val SheetBg = Color(0xFF18181B)
-private val SheetRowBg = Color(0xFF242428)
+private val SheetBg = Color.Black
+private val SheetRowBg = Color(0xFF111113)
 
 internal class PendingUpdate(
     val key: String,

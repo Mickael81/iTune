@@ -1017,7 +1017,7 @@ private fun SourceConfigDialog(
                         ) { /* absorb */ }
                         .shadow(32.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black, spotColor = Color.Black)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(SourcesCardGrey)
+                        .background(Color.Black)
                         .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
                         .padding(22.dp),
                 ) {
@@ -1298,7 +1298,7 @@ private fun AddSourceDialog(
                         ) { /* absorb */ }
                         .shadow(32.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black, spotColor = Color.Black)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(SourcesCardGrey)
+                        .background(Color.Black)
                         .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
                         .padding(22.dp),
                 ) {
@@ -1616,7 +1616,7 @@ private fun BrowseExtensionsDialog(
                         ) { /* absorb */ }
                         .shadow(32.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black, spotColor = Color.Black)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(SourcesCardGrey)
+                        .background(Color.Black)
                         .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
                         .padding(20.dp),
                 ) {
@@ -2061,7 +2061,7 @@ private fun RemoteLibraryDialog(
                         ) { /* absorb */ }
                         .shadow(32.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black, spotColor = Color.Black)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(SourcesCardGrey)
+                        .background(Color.Black)
                         .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
                         .verticalScroll(rememberScrollState())
                         .padding(22.dp),
@@ -2308,7 +2308,7 @@ private fun RemoteTracksDialog(
                         ) { /* absorb */ }
                         .shadow(32.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black, spotColor = Color.Black)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(SourcesCardGrey)
+                        .background(Color.Black)
                         .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
                         .padding(22.dp),
                 ) {

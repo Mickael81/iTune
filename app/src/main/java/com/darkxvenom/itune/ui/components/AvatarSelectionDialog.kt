@@ -138,7 +138,7 @@ fun AvatarSelectionDialog(
                         spotColor = Color.Black
                     )
                     .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF1E1E22))
+                    .background(Color.Black)
                     .border(
                         width = 0.75.dp,
                         color = Color.White.copy(alpha = 0.14f),

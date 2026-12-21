@@ -183,7 +183,7 @@ internal fun ModuleCategoryScreen(
     removing?.let { entry ->
         AlertDialog(
             onDismissRequest = { removing = null },
-            containerColor = Color(0xFF1C1C1E),
+            containerColor = Color.Black,
             title = { Text(stringResource(R.string.module_remove_title, entry.name), color = Color.White, fontFamily = fontFamily, fontWeight = FontWeight.Bold) },
             text = { Text(stringResource(R.string.module_remove_body), color = PageSoftText, fontFamily = fontFamily) },
             confirmButton = {
@@ -202,7 +202,7 @@ internal fun ModuleCategoryScreen(
         var withModules by remember(pack.packId) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { removingPack = null },
-            containerColor = Color(0xFF1C1C1E),
+            containerColor = Color.Black,
             title = { Text(stringResource(R.string.module_remove_title, pack.name), color = Color.White, fontFamily = fontFamily, fontWeight = FontWeight.Bold) },
             text = {
                 Column {

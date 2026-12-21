@@ -107,7 +107,7 @@ fun HangingProfileIconsPopup(
                     .widthIn(min = 210.dp, max = 250.dp)
                     .shadow(18.dp, RoundedCornerShape(18.dp))
                     .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF1E1E22).copy(alpha = 0.94f))
+                    .background(Color.Black)
                     .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
                     .clickable(
                         indication = null,

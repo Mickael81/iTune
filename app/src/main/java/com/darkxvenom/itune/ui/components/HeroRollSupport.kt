@@ -1080,7 +1080,7 @@ internal fun HeroRollSelectPopup(
                 .padding(horizontal = 16.dp)
                 .navigationBarsPadding()
                 .clip(RoundedCornerShape(30.dp))
-                .background(Color(0xFF161618))
+                .background(Color.Black)
                 .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(30.dp))
                 .padding(vertical = 20.dp),
         ) {

@@ -12,6 +12,7 @@
 package com.darkxvenom.itune.ui.artist.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -67,14 +68,15 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
         value = null
         value = SongInfoRepository.load(song)
     }
-    val onSurface = MaterialTheme.colorScheme.onSurface
+    val onSurface = Color.White
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier
                 .width(ALERT_WIDTH)
                 .clip(RoundedCornerShape(ALERT_CORNER))
-                .background(MaterialTheme.colorScheme.surface),
+                .background(Color.Black)
+                .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(ALERT_CORNER)),
         ) {
             Column(
                 Modifier
@@ -153,7 +155,7 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
 
 @Composable
 private fun SongInfoRow(label: String, value: String?) {
-    val onSurface = MaterialTheme.colorScheme.onSurface
+    val onSurface = Color.White
     Row(
         Modifier
             .fillMaxWidth()

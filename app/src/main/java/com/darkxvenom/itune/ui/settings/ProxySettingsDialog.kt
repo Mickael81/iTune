@@ -119,7 +119,7 @@ fun ProxySettingsDialog(
                     ) { /* absorb clicks */ }
                     .shadow(32.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black, spotColor = Color.Black)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(Color(0xFF1C1C1E))
+                    .background(Color.Black)
                     .border(0.75.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
