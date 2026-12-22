@@ -13,13 +13,10 @@ package com.darkxvenom.itune.ui.player.capture
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.ContentValues
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
-import android.provider.MediaStore
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
@@ -31,7 +28,6 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileOutputOptions
-import androidx.camera.video.MediaStoreOutputOptions
 import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
 import androidx.camera.video.Recorder
@@ -87,7 +83,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -128,6 +127,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Size
+import com.darkxvenom.itune.audio.CaptureAudioTap
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.backend.MusicTrack
 import com.darkxvenom.itune.backend.formatMusicDuration
@@ -158,8 +158,14 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -219,6 +225,15 @@ private fun CaptureModeContent(
             ?: (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
         hasAudioPermission = results[Manifest.permission.RECORD_AUDIO]
             ?: (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+        if (pendingMicEnable) {
+            pendingMicEnable = false
+            if (hasAudioPermission) {
+                includeMic = true
+                Toast.makeText(context, "Audio: Song Music + Mic", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "Mic permission required for vocals", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -228,9 +243,7 @@ private fun CaptureModeContent(
         hasAudioPermission = micGranted
         if (!camGranted && !permissionRequestedOnce) {
             permissionRequestedOnce = true
-            permissionLauncher.launch(
-                arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO),
-            )
+            permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
         }
     }
 
@@ -243,6 +256,10 @@ private fun CaptureModeContent(
     )
 
     var isRecording by remember { mutableStateOf(false) }
+    var isFinalizing by remember { mutableStateOf(false) }
+    var finalizeProgress by remember { mutableFloatStateOf(0f) }
+    var includeMic by remember { mutableStateOf(false) }
+    var pendingMicEnable by remember { mutableStateOf(false) }
     var elapsedSec by remember { mutableLongStateOf(0L) }
     var savedUri by remember { mutableStateOf<Uri?>(null) }
     var cameraError by remember { mutableStateOf<String?>(null) }
@@ -251,8 +268,61 @@ private fun CaptureModeContent(
     var videoCapture by remember { mutableStateOf<VideoCapture<Recorder>?>(null) }
     var activeRecording by remember { mutableStateOf<Recording?>(null) }
 
+    val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
+    val motionSpec = remember(settingsState.lyricsAnimationStyle) {
+        SettingsStore.lyricsMotionSpec(settingsState.lyricsAnimationStyle)
+    }
+    val rawLines = MusicPlayerState.lyrics.toList()
+    val lyricsOffsetMs = MusicPlayerState.lyricsOffsetMs
+    val translationMap by LyricsTranslationHelper.currentSongTranslations.collectAsStateWithLifecycle()
+    val targetLang = settingsState.lyricsTranslateLanguage
+    LaunchedEffect(track?.id, targetLang) {
+        val tid = track?.id.orEmpty()
+        if (tid.isNotBlank() && !translationMap.containsKey(tid)) {
+            LyricsTranslationHelper.getTranslationsForSong(context, tid, targetLang)
+        }
+    }
+    val translatedLines = track?.id?.let { translationMap[it] }
+    val alignedTranslations = remember(rawLines, translatedLines) {
+        LyricsTranslationHelper.alignTranslationsToLines(rawLines, translatedLines)
+    }
+    val isUnsyncedLyrics = remember(rawLines) {
+        rawLines.size > 2 && rawLines.count { it.timeMs > 0L } <= 1
+    }
+
+    val rawArt = track?.thumbnailUrl?.highQualityThumbnail() ?: track?.thumbnailUrl
+    val ambientColors = rememberFlagshipAmbientColors()
+    FollowArtworkAmbient(ambientColors, rawArt)
+    val deepTone = ambientColors.tone(ToneDeep)
+    val accentTone = ambientColors.tone(ToneAccent)
+    val seamTone = ambientColors.tone(ToneSeamLeft)
+
+    val timelineSamples = remember { mutableListOf<CaptureTimeSample>() }
+    val liveLyricClockMs = remember { mutableLongStateOf(MusicPlayerState.positionMs) }
+    val recStartElapsedMs = remember { mutableLongStateOf(0L) }
+    val exportScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
+
+    LaunchedEffect(MusicPlayerState.isPlaying, track?.id) {
+        liveLyricClockMs.longValue = MusicPlayerState.positionMs
+        if (!MusicPlayerState.isPlaying) return@LaunchedEffect
+        var lastFrame = withFrameMillis { it }
+        var basePos = MusicPlayerState.positionMs
+        while (isActive) {
+            withFrameMillis { now ->
+                val dt = (now - lastFrame).coerceIn(0L, 120L)
+                lastFrame = now
+                basePos += dt
+                val playerPos = MusicPlayerState.positionMs
+                if (abs(playerPos - basePos) > 450L) basePos = playerPos
+                liveLyricClockMs.longValue = basePos
+            }
+        }
+    }
+
     fun stopActiveRecording() {
         runCatching { activeRecording?.stop() }
+        CaptureAudioTap.stopSession()
+        CaptureAudioTap.stopMicCapture()
         activeRecording = null
         isRecording = false
     }
@@ -268,6 +338,8 @@ private fun CaptureModeContent(
         onDispose {
             view.keepScreenOn = prevKeepScreenOn
             runCatching { activeRecording?.stop() }
+            CaptureAudioTap.stopSession()
+            CaptureAudioTap.stopMicCapture()
             activeRecording = null
         }
     }
@@ -327,17 +399,23 @@ private fun CaptureModeContent(
         )
     }
 
-    // Fallback ticking timer while recording (supplements MediaCodec recordedDurationNanos)
+    // Live timer + synchronized frame-by-frame lyric timeline capture while recording
     LaunchedEffect(isRecording) {
         if (!isRecording) {
             elapsedSec = 0L
             return@LaunchedEffect
         }
-        val startedAt = System.currentTimeMillis()
+        val startedAt = SystemClock.elapsedRealtime()
+        recStartElapsedMs.longValue = startedAt
+        timelineSamples.clear()
+        timelineSamples.add(CaptureTimeSample(0L, liveLyricClockMs.longValue))
         while (isActive && isRecording) {
-            val sec = ((System.currentTimeMillis() - startedAt) / 1000L).coerceAtLeast(0L)
-            if (sec > elapsedSec) elapsedSec = sec
-            delay(250L)
+            withFrameMillis {
+                val nowElapsed = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
+                val sec = nowElapsed / 1000L
+                if (sec > elapsedSec) elapsedSec = sec
+                timelineSamples.add(CaptureTimeSample(nowElapsed, liveLyricClockMs.longValue))
+            }
         }
     }
 
@@ -349,9 +427,12 @@ private fun CaptureModeContent(
         }
     }
 
-    @SuppressLint("MissingPermission")
     fun toggleRecording() {
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        if (isFinalizing) {
+            Toast.makeText(context, "Finalizing previous capture…", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (isRecording) {
             stopActiveRecording()
             return
@@ -361,38 +442,33 @@ private fun CaptureModeContent(
             Toast.makeText(context, "Camera initializing…", Toast.LENGTH_SHORT).show()
             return
         }
-        val name = "iTune_Capture_${System.currentTimeMillis()}"
         savedUri = null
-        val canWriteMediaStore = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
-            PackageManager.PERMISSION_GRANTED
-        val pending = if (canWriteMediaStore) {
-            val contentValues = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/iTune Captures")
-                }
-            }
-            val outputOptions = MediaStoreOutputOptions.Builder(
-                context.contentResolver,
-                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-            )
-                .setContentValues(contentValues)
-                .build()
-            vc.output.prepareRecording(context, outputOptions)
-        } else {
-            val outDir = java.io.File(
-                context.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES) ?: context.filesDir,
-                "Captures",
-            ).apply { mkdirs() }
-            val outFile = java.io.File(outDir, "$name.mp4")
-            vc.output.prepareRecording(context, FileOutputOptions.Builder(outFile).build())
-        }.apply {
-            if (hasAudioPermission) {
-                runCatching { withAudioEnabled() }
-            }
+        val ts = System.currentTimeMillis()
+        val workDir = File(context.cacheDir, "capture_work").apply { mkdirs() }
+        val rawFile = File(workDir, "raw_$ts.mp4")
+        val musicPcmFile = File(workDir, "music_$ts.pcm")
+        val micPcmFile = if (includeMic && hasAudioPermission) File(workDir, "mic_$ts.pcm") else null
+
+        val overlaySpec = CaptureOverlaySpec(
+            trackTitle = track?.title ?: "Not Playing",
+            trackArtists = track?.artists.orEmpty(),
+            artUrl = rawArt,
+            deepTone = deepTone,
+            seamTone = seamTone,
+            accentTone = accentTone,
+            lyrics = rawLines.toList(),
+            alignedTranslations = alignedTranslations.toList(),
+            replaceOriginal = settingsState.lyricsReplaceOriginal,
+            lyricsOffsetMs = lyricsOffsetMs,
+            isUnsynced = isUnsyncedLyrics,
+            motionSpec = motionSpec,
+        )
+
+        CaptureAudioTap.startSession(musicPcmFile)
+        if (micPcmFile != null) {
+            CaptureAudioTap.startMicCapture(micPcmFile)
         }
+        val pending = vc.output.prepareRecording(context, FileOutputOptions.Builder(rawFile).build())
         runCatching {
             activeRecording = pending.start(ContextCompat.getMainExecutor(context)) { event ->
                 when (event) {
@@ -402,34 +478,60 @@ private fun CaptureModeContent(
                     }
                     is VideoRecordEvent.Status -> {
                         val statSec = (event.recordingStats.recordedDurationNanos / 1_000_000_000L).coerceAtLeast(0L)
-                        if (statSec >= 0L) elapsedSec = statSec
+                        if (statSec > elapsedSec) elapsedSec = statSec
                     }
                     is VideoRecordEvent.Finalize -> {
+                        CaptureAudioTap.stopSession()
+                        CaptureAudioTap.stopMicCapture()
                         isRecording = false
                         activeRecording = null
-                        if (!event.hasError()) {
-                            savedUri = event.outputResults.outputUri
-                            Toast.makeText(context, "Saved capture to Gallery", Toast.LENGTH_SHORT).show()
+                        val timelineCopy = timelineSamples.toList()
+                        if (!event.hasError() && rawFile.exists() && rawFile.length() > 0L) {
+                            isFinalizing = true
+                            finalizeProgress = 0.04f
+                            exportScope.launch {
+                                val outUri = runCatching {
+                                    CaptureVideoCompositor.composeAndSave(
+                                        context = context,
+                                        rawVideoFile = rawFile,
+                                        musicPcmFile = musicPcmFile,
+                                        micPcmFile = micPcmFile,
+                                        spec = overlaySpec,
+                                        timeline = timelineCopy,
+                                        onProgress = { p ->
+                                            exportScope.launch { finalizeProgress = p }
+                                        },
+                                    )
+                                }.getOrNull()
+                                isFinalizing = false
+                                if (outUri != null) {
+                                    savedUri = outUri
+                                    Toast.makeText(context, "Saved capture with lyrics & music", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, "Could not save capture", Toast.LENGTH_SHORT).show()
+                                }
+                            }
                         } else {
+                            runCatching { rawFile.delete() }
+                            runCatching { musicPcmFile.delete() }
+                            runCatching { micPcmFile?.delete() }
                             Toast.makeText(context, "Recording ended (${event.error})", Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
             }
         }.onFailure { err ->
+            CaptureAudioTap.stopSession()
+            CaptureAudioTap.stopMicCapture()
+            runCatching { rawFile.delete() }
+            runCatching { musicPcmFile.delete() }
+            runCatching { micPcmFile?.delete() }
             isRecording = false
             activeRecording = null
             cameraError = err.message ?: "Unable to start recording"
             Toast.makeText(context, cameraError, Toast.LENGTH_SHORT).show()
         }
     }
-
-    val rawArt = track?.thumbnailUrl?.highQualityThumbnail() ?: track?.thumbnailUrl
-    val ambientColors = rememberFlagshipAmbientColors()
-    FollowArtworkAmbient(ambientColors, rawArt)
-    val deepTone = ambientColors.tone(ToneDeep)
-    val accentTone = ambientColors.tone(ToneAccent)
-    val seamTone = ambientColors.tone(ToneSeamLeft)
 
     val hazeState = remember { HazeState() }
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -661,7 +763,7 @@ private fun CaptureModeContent(
                 modifier = Modifier.align(Alignment.CenterStart),
             )
 
-            // Top-Center Recording Indicator Pill (● 0:06) or Saved Toast Pill
+            // Top-Center Recording Indicator Pill (● 0:06), Finalizing Pill, or Saved Toast Pill
             androidx.compose.animation.AnimatedVisibility(
                 visible = isRecording,
                 enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.9f),
@@ -672,7 +774,37 @@ private fun CaptureModeContent(
             }
 
             androidx.compose.animation.AnimatedVisibility(
-                visible = !isRecording && savedUri != null,
+                visible = !isRecording && isFinalizing,
+                enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.92f),
+                exit = fadeOut(tween(200)),
+                modifier = Modifier.align(Alignment.Center),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        .padding(horizontal = 13.dp, vertical = 6.dp),
+                ) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Adding lyrics & music… ${(finalizeProgress * 100f).roundToInt().coerceIn(0, 99)}%",
+                        color = Color.White,
+                        fontFamily = SFProDisplay,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.5.sp,
+                    )
+                }
+            }
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !isRecording && !isFinalizing && savedUri != null,
                 enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.92f),
                 exit = fadeOut(tween(240)),
                 modifier = Modifier.align(Alignment.Center),
@@ -706,23 +838,50 @@ private fun CaptureModeContent(
                 }
             }
 
-            // Top-Right Front / Back Camera Switch Button
-            CaptureFrostedIconButton(
-                icon = Icons.Rounded.Cameraswitch,
-                contentDescription = if (useFrontCamera) "Switch to Back Camera" else "Switch to Front Camera",
-                rotationZ = flipRotation,
-                alpha = if (isRecording) 0.55f else 1f,
-                onClick = {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    if (isRecording) {
-                        Toast.makeText(context, "Stop recording to switch camera", Toast.LENGTH_SHORT).show()
-                    } else {
-                        flipSpinTarget += 180f
-                        useFrontCamera = !useFrontCamera
-                    }
-                },
+            // Top-Right Audio Source (Song vs Song + Mic) + Front / Back Camera Switch
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.align(Alignment.CenterEnd),
-            )
+            ) {
+                CaptureFrostedIconButton(
+                    icon = if (includeMic && hasAudioPermission) Icons.Rounded.Mic else Icons.Rounded.MicOff,
+                    contentDescription = if (includeMic && hasAudioPermission) "Song + Mic Audio" else "Song Music Only",
+                    alpha = if (isRecording || isFinalizing) 0.55f else 1f,
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        if (isRecording || isFinalizing) {
+                            Toast.makeText(context, "Stop recording to change mic setting", Toast.LENGTH_SHORT).show()
+                        } else if (!includeMic) {
+                            if (hasAudioPermission) {
+                                includeMic = true
+                                Toast.makeText(context, "Audio: Song Music + Mic", Toast.LENGTH_SHORT).show()
+                            } else {
+                                pendingMicEnable = true
+                                permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                            }
+                        } else {
+                            includeMic = false
+                            Toast.makeText(context, "Audio: Pure Song Music", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                )
+                CaptureFrostedIconButton(
+                    icon = Icons.Rounded.Cameraswitch,
+                    contentDescription = if (useFrontCamera) "Switch to Back Camera" else "Switch to Front Camera",
+                    rotationZ = flipRotation,
+                    alpha = if (isRecording || isFinalizing) 0.55f else 1f,
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        if (isRecording || isFinalizing) {
+                            Toast.makeText(context, "Stop recording to switch camera", Toast.LENGTH_SHORT).show()
+                        } else {
+                            flipSpinTarget += 180f
+                            useFrontCamera = !useFrontCamera
+                        }
+                    },
+                )
+            }
         }
 
         if (cameraError != null) {

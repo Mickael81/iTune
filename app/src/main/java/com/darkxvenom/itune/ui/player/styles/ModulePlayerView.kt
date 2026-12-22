@@ -323,7 +323,7 @@ fun ModulePlayerStyle(
         if (previewMode) {
             FlagshipPreviewCard(secondary = false, modifier = modifier)
         } else {
-            Box(modifier.fillMaxSize().clickable { actions.onCollapse() })
+            Box(modifier.fillMaxSize().clickable { actions.onCollapse?.invoke() })
         }
         return
     }
@@ -484,7 +484,7 @@ internal fun RowScope.RowBlocks(blocks: List<SkinBlock>, context: SkinContext) {
         }
     }
     blocks.forEachIndexed { index, raw ->
-        if (!context.holds((raw as? SkinBlock.Styled)?.condition)) return@forEach
+        if (!context.holds((raw as? SkinBlock.Styled)?.condition)) return@forEachIndexed
         val plain = raw.plain
         val mod = when {
             plain is SkinBlock.Space && plain.grow -> Modifier.weight(1f)

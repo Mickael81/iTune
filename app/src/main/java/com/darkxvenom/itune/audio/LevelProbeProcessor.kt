@@ -77,6 +77,9 @@ class LevelProbeProcessor : BaseAudioProcessor() {
             if (LabAudioTap.wanted) {
                 LabAudioTap.write(inputBuffer, encoding, channelCount, sampleRate)
             }
+            if (CaptureAudioTap.isRecording) {
+                CaptureAudioTap.writePlayback(inputBuffer, encoding, channelCount, sampleRate)
+            }
             measure(inputBuffer)
         }
         val output = replaceOutputBuffer(size)
