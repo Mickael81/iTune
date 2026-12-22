@@ -320,6 +320,8 @@ fun CachedSongsScreen(
             }
         },
     ) { contentPadding ->
+        val nounSingular = if (isAlbumsMode) stringResource(R.string.lib_noun_album_sg) else stringResource(R.string.lib_noun_playlist_sg)
+        val nounPlural = if (isAlbumsMode) stringResource(R.string.lib_noun_albums_pl) else stringResource(R.string.lib_noun_playlists_pl)
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(
@@ -400,8 +402,6 @@ fun CachedSongsScreen(
                     }
                 }
             } else if (isGroupedDownloadsMode) {
-                val nounSingular = if (isAlbumsMode) stringResource(R.string.lib_noun_album_sg) else stringResource(R.string.lib_noun_playlist_sg)
-                val nounPlural = if (isAlbumsMode) stringResource(R.string.lib_noun_albums_pl) else stringResource(R.string.lib_noun_playlists_pl)
                 if (activeRawGroups.isEmpty()) {
                     item(key = "downloaded_groups_empty") {
                         Spacer(Modifier.height(14.dp))
@@ -583,7 +583,7 @@ fun CachedSongsScreen(
 private fun <T> SegmentedSectionPicker(
     options: List<T>,
     selected: T,
-    labelOf: (T) -> String,
+    labelOf: @Composable (T) -> String,
     onSelect: (T) -> Unit,
 ) {
     Box(

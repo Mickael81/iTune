@@ -894,6 +894,11 @@ fun StandbyBigClockStyle(
                     .padding(end = insets.end + BigClockEdgeGap, top = insets.top + BigClockEdgeGap)
                     .standbyChrome(rest),
             )
+            val tintLabel = when (settingsState.standbyNightTint) {
+                SettingsStore.STANDBY_TINT_OFF -> stringResource(R.string.off)
+                SettingsStore.STANDBY_TINT_ORANGE -> stringResource(R.string.player_opt_color_orange)
+                else -> stringResource(R.string.player_opt_clock_cover)
+            }
             StyleMenu(
                 open = menuOpen,
                 onOpenChange = { menuOpen = it },
@@ -904,11 +909,6 @@ fun StandbyBigClockStyle(
                 edge = insets.top + BigClockEdgeGap,
                 buttonSize = BigClockButtonSize,
                 showButton = false,
-                val tintLabel = when (settingsState.standbyNightTint) {
-                    SettingsStore.STANDBY_TINT_OFF -> stringResource(R.string.off)
-                    SettingsStore.STANDBY_TINT_ORANGE -> stringResource(R.string.player_opt_color_orange)
-                    else -> stringResource(R.string.player_opt_clock_cover)
-                }
                 extras = listOf(
                     StyleMenuExtra(
                         label = stringResource(R.string.standby_tint_prefix, tintLabel),
@@ -1178,6 +1178,11 @@ fun StandbyTilesStyle(
                         .standbyChrome(rest),
                 )
             }
+            val tintLabel = when (settingsState.standbyNightTint) {
+                SettingsStore.STANDBY_TINT_OFF -> stringResource(R.string.off)
+                SettingsStore.STANDBY_TINT_ORANGE -> stringResource(R.string.player_opt_color_orange)
+                else -> stringResource(R.string.player_opt_clock_cover)
+            }
             StyleMenu(
                 open = menuOpen,
                 onOpenChange = { menuOpen = it },
@@ -1188,11 +1193,6 @@ fun StandbyTilesStyle(
                 edge = insets.top + SplitTileEdgeGap,
                 buttonSize = SplitTileMenuButton,
                 showButton = false,
-                val tintLabel = when (settingsState.standbyNightTint) {
-                    SettingsStore.STANDBY_TINT_OFF -> stringResource(R.string.off)
-                    SettingsStore.STANDBY_TINT_ORANGE -> stringResource(R.string.player_opt_color_orange)
-                    else -> stringResource(R.string.player_opt_clock_cover)
-                }
                 extras = listOf(
                     StyleMenuExtra(
                         label = stringResource(R.string.standby_tint_prefix, tintLabel),

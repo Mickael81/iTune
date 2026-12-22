@@ -101,7 +101,6 @@ fun LikedSongsScreen(
         }
     }
 
-    val context = LocalContext.current
     val likedSongsName = stringResource(R.string.ui_liked_songs)
     val sortedSongs = remember(likedMeta, sort, likedSongsName) {
         val origin = TrackPlaylistSource(

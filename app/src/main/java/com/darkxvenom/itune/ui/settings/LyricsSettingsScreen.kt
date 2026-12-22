@@ -1922,6 +1922,7 @@ private fun AiModelPickerDialog(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
     val defaultModel = LyricsTranslationHelper.defaultModel(provider)
     var query by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }

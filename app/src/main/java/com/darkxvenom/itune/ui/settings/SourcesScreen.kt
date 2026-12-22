@@ -978,6 +978,7 @@ private fun SourceConfigDialog(
 
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
+    val context = LocalContext.current
 
     fun dismissAnimated(after: () -> Unit = onDismiss) {
         if (closePending) return
@@ -1259,6 +1260,7 @@ private fun AddSourceDialog(
 
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
+    val context = LocalContext.current
 
     fun dismissAnimated(after: () -> Unit = onDismiss) {
         if (closePending) return
@@ -1588,6 +1590,7 @@ private fun BrowseExtensionsDialog(
 
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
+    val context = LocalContext.current
 
     val installedUrls = remember(installedConfigs) {
         installedConfigs.map { it.baseUrl.trim().lowercase().removeSuffix("/") }.filter { it.isNotBlank() }.toSet()
@@ -2029,11 +2032,13 @@ private fun RemoteLibraryDialog(
     var password by remember(initial) { mutableStateOf(if (webDav) initial.webDavPassword else initial.smbPassword) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    var statusOk by remember { mutableStateOf(false) }
     var visible by remember { mutableStateOf(true) }
     var closePending by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
+    val context = LocalContext.current
 
     fun dismissAnimated() {
         if (closePending) return
@@ -2139,7 +2144,7 @@ private fun RemoteLibraryDialog(
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = status,
-                            color = if (status.startsWith("Connected")) Color.White else Color(0xFFFF453A),
+                            color = if (statusOk) Color.White else Color(0xFFFF453A),
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
                         )
@@ -2177,8 +2182,14 @@ private fun RemoteLibraryDialog(
                                             com.darkxvenom.itune.data.remote.smb.SmbClient.testConnection(host, share, folder, user, password)
                                         }
                                         status = result.fold(
-                                            onSuccess = { context.getString(R.string.sources_connected_ok) },
-                                            onFailure = { context.getString(R.string.sources_conn_failed, it.message ?: context.getString(R.string.sources_unknown_err)) },
+                                            onSuccess = {
+                                                statusOk = true
+                                                context.getString(R.string.sources_connected_ok)
+                                            },
+                                            onFailure = {
+                                                statusOk = false
+                                                context.getString(R.string.sources_conn_failed, it.message ?: context.getString(R.string.sources_unknown_err))
+                                            },
                                         )
                                         busy = false
                                     }

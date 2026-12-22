@@ -454,7 +454,7 @@ internal fun <T> StylePagerVisualSection(
     category: String,
     styles: List<T>,
     selected: T,
-    nameOf: (T) -> String,
+    nameOf: @Composable (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     caption: String? = null,

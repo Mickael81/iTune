@@ -1150,7 +1150,7 @@ private fun EqBandsSection(
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            "Slide across columns in one sweep to sculpt the response curve" -> stringResource(R.string.eq_sweep_hint),
+            stringResource(R.string.eq_sweep_hint),
             fontFamily = fontFamily,
             fontSize = 12.sp,
             color = LabColors.Faint,

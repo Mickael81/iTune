@@ -650,6 +650,7 @@ private fun IpodClickWheel(
     val glow = remember { Animatable(0f) }
     var glowZone by remember { mutableStateOf<RingZone?>(null) }
     val measurer = rememberTextMeasurer()
+    val menuText = stringResource(R.string.ipod_menu)
 
     val light: (RingZone?) -> Unit = { zone ->
         glowZone = zone
@@ -740,7 +741,7 @@ private fun IpodClickWheel(
                 val radius = size.minDimension / 2f
                 val middle = Offset(size.width / 2f, size.height / 2f)
                 val label = measurer.measure(
-                    context.getString(R.string.ipod_menu),
+                    menuText,
                     TextStyle(
                         color = colors.ink,
                         fontSize = (radius * 0.088f).toSp(),

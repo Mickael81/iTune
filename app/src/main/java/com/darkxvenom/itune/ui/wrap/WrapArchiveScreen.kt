@@ -59,7 +59,6 @@ import androidx.compose.ui.unit.sp
 import com.darkxvenom.itune.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
-import com.darkxvenom.itune.R
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.wrap.WrapRepository
 import com.darkxvenom.itune.data.wrap.YearWrapData
