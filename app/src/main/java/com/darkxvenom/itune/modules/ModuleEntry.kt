@@ -31,6 +31,7 @@ import com.darkxvenom.itune.modules.skin.SkinPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -143,6 +144,7 @@ sealed interface LinkCheck {
         val category: String? = null,
         val subcategory: String? = null,
         val icon: String? = null,
+        val banner: String? = null,
         val fromLabel: String,
         val url: String? = null,
         val localFile: java.io.File? = null,
@@ -272,7 +274,10 @@ object ModuleManager {
         _catalogUrls.value = urls
         if (!fresh && _feed.value is FeedResult.Modules) return
         _feed.value = null
-        val result = ModuleFeed.loadCatalogs(urls, _favourites.value)
+        val startedAt = System.currentTimeMillis()
+        val result = ModuleFeed.loadCatalogs(urls, _favourites.value, context = context)
+        val elapsed = System.currentTimeMillis() - startedAt
+        if (elapsed < 420L) delay(420L - elapsed)
         _feed.value = result
     }
 
@@ -289,7 +294,7 @@ object ModuleManager {
             val merged = (parseCatalogUrls(SettingsStore.state.value.moduleCatalogUrls) + trimmed).distinct()
             SettingsStore.setString(context, SettingsStore.KEY_MODULE_CATALOG_URLS, merged.joinToString("\n"))
             _catalogUrls.value = merged
-            _feed.value = ModuleFeed.loadCatalogs(merged, _favourites.value)
+            _feed.value = ModuleFeed.loadCatalogs(merged, _favourites.value, context = context)
             parsed.modules.size
         }
     }
@@ -299,7 +304,7 @@ object ModuleManager {
         val next = _catalogUrls.value.filterNot { it == url }
         SettingsStore.setString(context, SettingsStore.KEY_MODULE_CATALOG_URLS, next.joinToString("\n"))
         _catalogUrls.value = next
-        _feed.value = if (next.isEmpty()) FeedResult.Empty else ModuleFeed.loadCatalogs(next, _favourites.value)
+        _feed.value = ModuleFeed.loadCatalogs(next, _favourites.value, context = context)
     }
 
     fun toggleFavourite(context: Context, module: FeedModule) {
@@ -393,10 +398,97 @@ object ModuleManager {
         }
     }
 
-    /** Check a pasted URL (open catalog JSON, GitHub repo, direct .zip/.pack/.json/.js) */
+    private fun resolveRemoteIcon(raw: String, sourceUrl: String): String? {
+        val clean = raw.trim()
+        if (clean.isEmpty()) return null
+        if (clean.startsWith("http://") || clean.startsWith("https://") || clean.startsWith("file:///android_asset/")) {
+            return clean
+        }
+        if (sourceUrl.startsWith("asset://")) {
+            val rel = clean.removePrefix("./")
+            return "file:///android_asset/$rel"
+        }
+        if (sourceUrl.startsWith("http://") || sourceUrl.startsWith("https://")) {
+            val base = sourceUrl.substringBeforeLast("/")
+            return "$base/${clean.removePrefix("./")}"
+        }
+        return null
+    }
+
+    private fun linkCheckFromJson(
+        json: JSONObject,
+        body: String,
+        sourceUrl: String,
+        fromLabel: String,
+    ): LinkCheck = when {
+        json.has("modules") || json.has("entries") -> {
+            val count = (json.optJSONArray("modules") ?: json.optJSONArray("entries"))?.length() ?: 0
+            LinkCheck.Ready(
+                id = "catalog_${sourceUrl.hashCode()}",
+                name = json.optString("name").ifBlank { "Open Module Catalog" },
+                version = "$count modules",
+                author = json.optString("author").ifBlank { fromLabel },
+                description = json.optString("about").ifBlank { "Adds $count browsable modules to Module Store." },
+                adds = setOf(ModuleFeature.Catalog),
+                category = "packs",
+                fromLabel = fromLabel,
+                url = sourceUrl,
+                isCatalog = true,
+                jsonPayload = body,
+            )
+        }
+        json.keys().asSequence().any { it.startsWith("category:") } -> {
+            val id = "src.${sourceUrl.hashCode()}"
+            LinkCheck.Ready(
+                id = id,
+                name = json.optString("name").ifBlank { "Source Module Index" },
+                version = json.optString("version").ifBlank { "1.0" },
+                author = json.optString("author").ifBlank { fromLabel },
+                description = json.optString("description").ifBlank { "Streaming source index for real-time song switching." },
+                adds = setOf(ModuleFeature.AudioSource),
+                category = "sources",
+                subcategory = "stream",
+                fromLabel = fromLabel,
+                url = sourceUrl,
+                isUpdate = _entries.value.any { it.id == id },
+                jsonPayload = body,
+            )
+        }
+        else -> {
+            val id = json.optString("id").ifBlank { "mod_${sourceUrl.hashCode()}" }.lowercase().replace(Regex("[^a-z0-9._-]"), "_")
+            LinkCheck.Ready(
+                id = id,
+                name = json.optString("name").ifBlank { id },
+                version = json.optString("version").ifBlank { "1.0" },
+                author = json.optString("author").takeIf { it.isNotBlank() },
+                description = json.optString("description").ifBlank { "Module manifest imported from link." },
+                adds = parseAddsFromJson(json),
+                category = json.optString("category").takeIf { it.isNotBlank() },
+                subcategory = json.optString("subcategory").takeIf { it.isNotBlank() },
+                icon = resolveRemoteIcon(json.optString("icon"), sourceUrl),
+                banner = resolveRemoteIcon(json.optString("banner"), sourceUrl),
+                fromLabel = fromLabel,
+                url = sourceUrl,
+                isPack = json.has("pack") || json.optString("category").equals("packs", true),
+                isUpdate = _entries.value.any { it.id == id },
+                jsonPayload = body,
+            )
+        }
+    }
+
+    /** Check a pasted URL or bundled asset link (catalog JSON, GitHub repo, archive, or JS source) */
     suspend fun checkLink(context: Context, rawUrl: String): LinkCheck = withContext(Dispatchers.IO) {
         ensureInit(context)
         val trimmed = rawUrl.trim()
+        if (trimmed.startsWith("asset://")) {
+            return@withContext runCatching {
+                val assetPath = trimmed.removePrefix("asset://").trimStart('/')
+                val body = context.assets.open(assetPath).bufferedReader().use { it.readText() }
+                linkCheckFromJson(JSONObject(body), body, trimmed, "Built-in Store")
+            }.getOrElse { err ->
+                LinkCheck.Failed(err.message ?: "Couldn't load built-in module manifest.")
+            }
+        }
         if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
             return@withContext LinkCheck.Failed("Enter a valid http:// or https:// link.")
         }
@@ -437,68 +529,21 @@ object ModuleManager {
                 isUpdate = _entries.value.any { it.id == id },
             )
         }
-        // Try reading as JSON (open catalog, source index, skin/look/module manifest)
+        // Try reading remote payload: inspect ZIP magic bytes first for custom release archive extensions, else parse JSON manifest
         runCatching {
-            val body = http.newCall(Request.Builder().url(trimmed).header("User-Agent", "iTune").build()).execute().use { res ->
+            val bytes = http.newCall(Request.Builder().url(trimmed).header("User-Agent", "iTune").build()).execute().use { res ->
                 if (!res.isSuccessful) error("HTTP ${res.code}")
-                res.body?.string().orEmpty()
+                res.body?.bytes() ?: ByteArray(0)
             }
-            val json = JSONObject(body)
             val fromLabel = trimmed.substringAfter("://").substringBefore("/")
-            when {
-                json.has("modules") || json.has("entries") -> {
-                    val count = (json.optJSONArray("modules") ?: json.optJSONArray("entries"))?.length() ?: 0
-                    LinkCheck.Ready(
-                        id = "catalog_${trimmed.hashCode()}",
-                        name = json.optString("name").ifBlank { "Open Module Catalog" },
-                        version = "$count modules",
-                        author = json.optString("author").ifBlank { fromLabel },
-                        description = json.optString("about").ifBlank { "Adds $count browsable modules to Module Store." },
-                        adds = setOf(ModuleFeature.Catalog),
-                        category = "packs",
-                        fromLabel = fromLabel,
-                        url = trimmed,
-                        isCatalog = true,
-                        jsonPayload = body,
-                    )
-                }
-                json.keys().asSequence().any { it.startsWith("category:") } -> {
-                    val id = "src.${trimmed.hashCode()}"
-                    LinkCheck.Ready(
-                        id = id,
-                        name = json.optString("name").ifBlank { "Source Module Index" },
-                        version = json.optString("version").ifBlank { "1.0" },
-                        author = json.optString("author").ifBlank { fromLabel },
-                        description = json.optString("description").ifBlank { "Streaming source index for real-time song switching." },
-                        adds = setOf(ModuleFeature.AudioSource),
-                        category = "sources",
-                        subcategory = "stream",
-                        fromLabel = fromLabel,
-                        url = trimmed,
-                        isUpdate = _entries.value.any { it.id == id },
-                        jsonPayload = body,
-                    )
-                }
-                else -> {
-                    val id = json.optString("id").ifBlank { "mod_${trimmed.hashCode()}" }.lowercase().replace(Regex("[^a-z0-9._-]"), "_")
-                    LinkCheck.Ready(
-                        id = id,
-                        name = json.optString("name").ifBlank { id },
-                        version = json.optString("version").ifBlank { "1.0" },
-                        author = json.optString("author").takeIf { it.isNotBlank() },
-                        description = json.optString("description").ifBlank { "Module manifest imported from link." },
-                        adds = parseAddsFromJson(json),
-                        category = json.optString("category").takeIf { it.isNotBlank() },
-                        subcategory = json.optString("subcategory").takeIf { it.isNotBlank() },
-                        icon = json.optString("icon").takeIf { it.startsWith("http") },
-                        fromLabel = fromLabel,
-                        url = trimmed,
-                        isPack = json.has("pack") || json.optString("category").equals("packs", true),
-                        isUpdate = _entries.value.any { it.id == id },
-                        jsonPayload = body,
-                    )
-                }
+            if (bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()) {
+                val folder = File(context.cacheDir, "module_browser").apply { mkdirs() }
+                val safeName = trimmed.substringAfterLast("/").substringBefore("?").replace(Regex("[^A-Za-z0-9._-]"), "-").ifBlank { "module.zip" }
+                val archive = File(folder, safeName).apply { writeBytes(bytes) }
+                return@runCatching inspectLocalFile(archive, fromLabel, trimmed)
             }
+            val body = bytes.decodeToString()
+            linkCheckFromJson(JSONObject(body), body, trimmed, fromLabel)
         }.getOrElse { err ->
             LinkCheck.Failed(err.message ?: "Couldn't read that link as a module or catalog.")
         }
@@ -522,6 +567,7 @@ object ModuleManager {
                     category = module.category ?: res.category,
                     subcategory = module.subcategory ?: res.subcategory,
                     icon = module.icon ?: res.icon,
+                    banner = module.banner ?: res.banner,
                     isUpdate = _entries.value.any { it.id == (module.moduleId ?: module.id) },
                 )
             } else res
@@ -676,7 +722,7 @@ object ModuleManager {
             }
             var manifestJson = ready.jsonPayload?.let { runCatching { JSONObject(it) }.getOrNull() }
             var iconPath: String? = ready.icon
-            var bannerPath: String? = null
+            var bannerPath: String? = ready.banner
 
             val localFile = ready.localFile
             val isZipFile = localFile != null && localFile.exists() && isZipArchiveFile(localFile)
@@ -692,11 +738,15 @@ object ModuleManager {
                 manifestJson?.optString("banner")?.takeIf { it.isNotBlank() && !it.startsWith("http") }?.let { rel ->
                     File(destDir, rel).takeIf { it.exists() }?.let { bannerPath = it.absolutePath }
                 }
-                if (bannerPath == null && manifestJson?.optString("banner")?.startsWith("http") == true) {
+                if (bannerPath == null && manifestJson?.optString("banner")?.let { it.startsWith("http") || it.startsWith("file:///android_asset/") } == true) {
                     bannerPath = manifestJson?.optString("banner")
                 }
             } else if (localFile != null && localFile.exists()) {
                 localFile.copyTo(File(destDir, localFile.name), overwrite = true)
+            } else {
+                if (bannerPath == null) {
+                    bannerPath = manifestJson?.optString("banner")?.takeIf { it.startsWith("http") || it.startsWith("file:///android_asset/") }
+                }
             }
             if (!File(destDir, "manifest.json").exists() && manifestJson != null) {
                 runCatching { File(destDir, "manifest.json").writeText(manifestJson.toString()) }

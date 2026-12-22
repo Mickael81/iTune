@@ -78,7 +78,11 @@ internal fun artModel(art: String?): Any? {
         val file = runCatching { File(raw).canonicalFile }.getOrNull() ?: return null
         return if (file.exists()) file else null
     }
-    return raw.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+    return raw.takeIf {
+        it.startsWith("http://") ||
+            it.startsWith("https://") ||
+            it.startsWith("file:///android_asset/")
+    }
 }
 
 internal fun storeArtModel(art: String?): Any? = artModel(art)

@@ -1,0 +1,33 @@
+{
+  "id": "ui_layout_tweaker",
+  "name": "UI & Layout Studio",
+  "version": "1.3.0",
+  "author": "DxV Studio",
+  "description": "One-stop visual customizer module exposing Player Style switcher, Nav Bar style, Blur Strength, Artwork Corner Radius, Fullscreen Artwork, Canvas toggle, Haptics, and Volume Bar.",
+  "category": "looks",
+  "flairs": ["UI", "Customisation", "Tools"],
+  "icon": "file:///android_asset/modules/art/ui_tweaker_icon.png",
+  "banner": "file:///android_asset/modules/art/ui_tweaker_banner.png",
+  "player": {
+    "menu": [
+      { "title": "UI & Layout Studio", "icon": "tune", "page": "ui_studio", "accent": "#7CB8FF" }
+    ]
+  },
+  "pages": [
+    {
+      "id": "ui_studio",
+      "title": "UI & Layout Studio",
+      "header": true,
+      "blocks": [
+        { "type": "heading", "text": "Switch Styles & Live Chrome" },
+        { "type": "appSetting", "key": "playerstyle" },
+        { "type": "appSetting", "key": "navbarstyle" },
+        { "type": "appSetting", "category": "customisation" },
+        { "type": "appSetting", "category": "blur" },
+        { "type": "appSetting", "category": "now_playing" },
+        { "type": "appSetting", "category": "canvas" },
+        { "type": "appSetting", "category": "behaviour" }
+      ]
+    }
+  ]
+}

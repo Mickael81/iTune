@@ -3,6 +3,7 @@
 package com.darkxvenom.itune.modules.security
 
 import android.content.Context
+import com.darkxvenom.itune.audio.AudioEngineManager
 import com.darkxvenom.itune.data.library.SettingsStore
 import java.io.File
 import java.net.URI
@@ -258,6 +259,124 @@ internal object SafeAppSettings {
             read = { SettingsStore.state.value.spatialAudioMode != "Off" },
             write = { ctx, on -> SettingsStore.setString(ctx, SettingsStore.KEY_SPATIAL_AUDIO, if (on) "Headphone" else "Off") },
         ),
+        Toggle(
+            "dolbyatmos", "audio_lab", "Dolby Atmos FX", "Immersive multi-dimensional soundfield enhancement",
+            read = { AudioEngineManager.state.value.dolbyAtmosEnabled },
+            write = { _, on -> AudioEngineManager.setDolbyAtmosEnabled(on) },
+        ),
+        Toggle(
+            "dolbywidth", "audio_lab", "Wide Stage", "Expand Atmos stereo stage width",
+            read = { AudioEngineManager.state.value.dolbyWidthWide },
+            write = { _, on -> AudioEngineManager.setDolbyWidthWide(on) },
+        ),
+        Toggle(
+            "eightdaudio", "audio_lab", "8D Orbit Audio", "Smoothly pan sound around your head",
+            read = { AudioEngineManager.state.value.eightDAudioEnabled },
+            write = { _, on -> AudioEngineManager.setEightDAudioEnabled(on) },
+        ),
+        Slider(
+            "eightdlevel", "audio_lab", "8D Orbit Speed", "Rotation speed across stereo headphones",
+            default = 4f, min = 1f, max = 16f, step = 1f, unit = "x",
+            read = { AudioEngineManager.state.value.eightDAudioLevel.toFloat() },
+            write = { _, v -> AudioEngineManager.setEightDAudioLevel(v.toInt().coerceIn(1, 16)) },
+        ),
+        Slider(
+            "spatialwidth", "audio_lab", "Spatial Width", "Stereo soundstage expansion percentage",
+            default = 140f, min = 100f, max = 300f, step = 5f, unit = "%",
+            read = { AudioEngineManager.state.value.spatialWidth * 100f },
+            write = { _, v -> AudioEngineManager.setSpatialWidth((v / 100f).coerceIn(1.0f, 3.0f)) },
+        ),
+        Toggle(
+            "spatialcrossfeed", "audio_lab", "Binaural Crossfeed", "Blend natural speaker crosstalk for headphones",
+            read = { AudioEngineManager.state.value.spatialCrossfeed },
+            write = { _, on -> AudioEngineManager.setSpatialCrossfeed(on) },
+        ),
+        Toggle(
+            "equalizer", "audio_lab", "10-Band Equalizer", "Master parametric equalizer processing",
+            read = { AudioEngineManager.state.value.eqEnabled },
+            write = { _, on -> AudioEngineManager.setEqualizerEnabled(on) },
+        ),
+        Slider(
+            "eqpreamp", "audio_lab", "EQ Preamp Gain", "Input gain staging before frequency bands",
+            default = 0f, min = -12f, max = 6f, step = 1f, unit = " dB",
+            read = { AudioEngineManager.state.value.eqPreampDb.toFloat() },
+            write = { _, v -> AudioEngineManager.setEqPreampDb(v.toDouble().coerceIn(-12.0, 6.0)) },
+        ),
+        Toggle(
+            "lowpass", "audio_lab", "Analog Low-Pass Filter", "Roll off harsh highs for warm vinyl character",
+            read = { AudioEngineManager.state.value.lowPassFilterEnabled },
+            write = { _, on -> AudioEngineManager.setLowPassFilterEnabled(on) },
+        ),
+        Toggle(
+            "djecho", "audio_lab", "Club Echo FX", "Atmospheric studio delay tail",
+            read = { AudioEngineManager.state.value.echoEnabled },
+            write = { _, on -> AudioEngineManager.setEchoEnabled(on) },
+        ),
+        Slider(
+            "djboost", "audio_lab", "Club Bass & Loudness", "Live headroom boost from 100% to 200%",
+            default = 100f, min = 100f, max = 200f, step = 5f, unit = "%",
+            read = { AudioEngineManager.state.value.djBoostPercent.toFloat() },
+            write = { _, v -> AudioEngineManager.setDjBoostPercent(v.toInt().coerceIn(100, 200)) },
+        ),
+        Toggle(
+            "audionormalization", "audio_lab", "Sound Check Normalization", "Keep loudness consistent across tracks",
+            read = { AudioEngineManager.state.value.normalizationEnabled },
+            write = { _, on -> AudioEngineManager.setNormalizationEnabled(on) },
+        ),
+        Toggle(
+            "bitperfect", "audio_lab", "Bit-Perfect Output", "Bypass resampling for external DACs",
+            read = { AudioEngineManager.state.value.bitPerfectEnabled },
+            write = { _, on -> AudioEngineManager.setBitPerfectEnabled(on) },
+        ),
+        Choice(
+            "playerstyle", "customisation", "Player Design", "Switch active full-screen player layout",
+            options = listOf(
+                SettingsStore.PLAYER_STYLE_MODULE to "Module",
+                SettingsStore.PLAYER_STYLE_PRIMARY to "Primary",
+                SettingsStore.PLAYER_STYLE_SECONDARY to "Secondary",
+                SettingsStore.PLAYER_STYLE_FLAGSHIP to "Flagship",
+                SettingsStore.PLAYER_STYLE_POSTER to "Poster",
+                SettingsStore.PLAYER_STYLE_TURNTABLE to "Turntable",
+                SettingsStore.PLAYER_STYLE_TIMELINE to "Timeline",
+                SettingsStore.PLAYER_STYLE_LYRICS_STAGE to "Lyrics Stage",
+                SettingsStore.PLAYER_STYLE_VIDEO to "Video",
+            ),
+            read = { SettingsStore.state.value.playerStyle },
+            write = { ctx, value -> SettingsStore.setPlayerStyle(ctx, value) },
+        ),
+        Choice(
+            "navbarstyle", "customisation", "Navigation Bar Style", "Switch bottom bar presentation",
+            options = listOf(
+                SettingsStore.NAV_BAR_STYLE_FLOATING to "Floating",
+                SettingsStore.NAV_BAR_STYLE_COMPACT to "Compact",
+                SettingsStore.NAV_BAR_STYLE_CLASSIC to "Classic",
+                SettingsStore.NAV_BAR_STYLE_MINIMAL to "Minimal",
+                SettingsStore.NAV_BAR_STYLE_MODULE to "Module",
+            ),
+            read = { SettingsStore.state.value.navBarStyle },
+            write = { ctx, value -> SettingsStore.setString(ctx, SettingsStore.KEY_NAV_BAR_STYLE, SettingsStore.normalizeNavBarStyle(value)) },
+        ),
+        Choice(
+            "lyricsmotion", "now_playing", "Lyrics Animation", "Choose word-by-word lyrics transition style",
+            options = listOf(
+                SettingsStore.LYRICS_ANIM_APPLE to "Apple",
+                SettingsStore.LYRICS_ANIM_CLASSIC to "Classic",
+                SettingsStore.LYRICS_ANIM_WAVE to "Wave",
+                SettingsStore.LYRICS_ANIM_RISE to "Rise",
+                SettingsStore.LYRICS_ANIM_PLAIN to "Plain",
+            ),
+            read = { SettingsStore.state.value.lyricsAnimationStyle },
+            write = { ctx, value -> SettingsStore.setString(ctx, SettingsStore.KEY_LYRICS_ANIMATION_STYLE, SettingsStore.normalizeLyricsAnimationStyle(value)) },
+        ),
+        Choice(
+            "hapticstrength", "behaviour", "Haptic Strength", "Adjust tactile vibration intensity",
+            options = listOf(
+                SettingsStore.HAPTIC_STRENGTH_GENTLE to "Gentle",
+                SettingsStore.HAPTIC_STRENGTH_STRONG to "Strong",
+            ),
+            read = { SettingsStore.state.value.hapticStrength },
+            write = { ctx, value -> SettingsStore.setString(ctx, SettingsStore.KEY_HAPTIC_STRENGTH, SettingsStore.normalizeHapticStrength(value)) },
+        ),
     )
 
     private val ById = All.associateBy { it.id }
@@ -273,6 +392,18 @@ internal object SafeAppSettings {
         "canvas" to "animatedcanvas",
         "showformatbadge" to "formatbadge",
         "navbarlabels" to "navlabels",
+        "dolby" to "dolbyatmos",
+        "8daudio" to "eightdaudio",
+        "8d" to "eightdaudio",
+        "8dlevel" to "eightdlevel",
+        "eq" to "equalizer",
+        "preamp" to "eqpreamp",
+        "echo" to "djecho",
+        "boost" to "djboost",
+        "normalization" to "audionormalization",
+        "soundcheck" to "audionormalization",
+        "player" to "playerstyle",
+        "navbar" to "navbarstyle",
     )
 
     val Categories: Set<String> = setOf("blur", "customisation", "now_playing", "canvas", "behaviour", "audio_lab")

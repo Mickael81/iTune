@@ -1,0 +1,76 @@
+{
+  "id": "studio_sound_editor",
+  "name": "Studio Sound Editor & EQ",
+  "version": "2.1.0",
+  "author": "iTune Audio Lab",
+  "description": "Full live sound engineering deck. Adds quick audio FX controls in the player menu and a dedicated Sound Studio page for Dolby Atmos, Wide Stage, Graphic EQ, Preamp Gain, 8D Orbit, Low-Pass warmth, Stereo Crossfeed, and Club Boost.",
+  "category": "audio_fx",
+  "flairs": ["Audio FX", "EQ", "Studio"],
+  "icon": "file:///android_asset/modules/art/sound_studio_icon.png",
+  "banner": "file:///android_asset/modules/art/sound_studio_banner.png",
+  "look": {
+    "accentColor": "#FA2D48"
+  },
+  "player": {
+    "menu": [
+      {
+        "title": "Sound Studio",
+        "icon": "equalizer",
+        "page": "studio_eq",
+        "accent": "#FA2D48"
+      },
+      {
+        "title": "Graphic EQ",
+        "icon": "tune",
+        "toggleSetting": "equalizer",
+        "accent": "#30D158"
+      },
+      {
+        "title": "Dolby Atmos",
+        "icon": "spatial",
+        "toggleSetting": "dolbyatmos",
+        "accent": "#4091FF"
+      },
+      {
+        "title": "Warm Low-Pass",
+        "icon": "waves",
+        "toggleSetting": "lowpass",
+        "accent": "#FF9F43"
+      }
+    ]
+  },
+  "pages": [
+    {
+      "id": "studio_eq",
+      "title": "Studio Sound Editor",
+      "header": true,
+      "background": { "type": "gradient", "colors": ["#14101A", "#09090D"] },
+      "blocks": [
+        { "type": "heading", "text": "Sound & Mastering Console" },
+        { "type": "text", "text": "Tune iTune's live hardware DSP chain in real time while music plays." },
+        { "type": "nowPlaying", "controls": true, "lyrics": false },
+        {
+          "type": "card",
+          "blocks": [
+            { "type": "heading", "text": "Core DSP & Spatial" },
+            { "type": "appSetting", "key": "equalizer" },
+            { "type": "appSetting", "key": "eqpreamp" },
+            { "type": "appSetting", "key": "dolbyatmos" },
+            { "type": "appSetting", "key": "dolbywidth" },
+            { "type": "appSetting", "key": "audionormalization" }
+          ]
+        },
+        {
+          "type": "card",
+          "blocks": [
+            { "type": "heading", "text": "Creative Color & Filter" },
+            { "type": "appSetting", "key": "lowpass" },
+            { "type": "appSetting", "key": "djecho" },
+            { "type": "appSetting", "key": "djboost" }
+          ]
+        },
+        { "type": "button", "text": "Open Full Audio Lab", "route": "audio_lab" }
+      ]
+    }
+  ]
+}

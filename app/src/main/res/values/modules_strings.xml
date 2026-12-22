@@ -110,12 +110,14 @@
     <string name="module_browser_open">OPEN</string>
     <string name="module_browser_view">VIEW</string>
     <string name="module_browser_get">Get</string>
+    <string name="module_browser_install">Install</string>
     <string name="module_browser_by">by %1$s</string>
     <string name="module_browser_nothing">Nothing here matches that yet.</string>
     <string name="module_browser_offline">Couldn\'t load open catalogs. Check your connection or add a catalog URL.</string>
     <string name="module_browser_try_again">Try again</string>
     <string name="module_browser_fetch_failed">Couldn\'t download %1$s. Try again in a bit.</string>
     <string name="module_store_title">Store</string>
+    <string name="module_store_loading">Loading modules…</string>
     <string name="module_store_best">Top picks</string>
     <string name="module_store_trending">Trending</string>
     <string name="module_store_favourited">Most favourited</string>
@@ -139,7 +141,7 @@
     <string name="module_store_kind_look">Themes</string>
     <string name="module_store_kind_player">Player themes</string>
     <string name="module_store_kind_source">Provider Source</string>
-    <string name="module_store_kind_other">Everything else</string>
+    <string name="module_store_kind_other">Audio FX &amp; Tools</string>
     <string name="module_chart_empty">Nothing listed in this chart yet.</string>
     <string name="module_chart_top_picks_blurb">Featured themes, players, and sources.</string>
     <string name="module_chart_popular_blurb">Most popular modules across your catalogs.</string>

@@ -1,0 +1,41 @@
+{
+  "id": "beat_mood_arcade",
+  "name": "Beat Roulette & Moods",
+  "version": "1.1.0",
+  "author": "DxV Labs",
+  "description": "Interactive minigame & discovery utility right inside iTune. Spin sonic mood modes (Chill, Club, Night Drive, Focus), flip playback FX, and launch random Speed Dial picks.",
+  "category": "minigames",
+  "flairs": ["Minigame", "Fun", "Look"],
+  "icon": "file:///android_asset/modules/art/beat_arcade_icon.png",
+  "banner": "file:///android_asset/modules/art/beat_arcade_banner.png",
+  "player": {
+    "menu": [
+      { "title": "Beat Roulette", "icon": "star", "page": "arcade", "accent": "#FF5A8C" }
+    ]
+  },
+  "pages": [
+    {
+      "id": "arcade",
+      "title": "Beat Roulette & Moods",
+      "header": true,
+      "background": { "type": "gradient", "colors": ["#1C1022", "#09080D"] },
+      "blocks": [
+        { "type": "heading", "text": "Sonic Roulette" },
+        { "type": "text", "text": "Pick a vibe card below to mix sound effects and jump to Speed Dial." },
+        { "type": "nowPlaying", "controls": true, "lyrics": true },
+        {
+          "type": "card",
+          "blocks": [
+            { "type": "heading", "text": "Instant Vibe Modes" },
+            { "type": "button", "text": "Night Drive (Low-Pass Warmth)", "toggleSetting": "lowpass" },
+            { "type": "button", "text": "Club 8D Orbit Stage", "toggleSetting": "eightdaudio" },
+            { "type": "button", "text": "Studio Graphic EQ", "toggleSetting": "equalizer" },
+            { "type": "button", "text": "Shuffle Library", "action": "shuffle" }
+          ]
+        },
+        { "type": "speedDial", "columns": 3, "limit": 9 },
+        { "type": "stats", "showLibrary": true }
+      ]
+    }
+  ]
+}

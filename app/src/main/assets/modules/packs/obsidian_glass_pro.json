@@ -1,0 +1,91 @@
+{
+  "id": "obsidian_glass_pro",
+  "name": "Obsidian Glass Pro UI",
+  "version": "1.8.0",
+  "author": "DxV Studio",
+  "description": "High-contrast frosted obsidian player, translucent capsule navigation dock, sleek miniplayer pill, dynamic ambient backdrop, and real-time blur intensity controls.",
+  "category": "looks",
+  "flairs": ["Looks", "Frosted", "Player"],
+  "icon": "file:///android_asset/modules/art/obsidian_glass_icon.png",
+  "banner": "file:///android_asset/modules/art/obsidian_glass_banner.png",
+  "look": {
+    "accentColor": "#AFC3E1",
+    "navBarHeightDp": "58"
+  },
+  "bar": {
+    "height": 60,
+    "side": 18,
+    "corner": 30,
+    "glass": true,
+    "outline": true,
+    "shadow": true,
+    "labels": "selected",
+    "indicator": { "type": "pill", "color": "#26FFFFFF", "corner": 24 },
+    "color": "#B8FFFFFF",
+    "active": "#FFFFFFFF"
+  },
+  "mini": {
+    "name": "Obsidian Mini",
+    "padding": 12,
+    "align": "center",
+    "background": { "type": "gradient", "colors": ["#E615171E", "#E60C0D12"] },
+    "blocks": [
+      {
+        "type": "row",
+        "gap": 10,
+        "blocks": [
+          { "type": "cover", "width": 44, "height": 44, "corner": 12 },
+          {
+            "type": "column",
+            "gap": 2,
+            "blocks": [
+              { "type": "title", "size": 14, "weight": "bold", "maxLines": 1, "color": "ink" },
+              { "type": "artist", "size": 12, "maxLines": 1, "color": "inkSoft" }
+            ]
+          },
+          { "type": "controls", "size": 34, "only": ["prev", "playPause", "next"] }
+        ]
+      }
+    ]
+  },
+  "player": {
+    "id": "obsidian_glass",
+    "name": "Obsidian Glass",
+    "background": { "type": "ambient" },
+    "frosted": true,
+    "dim": 0.34,
+    "padding": 24,
+    "align": "center",
+    "handle": true,
+    "menu": [
+      { "title": "Glass & UI Settings", "icon": "palette", "page": "glass_settings" }
+    ],
+    "blocks": [
+      { "type": "space", "grow": true },
+      { "type": "cover", "size": 0.84, "corner": 22, "shadow": true },
+      { "type": "space", "size": 24 },
+      { "type": "title", "size": 24, "weight": "bold", "align": "center", "maxLines": 1 },
+      { "type": "space", "size": 4 },
+      { "type": "artist", "size": 16, "align": "center", "color": "inkSoft", "maxLines": 1 },
+      { "type": "space", "size": 22 },
+      { "type": "progress", "style": "thin" },
+      { "type": "space", "size": 20 },
+      { "type": "controls", "size": 62 },
+      { "type": "space", "grow": true },
+      { "type": "bottomBar" }
+    ]
+  },
+  "pages": [
+    {
+      "id": "glass_settings",
+      "title": "Obsidian Glass Options",
+      "header": true,
+      "blocks": [
+        { "type": "heading", "text": "Glass & Surface Controls" },
+        { "type": "appSetting", "category": "blur" },
+        { "type": "appSetting", "key": "dynamiccoloring" },
+        { "type": "appSetting", "key": "coverrounding" }
+      ]
+    }
+  ]
+}

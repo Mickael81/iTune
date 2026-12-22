@@ -54,7 +54,7 @@ fun ModuleStoreHost(
 
     LaunchedEffect(Unit) {
         ModuleManager.ensureInit(context)
-        ModuleManager.loadStore(context, fresh = false)
+        ModuleManager.loadStore(context, fresh = true)
     }
 
     val stack = remember(initialRoute) { mutableStateListOf(initialRoute) }

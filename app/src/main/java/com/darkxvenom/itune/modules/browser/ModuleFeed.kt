@@ -130,13 +130,42 @@ object ModuleFeed {
             .build()
     }
 
-    /** Load and merge all configured open catalog URLs into one store feed page */
+    private val catalogClient by lazy {
+        OkHttpClient.Builder()
+            .followRedirects(true)
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .callTimeout(6, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val DefaultCatalogUrls = listOf(
+        "https://raw.githubusercontent.com/Rikki53/ChordWave-Modules/main/catalog.json",
+    )
+
+    private fun isModuleOrArtUrl(raw: String): Boolean =
+        raw.startsWith("http://") ||
+            raw.startsWith("https://") ||
+            raw.startsWith("asset://") ||
+            raw.startsWith("file:///android_asset/")
+
+    private fun isDisplayArtUrl(raw: String): Boolean =
+        raw.startsWith("http://") ||
+            raw.startsWith("https://") ||
+            raw.startsWith("file:///android_asset/")
+
+    /** Load bundled curated catalog plus all configured open catalog URLs into one store feed page */
     suspend fun loadCatalogs(
         urls: List<String>,
         favourites: Set<String>,
+        context: Context? = null,
     ): FeedResult = withContext(Dispatchers.IO) {
-        if (urls.isEmpty()) return@withContext FeedResult.Empty
+        val remoteUrls = if (context != null) (urls + DefaultCatalogUrls).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        else urls.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (context == null && remoteUrls.isEmpty()) return@withContext FeedResult.Empty
+
         val collected = LinkedHashMap<String, FeedModule>()
+        val targetToId = HashMap<String, String>()
         val categories = LinkedHashSet<String>()
         val chartIds = mutableListOf<String>()
         val popularIds = mutableListOf<String>()
@@ -145,32 +174,67 @@ object ModuleFeed {
         val collectionsIds = mutableMapOf<StoreChart, MutableList<String>>()
         var anyLoaded = false
 
-        for (rawUrl in urls) {
-            val url = rawUrl.trim()
-            if (url.isEmpty()) continue
-            runCatching {
-                val body = client.newCall(Request.Builder().url(url).header("User-Agent", "iTune").build()).execute().use { res ->
-                    if (!res.isSuccessful) throw IOException("HTTP ${res.code}")
-                    res.body?.string().orEmpty()
+        fun absorbCatalog(json: JSONObject, sourceUrl: String) {
+            val parsed = parseCatalogJson(json, sourceUrl = sourceUrl)
+            anyLoaded = true
+            val remapped = HashMap<String, String>()
+            parsed.modules.forEach { mod ->
+                val targetKey = (mod.zipUrl ?: mod.link)?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+                val existingId = when {
+                    collected.containsKey(mod.id) -> mod.id
+                    targetKey != null && targetToId.containsKey(targetKey) -> targetToId[targetKey]
+                    else -> null
                 }
-                val json = JSONObject(body)
-                val parsed = parseCatalogJson(json, sourceUrl = url)
-                anyLoaded = true
-                parsed.modules.forEach { mod ->
-                    val isFav = mod.id in favourites
-                    collected[mod.id] = mod.copy(
+                val resolvedId = existingId ?: mod.id
+                remapped[mod.id] = resolvedId
+                val prev = collected[resolvedId]
+                val isFav = resolvedId in favourites || mod.id in favourites
+                collected[resolvedId] = if (prev != null) {
+                    prev.copy(
+                        version = mod.version ?: prev.version,
+                        icon = prev.icon ?: mod.icon,
+                        banner = prev.banner ?: mod.banner,
+                        previews = prev.previews.ifEmpty { mod.previews },
+                        downloads = maxOf(prev.downloads, mod.downloads),
+                        weekly = maxOf(prev.weekly, mod.weekly),
+                        favourites = maxOf(prev.favourites, mod.favourites),
+                        updated = listOfNotNull(prev.updated, mod.updated).maxOrNull(),
+                        favourite = isFav,
+                    )
+                } else {
+                    mod.copy(
                         favourite = isFav,
                         favourites = mod.favourites + if (isFav && !mod.favourite) 1 else 0,
                     )
                 }
-                categories.addAll(parsed.categories)
-                chartIds.addAll(parsed.chart.map { it.id })
-                popularIds.addAll(parsed.popular.map { it.id })
-                trendingIds.addAll(parsed.trending.map { it.id })
-                favouritedIds.addAll(parsed.favourited.map { it.id })
-                parsed.collections.forEach { (chart, list) ->
-                    collectionsIds.getOrPut(chart) { mutableListOf() }.addAll(list.map { it.id })
+                if (targetKey != null && !targetToId.containsKey(targetKey)) {
+                    targetToId[targetKey] = resolvedId
                 }
+            }
+            categories.addAll(parsed.categories)
+            chartIds.addAll(parsed.chart.map { remapped[it.id] ?: it.id })
+            popularIds.addAll(parsed.popular.map { remapped[it.id] ?: it.id })
+            trendingIds.addAll(parsed.trending.map { remapped[it.id] ?: it.id })
+            favouritedIds.addAll(parsed.favourited.map { remapped[it.id] ?: it.id })
+            parsed.collections.forEach { (chartKey, list) ->
+                collectionsIds.getOrPut(chartKey) { mutableListOf() }.addAll(list.map { remapped[it.id] ?: it.id })
+            }
+        }
+
+        if (context != null) {
+            runCatching {
+                val bundled = context.assets.open("modules/store_catalog.json").bufferedReader().use { it.readText() }
+                if (bundled.isNotBlank()) absorbCatalog(JSONObject(bundled), "asset://modules/store_catalog.json")
+            }
+        }
+
+        for (url in remoteUrls) {
+            runCatching {
+                val body = catalogClient.newCall(Request.Builder().url(url).header("User-Agent", "iTune").build()).execute().use { res ->
+                    if (!res.isSuccessful) throw IOException("HTTP ${res.code}")
+                    res.body?.string().orEmpty()
+                }
+                absorbCatalog(JSONObject(body), url)
             }
         }
 
@@ -203,7 +267,7 @@ object ModuleFeed {
                 }
             }
         }
-        val best = listOf(FeedKind.Source, FeedKind.Look).associateWith { kind ->
+        val best = listOf(FeedKind.Source, FeedKind.Look, FeedKind.Other).associateWith { kind ->
             all.filter { it.kind == kind }.sortedWith(compareByDescending<FeedModule> { it.downloads }.thenByDescending { it.updated ?: 0L }).take(3)
         }
         val finalCategories = categories.ifEmpty {
@@ -265,7 +329,7 @@ object ModuleFeed {
             .associateWith { idsOf(lists?.optJSONArray(it.wire)) }
         val weekAgo = System.currentTimeMillis() - 7L * 24 * 60 * 60_000L
         val newest = modules.filter { (it.updated ?: 0L) >= weekAgo }.sortedByDescending { it.updated }.take(30)
-        val best = listOf(FeedKind.Source, FeedKind.Look).associateWith { kind ->
+        val best = listOf(FeedKind.Source, FeedKind.Look, FeedKind.Other).associateWith { kind ->
             modules.filter { it.kind == kind }.sortedWith(compareByDescending<FeedModule> { it.downloads }.thenByDescending { it.updated ?: 0L }).take(3)
         }
         return FeedResult.Modules(
@@ -283,8 +347,8 @@ object ModuleFeed {
 
     private fun packItemOf(item: JSONObject?): PackItem? {
         val id = item?.optString("id")?.takeIf { it.isNotBlank() } ?: return null
-        val url = item.optString("link").ifBlank { item.optString("url") }.takeIf { it.startsWith("http") }
-        val zip = item.optString("zip").ifBlank { item.optString("zipUrl") }.takeIf { it.startsWith("http") }
+        val url = item.optString("link").ifBlank { item.optString("url") }.takeIf(::isModuleOrArtUrl)
+        val zip = item.optString("zip").ifBlank { item.optString("zipUrl") }.takeIf(::isModuleOrArtUrl)
         return PackItem(
             id = id,
             isLink = item.optString("kind").equals("link", true) || (zip == null && url != null && !url.endsWith(".zip", true)),
@@ -292,7 +356,7 @@ object ModuleFeed {
             moduleId = item.optString("moduleId").takeIf { it.isNotBlank() && !item.isNull("moduleId") },
             version = item.optString("version").takeIf { it.isNotBlank() && !item.isNull("version") },
             size = item.optLong("size", -1).takeIf { it >= 0 && !item.isNull("size") },
-            icon = item.optString("icon").takeIf { it.startsWith("http") },
+            icon = item.optString("icon").takeIf(::isDisplayArtUrl),
             link = url,
             zipUrl = zip,
         )
@@ -347,9 +411,9 @@ object ModuleFeed {
                 firstZipUrl != null || linkUrl?.endsWith(".zip", true) == true -> FeedInstall.Zip
                 else -> FeedInstall.Link
             }
-            val iconUrl = item.optString("avatar").takeIf { it.startsWith("http") }
-                ?: item.optString("image").takeIf { it.startsWith("http") }
-            val bannerUrl = item.optString("image").takeIf { it.startsWith("http") }
+            val iconUrl = item.optString("avatar").takeIf(::isDisplayArtUrl)
+                ?: item.optString("image").takeIf(::isDisplayArtUrl)
+            val bannerUrl = item.optString("image").takeIf(::isDisplayArtUrl)
             val updatedMs = item.optLong("updated", -1L).takeIf { it > 0L }
                 ?: item.optString("updatedAt").takeIf { it.isNotBlank() }?.let(::parseIsoStamp)
             FeedModule(
@@ -401,8 +465,8 @@ object ModuleFeed {
     private fun parseModulesArray(list: JSONArray, sourceUrl: String): List<FeedModule> {
         return (0 until list.length()).mapNotNull { index ->
             val item = list.optJSONObject(index) ?: return@mapNotNull null
-            val linkUrl = item.optString("link").ifBlank { item.optString("url") }.ifBlank { item.optString("downloadUrl") }.takeIf { it.startsWith("http") }
-            val zipUrl = item.optString("zip").ifBlank { item.optString("zipUrl") }.takeIf { it.startsWith("http") }
+            val linkUrl = item.optString("link").ifBlank { item.optString("url") }.ifBlank { item.optString("downloadUrl") }.takeIf(::isModuleOrArtUrl)
+            val zipUrl = item.optString("zip").ifBlank { item.optString("zipUrl") }.takeIf(::isModuleOrArtUrl)
             val id = item.optString("id").ifBlank {
                 (item.optString("name").ifBlank { linkUrl ?: "mod_$index" }).lowercase().replace(Regex("[^a-z0-9._-]"), "_")
             }
@@ -450,10 +514,10 @@ object ModuleFeed {
                 tags = tags,
                 paid = item.optBoolean("paid", false),
                 locked = false, // Open store: zero locked gates
-                icon = item.optString("icon").takeIf { it.startsWith("http") },
-                banner = item.optString("banner").takeIf { it.startsWith("http") },
+                icon = item.optString("icon").takeIf(::isDisplayArtUrl),
+                banner = item.optString("banner").takeIf(::isDisplayArtUrl),
                 previews = item.optJSONArray("previews")?.let { arr ->
-                    (0 until arr.length()).map { arr.optString(it) }.filter { it.startsWith("http") }
+                    (0 until arr.length()).map { arr.optString(it) }.filter(::isDisplayArtUrl)
                 }.orEmpty(),
                 install = install,
                 pack = packItems,

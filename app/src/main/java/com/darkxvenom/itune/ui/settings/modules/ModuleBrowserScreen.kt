@@ -77,7 +77,7 @@ private val FeaturedPeek = 72.dp
 private val FeaturedGap = 17.dp
 private val FeaturedMaxWidth = 420.dp
 private val GlowHeight = 420.dp
-private val BestKinds = listOf(FeedKind.Source, FeedKind.Look)
+private val BestKinds = listOf(FeedKind.Source, FeedKind.Look, FeedKind.Other)
 private const val RankingRatio = 0.9f
 private val RankingShade = Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Black.copy(alpha = 0.15f), 1f to Color.Black.copy(alpha = 0.82f))
 private val GlowShade = Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.65f), 0.5f to Color.Black.copy(alpha = 0.86f), 1f to Color.Black)
@@ -146,8 +146,8 @@ internal fun ModuleBrowserScreen(
                     )
                 }
                 when (val current = page) {
-                    null -> items(3, key = { "bone$it" }, contentType = { "bone" }) {
-                        BrowserBoneCard(Modifier.padding(horizontal = StorePadding, vertical = 7.dp))
+                    null -> item(key = "store-loading", contentType = "loading") {
+                        StoreLoadingPlaceholder(featuredWidth = featuredWidth)
                     }
                     is FeedResult.Modules -> storeItems(
                         store = current,

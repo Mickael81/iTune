@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -215,33 +215,39 @@ private fun StoreHeader(
     onShare: () -> Unit,
 ) {
     val fontFamily = LocalAppFontFamily.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        ModuleLogo(module.moduleId ?: module.id, module.name, size = 96, art = module.icon, corner = 0.26f)
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                module.name, color = Color.White, fontFamily = fontFamily, fontWeight = FontWeight.Bold,
-                fontSize = 26.sp, lineHeight = 30.sp, letterSpacing = (-0.8).sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            module.author?.let {
-                Spacer(Modifier.height(2.dp))
-                Text(stringResource(R.string.module_browser_by, it), color = PageSoft, fontFamily = fontFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RoundAction(
-                    icon = if (module.favourite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    tint = if (module.favourite) FavouriteRed else Color.White,
-                    label = stringResource(if (module.favourite) R.string.module_store_unfavourite else R.string.module_store_favourite),
-                    count = module.favourites,
-                    onClick = onFavourite,
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ModuleLogo(module.moduleId ?: module.id, module.name, size = 96, art = module.icon, corner = 0.26f)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    module.name, color = Color.White, fontFamily = fontFamily, fontWeight = FontWeight.Bold,
+                    fontSize = 26.sp, lineHeight = 30.sp, letterSpacing = (-0.8).sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
-                RoundAction(icon = Icons.Rounded.Share, tint = Color.White, label = stringResource(R.string.module_store_share), onClick = onShare)
+                module.author?.let {
+                    Spacer(Modifier.height(2.dp))
+                    Text(stringResource(R.string.module_browser_by, it), color = PageSoft, fontFamily = fontFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
-        if (action != BrowserAction.View) {
-            Spacer(Modifier.width(12.dp))
-            GetButton(action, fetching, onClick = if (action == BrowserAction.Added) onRemove else onAction)
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (action != BrowserAction.View) {
+                GetButton(
+                    action = action,
+                    fetching = fetching,
+                    onClick = if (action == BrowserAction.Added) onRemove else onAction,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            RoundAction(
+                icon = if (module.favourite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                tint = if (module.favourite) FavouriteRed else Color.White,
+                label = stringResource(if (module.favourite) R.string.module_store_unfavourite else R.string.module_store_favourite),
+                count = module.favourites,
+                onClick = onFavourite,
+            )
+            RoundAction(icon = Icons.Rounded.Share, tint = Color.White, label = stringResource(R.string.module_store_share), onClick = onShare)
         }
     }
 }
@@ -295,9 +301,9 @@ private fun UpdateNotice(module: FeedModule, installed: String?, fetching: Boole
 }
 
 @Composable
-private fun GetButton(action: BrowserAction, fetching: Boolean, onClick: () -> Unit) {
+private fun GetButton(action: BrowserAction, fetching: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val (icon, label) = when (action) {
-        BrowserAction.Add -> Icons.Rounded.Download to R.string.module_browser_add
+        BrowserAction.Add -> Icons.Rounded.Download to R.string.module_browser_install
         BrowserAction.Update -> Icons.Rounded.Update to R.string.module_browser_update
         BrowserAction.Added -> Icons.Rounded.Delete to R.string.module_remove
         BrowserAction.Locked -> Icons.Rounded.Lock to R.string.module_browser_locked
@@ -309,14 +315,29 @@ private fun GetButton(action: BrowserAction, fetching: Boolean, onClick: () -> U
         BrowserAction.Locked -> PageCard to Color.White
         else -> Color.White to Color.Black
     }
-    Box(
-        Modifier.size(42.dp).clip(CircleShape).background(fill).clickable(enabled = !fetching, onClick = onClick),
-        contentAlignment = Alignment.Center,
+    Row(
+        modifier
+            .height(38.dp)
+            .clip(RoundedCornerShape(19.dp))
+            .background(fill)
+            .clickable(enabled = !fetching, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         if (fetching) {
-            CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+            CircularProgressIndicator(color = ink, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
         } else {
-            Icon(icon, stringResource(label), tint = ink, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(7.dp))
+            Text(
+                stringResource(label),
+                color = ink,
+                fontFamily = LocalAppFontFamily.current,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -438,9 +459,16 @@ private fun StorePreviews(module: FeedModule, column: Modifier, wide: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(module.previews, key = { it }, contentType = { "preview" }) { picture ->
+            val isBannerPreview = picture.contains("_banner", ignoreCase = true)
             AsyncImage(
-                model = storeArtModel(picture), contentDescription = description, contentScale = ContentScale.Crop,
-                modifier = Modifier.width(width).height(width * 1.9f).clip(PreviewShape).background(PageCard),
+                model = storeArtModel(picture),
+                contentDescription = description,
+                contentScale = ContentScale.Crop,
+                modifier = if (isBannerPreview) {
+                    Modifier.width(if (wide) 320.dp else 280.dp).aspectRatio(16f / 9f).clip(PreviewShape).background(PageCard)
+                } else {
+                    Modifier.width(width).height(width * 1.9f).clip(PreviewShape).background(PageCard)
+                },
             )
         }
     }

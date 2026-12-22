@@ -2,8 +2,15 @@
 
 package com.darkxvenom.itune.ui.settings.modules
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +39,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -341,16 +349,111 @@ internal fun UpdateLogo(update: PendingUpdate, size: Int, modifier: Modifier) {
 }
 
 @Composable
-internal fun BrowserBoneCard(modifier: Modifier = Modifier) {
+internal fun BrowserBoneCard(modifier: Modifier = Modifier, pulseAlpha: Float = 0.85f) {
+    val boneColor = BrowserBone.copy(alpha = pulseAlpha)
     Row(modifier.fillMaxWidth().height(70.dp).clip(CardShape).background(BrowserCard).padding(start = 13.dp, end = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(49.dp).clip(RoundedCornerShape(11.dp)).background(BrowserBone))
+        Box(Modifier.size(49.dp).clip(RoundedCornerShape(11.dp)).background(boneColor))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Box(Modifier.width(84.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(BrowserBone))
-            Box(Modifier.width(56.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(BrowserBone))
-            Box(Modifier.width(36.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(BrowserBone))
+            Box(Modifier.width(104.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(boneColor))
+            Box(Modifier.width(68.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(boneColor))
+            Box(Modifier.width(44.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(boneColor))
         }
-        Box(Modifier.width(49.dp).height(PillHeight).clip(RoundedCornerShape(PillHeight / 2)).background(BrowserPill))
+        Box(Modifier.width(49.dp).height(PillHeight).clip(RoundedCornerShape(PillHeight / 2)).background(BrowserPill.copy(alpha = pulseAlpha)))
+    }
+}
+
+@Composable
+internal fun StoreLoadingPlaceholder(featuredWidth: Dp, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "store-loading-pulse")
+    val pulseAlpha by transition.animateFloat(
+        initialValue = 0.4f,
+        targetValue = 0.9f,
+        animationSpec = infiniteRepeatable(animation = tween(800), repeatMode = RepeatMode.Reverse),
+        label = "store-pulse-alpha",
+    )
+    val fontFamily = LocalAppFontFamily.current
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .padding(horizontal = StorePadding)
+                .padding(bottom = 16.dp)
+                .clip(RoundedCornerShape(50))
+                .background(BrowserCard)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+            Text(
+                stringResource(R.string.module_store_loading),
+                color = Color.White.copy(alpha = 0.9f),
+                fontFamily = fontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+            )
+        }
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState(), enabled = false)
+                .padding(horizontal = StorePadding),
+            horizontalArrangement = Arrangement.spacedBy(17.dp),
+        ) {
+            repeat(2) {
+                Box(
+                    Modifier
+                        .width(featuredWidth)
+                        .aspectRatio(0.92f)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(BrowserCard),
+                ) {
+                    Column(Modifier.align(Alignment.BottomStart).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.width(136.dp).height(24.dp).clip(RoundedCornerShape(8.dp)).background(BrowserBone.copy(alpha = pulseAlpha)))
+                        Box(Modifier.width(188.dp).height(12.dp).clip(RoundedCornerShape(6.dp)).background(BrowserBone.copy(alpha = pulseAlpha)))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Row(Modifier.padding(horizontal = StorePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            repeat(2) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(82.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(BrowserCard),
+                ) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(16.dp)
+                            .width(88.dp)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(BrowserBone.copy(alpha = pulseAlpha)),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        Box(
+            Modifier
+                .padding(horizontal = StorePadding)
+                .width(148.dp)
+                .height(20.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(BrowserBone.copy(alpha = pulseAlpha)),
+        )
+        Spacer(Modifier.height(12.dp))
+        Column(
+            modifier = Modifier.padding(horizontal = StorePadding),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            repeat(4) {
+                BrowserBoneCard(pulseAlpha = pulseAlpha)
+            }
+        }
     }
 }
 

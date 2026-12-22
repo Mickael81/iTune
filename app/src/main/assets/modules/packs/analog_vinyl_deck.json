@@ -1,0 +1,56 @@
+{
+  "id": "analog_vinyl_deck",
+  "name": "Analog Vinyl & Warm Studio",
+  "version": "1.5.0",
+  "author": "DxV Studio",
+  "description": "Spinning turntable artwork player with warm amber accents, classic line scrubber, clean analog miniplayer, and quick Low-Pass warmth + Preamp Gain controls in the menu.",
+  "category": "looks",
+  "flairs": ["Looks", "Vinyl", "Audio FX"],
+  "icon": "file:///android_asset/modules/art/vinyl_warm_icon.png",
+  "banner": "file:///android_asset/modules/art/vinyl_warm_banner.png",
+  "look": {
+    "accentColor": "#FF9F43"
+  },
+  "player": {
+    "id": "analog_vinyl",
+    "name": "Analog Vinyl",
+    "background": { "type": "gradient", "colors": ["#22150D", "#0E0B09"] },
+    "dim": 0.25,
+    "padding": 24,
+    "align": "center",
+    "handle": true,
+    "menu": [
+      { "title": "Warm Analog Low-Pass", "icon": "waves", "toggleSetting": "lowpass", "accent": "#FF9F43" },
+      { "title": "Graphic EQ", "icon": "tune", "toggleSetting": "equalizer", "accent": "#FF9F43" },
+      { "title": "Warmth Console", "icon": "equalizer", "page": "vinyl_console" }
+    ],
+    "blocks": [
+      { "type": "space", "grow": true },
+      { "type": "cover", "size": 0.78, "shape": "circle", "spin": true, "spinSpeed": 1.0, "shadow": true },
+      { "type": "space", "size": 26 },
+      { "type": "title", "size": 24, "weight": "bold", "align": "center", "maxLines": 1 },
+      { "type": "space", "size": 4 },
+      { "type": "artist", "size": 15, "align": "center", "color": "#CCFFB87A", "maxLines": 1 },
+      { "type": "space", "size": 22 },
+      { "type": "progress", "style": "line", "color": "#FF9F43" },
+      { "type": "space", "size": 18 },
+      { "type": "controls", "size": 58 },
+      { "type": "space", "grow": true },
+      { "type": "bottomBar" }
+    ]
+  },
+  "pages": [
+    {
+      "id": "vinyl_console",
+      "title": "Warmth & Gain Tuning",
+      "header": true,
+      "blocks": [
+        { "type": "heading", "text": "Analog Tone Shaper" },
+        { "type": "appSetting", "key": "lowpass" },
+        { "type": "appSetting", "key": "equalizer" },
+        { "type": "appSetting", "key": "eqpreamp" },
+        { "type": "appSetting", "key": "audionormalization" }
+      ]
+    }
+  ]
+}

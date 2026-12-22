@@ -1,0 +1,52 @@
+{
+  "id": "spatial_stage_8d",
+  "name": "Spatial 8D & Echo Stage",
+  "version": "1.6.0",
+  "author": "DxV Audio",
+  "description": "Transforms stereo tracks into an orbiting 360-degree stage with configurable 8D speed/depth, headphone crossfeed, stereo width expansion, and studio ping-pong echo.",
+  "category": "audio_fx",
+  "flairs": ["Audio FX", "8D", "Spatial"],
+  "icon": "file:///android_asset/modules/art/spatial_8d_icon.png",
+  "banner": "file:///android_asset/modules/art/spatial_8d_banner.png",
+  "player": {
+    "menu": [
+      {
+        "title": "8D & Stage Deck",
+        "icon": "spatial",
+        "page": "stage_deck",
+        "accent": "#30D1FF"
+      },
+      {
+        "title": "Toggle 8D Orbit",
+        "icon": "orbit",
+        "toggleSetting": "eightdaudio",
+        "accent": "#8C5AFF"
+      },
+      {
+        "title": "Echo Delay FX",
+        "icon": "echo",
+        "toggleSetting": "djecho",
+        "accent": "#30D158"
+      }
+    ]
+  },
+  "pages": [
+    {
+      "id": "stage_deck",
+      "title": "Spatial 8D & Stage Deck",
+      "header": true,
+      "background": { "type": "gradient", "colors": ["#0A141E", "#08080C"] },
+      "blocks": [
+        { "type": "heading", "text": "360° Headphone Stage" },
+        { "type": "text", "text": "Control virtual speaker angle, 8D rotation speed, crossfeed, and room echo live." },
+        { "type": "nowPlaying", "controls": true, "lyrics": false },
+        { "type": "appSetting", "key": "eightdaudio" },
+        { "type": "appSetting", "key": "eightdlevel" },
+        { "type": "appSetting", "key": "spatialaudio" },
+        { "type": "appSetting", "key": "spatialwidth" },
+        { "type": "appSetting", "key": "spatialcrossfeed" },
+        { "type": "appSetting", "key": "djecho" }
+      ]
+    }
+  ]
+}

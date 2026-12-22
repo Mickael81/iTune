@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.darkxvenom.itune.R
+import com.darkxvenom.itune.audio.AudioEngineManager
 import com.darkxvenom.itune.backend.MoodsAndGenresCatalog
 import com.darkxvenom.itune.backend.MusicArtist
 import com.darkxvenom.itune.backend.MusicBackend
@@ -1079,9 +1080,10 @@ private fun PageAppSettingBlock(block: PageBlock.AppSetting) {
 @Composable
 private fun RenderSafeAppSpec(spec: SafeAppSettings.Spec, context: android.content.Context) {
     val state by SettingsStore.state.collectAsState()
+    val engineState by AudioEngineManager.state.collectAsState()
     when (spec) {
         is SafeAppSettings.Toggle -> {
-            var checked = remember(state) { spec.read() }
+            var checked = remember(state, engineState) { spec.read() }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f)).padding(14.dp),
@@ -1094,13 +1096,13 @@ private fun RenderSafeAppSpec(spec: SafeAppSettings.Spec, context: android.conte
             }
         }
         is SafeAppSettings.Slider -> {
-            var v by remember(state) { mutableFloatStateOf(spec.read()) }
+            var v by remember(state, engineState) { mutableFloatStateOf(spec.read()) }
             Column(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f)).padding(14.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(spec.title, color = Color.White, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text("${v.toInt()}${spec.unit}", color = Color.White.copy(alpha = 0.7f), fontFamily = SFProDisplay, fontSize = 13.sp)
+                    Text("${kotlin.math.round(v).toInt()}${spec.unit}", color = Color.White.copy(alpha = 0.7f), fontFamily = SFProDisplay, fontSize = 13.sp)
                 }
                 Slider(
                     value = v,
@@ -1112,7 +1114,7 @@ private fun RenderSafeAppSpec(spec: SafeAppSettings.Spec, context: android.conte
             }
         }
         is SafeAppSettings.Choice -> {
-            val current = remember(state) { spec.read() }
+            val current = remember(state, engineState) { spec.read() }
             Column(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f)).padding(14.dp),
             ) {

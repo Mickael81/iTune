@@ -1,0 +1,49 @@
+{
+  "id": "spectrum_pulse_player",
+  "name": "Spectrum Pulse Visualizer UI",
+  "version": "1.4.0",
+  "author": "DxV Lab",
+  "description": "High-energy visualizer player pairing real-time spectrum bars, inline synced karaoke lyrics, neon cyan accent sweeps, and a live equalizer dock.",
+  "category": "looks",
+  "flairs": ["Looks", "Visualizer", "Lyrics"],
+  "icon": "file:///android_asset/modules/art/spectrum_pulse_icon.png",
+  "banner": "file:///android_asset/modules/art/spectrum_pulse_banner.png",
+  "look": {
+    "accentColor": "#00E6B4"
+  },
+  "player": {
+    "id": "spectrum_pulse",
+    "name": "Spectrum Pulse",
+    "background": { "type": "gradient", "colors": ["#091318", "#0B0814"] },
+    "padding": 20,
+    "align": "start",
+    "handle": true,
+    "blocks": [
+      {
+        "type": "row",
+        "gap": 12,
+        "blocks": [
+          { "type": "cover", "width": 64, "height": 64, "corner": 14, "shadow": true },
+          {
+            "type": "column",
+            "gap": 3,
+            "blocks": [
+              { "type": "title", "size": 19, "weight": "bold", "maxLines": 1 },
+              { "type": "artist", "size": 14, "color": "inkSoft", "maxLines": 1 }
+            ]
+          }
+        ]
+      },
+      { "type": "space", "size": 16 },
+      { "type": "visualizer", "height": 76, "bars": 32, "color": "#00E6B4" },
+      { "type": "space", "size": 14 },
+      { "type": "hostLyrics" },
+      { "type": "space", "size": 14 },
+      { "type": "progress", "style": "thick", "color": "#00E6B4" },
+      { "type": "space", "size": 14 },
+      { "type": "controls", "size": 56 },
+      { "type": "space", "size": 8 },
+      { "type": "bottomBar" }
+    ]
+  }
+}
