@@ -142,6 +142,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -1293,7 +1294,7 @@ internal fun FlagshipSongInfoRow(
                             else -> sideAction.icon
                         },
                     ),
-                    contentDescription = sideAction.label,
+                    contentDescription = stringResource(sideAction.labelRes),
                     tint = if (isSideFav && isFavorite) Color(0xFFFF375F) else Color.White.copy(alpha = 0.92f),
                     modifier = Modifier.size(18.dp),
                 )
@@ -1322,7 +1323,7 @@ internal fun FlagshipSongInfoRow(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.flagship_expand_less),
-                    contentDescription = "Track actions",
+                    contentDescription = stringResource(R.string.menu_track_actions),
                     tint = Color.White.copy(alpha = 0.92f),
                     modifier = Modifier
                         .size(18.dp)
@@ -1413,91 +1414,96 @@ internal fun FlagshipExpandMenuOverlay(
             .distinct()
             .take(4)
     }
+    val alreadyDownloadedMsg = stringResource(R.string.menu_already_downloaded)
     val slotActionMap = mapOf(
         "OTHER_MENU" to FlagshipMenuAction(
-            label = "More options",
+            label = stringResource(R.string.ps_action_other_menu),
             iconRes = R.drawable.more_horiz,
             tint = Color.White.copy(alpha = 0.88f),
             onClick = { onDismiss(); onOpenMoreOptions() },
         ),
         "FAVORITE" to FlagshipMenuAction(
-            label = if (isFavorite) "Remove favorite" else "Favorite",
+            label = stringResource(if (isFavorite) R.string.menu_remove_favorite else R.string.menu_favorite),
             iconRes = if (isFavorite) R.drawable.flagship_heart else R.drawable.flagship_heart_outline,
             tint = if (isFavorite) Color(0xFFFF375F) else Color.White.copy(alpha = 0.88f),
             onClick = { onToggleFavorite(); onDismiss() },
         ),
         "SHUFFLE" to FlagshipMenuAction(
-            label = if (shuffleEnabled) "Shuffle on" else "Shuffle",
+            label = stringResource(if (shuffleEnabled) R.string.menu_shuffle_on else R.string.shuffle),
             iconRes = R.drawable.flagship_shuffle,
             tint = if (shuffleEnabled) Color.White else Color.White.copy(alpha = 0.85f),
             onClick = { onToggleShuffle(); onDismiss() },
         ),
         "REPEAT" to FlagshipMenuAction(
-            label = when (repeatMode) {
-                Player.REPEAT_MODE_ONE -> "Repeat one"
-                Player.REPEAT_MODE_ALL -> "Repeat all"
-                else -> "Repeat"
-            },
+            label = stringResource(
+                when (repeatMode) {
+                    Player.REPEAT_MODE_ONE -> R.string.ps_style_repeat_one
+                    Player.REPEAT_MODE_ALL -> R.string.menu_repeat_all
+                    else -> R.string.repeat
+                },
+            ),
             iconRes = if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.flagship_repeat_one else R.drawable.flagship_repeat,
             tint = if (repeatMode != Player.REPEAT_MODE_OFF) Color.White else Color.White.copy(alpha = 0.85f),
             onClick = { onToggleRepeat(); onDismiss() },
         ),
         "LYRICS" to FlagshipMenuAction(
-            label = "Lyrics",
+            label = stringResource(R.string.lyrics),
             iconRes = R.drawable.flagship_lyrics,
             tint = Color.White.copy(alpha = 0.85f),
             onClick = { onDismiss(); onOpenLyrics() },
         ),
         "QUEUE" to FlagshipMenuAction(
-            label = "Queue",
+            label = stringResource(R.string.queue),
             iconRes = R.drawable.flagship_queue,
             tint = Color.White.copy(alpha = 0.85f),
             onClick = { onDismiss(); onOpenQueue() },
         ),
         "OUTPUT" to FlagshipMenuAction(
-            label = "Audio output",
+            label = stringResource(R.string.menu_audio_output),
             iconRes = R.drawable.ic_airbuds,
             tint = Color.White.copy(alpha = 0.85f),
             onClick = { onDismiss(); onOpenOutput() },
         ),
         "EQUALIZER" to FlagshipMenuAction(
-            label = "Audio Engine",
+            label = stringResource(R.string.menu_audio_engine),
             iconRes = R.drawable.ic_settings_equalizer,
             tint = Color.White.copy(alpha = 0.85f),
             onClick = { onDismiss(); onOpenEngine() },
         ),
         "SLEEP_TIMER" to FlagshipMenuAction(
-            label = "Sleep timer",
+            label = stringResource(R.string.menu_sleep_timer),
             iconRes = R.drawable.ic_menu_sleep_timer,
             tint = Color.White.copy(alpha = 0.85f),
             onClick = { onDismiss(); onOpenMoreOptions() },
         ),
         "DOWNLOAD" to FlagshipMenuAction(
-            label = when {
-                isDownloadingNow -> "Downloading"
-                isDownloaded -> "Downloaded"
-                else -> "Download"
-            },
+            label = stringResource(
+                when {
+                    isDownloadingNow -> R.string.menu_downloading
+                    isDownloaded -> R.string.menu_downloaded
+                    else -> R.string.menu_download
+                },
+            ),
             iconRes = R.drawable.ic_menu_download,
             tint = if (isDownloaded) Color(0xFF30D158) else Color.White.copy(alpha = 0.85f),
             onClick = {
                 onDismiss()
                 val tr = MusicPlayerState.currentTrack ?: return@FlagshipMenuAction
                 if (isDownloaded) {
-                    android.widget.Toast.makeText(context, "Already downloaded", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, alreadyDownloadedMsg, android.widget.Toast.LENGTH_SHORT).show()
                 } else if (!AudioDownloader.isTrackDownloading(tr.id)) {
                     AudioDownloader.download(context, tr)
                 }
             },
         ),
         "TRANSLATE_LYRICS" to FlagshipMenuAction(
-            label = "Translate lyrics",
+            label = stringResource(R.string.menu_translate_lyrics),
             iconRes = R.drawable.ic_sparkles,
             tint = Color.White.copy(alpha = 0.85f),
             onClick = { onDismiss(); onToggleTranslation() },
         ),
         "CUSTOMIZE" to FlagshipMenuAction(
-            label = "Customize",
+            label = stringResource(R.string.menu_customize),
             iconRes = R.drawable.ic_itune_waves,
             tint = Color.White.copy(alpha = 0.85f),
             onClick = { onDismiss(); onOpenCustomize() },

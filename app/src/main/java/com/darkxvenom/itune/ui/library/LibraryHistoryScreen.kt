@@ -11,6 +11,7 @@
 
 package com.darkxvenom.itune.ui.library
 
+import android.content.Context
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,11 +70,11 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-private enum class HistoryFilterTab(val label: String) {
-    ALL("All"),
-    LOCAL("Recent Plays"),
-    YOUTUBE("YouTube Music"),
-    SPOTIFY("Spotify"),
+private enum class HistoryFilterTab(@param:androidx.annotation.StringRes val labelRes: Int) {
+    ALL(R.string.ui_all),
+    LOCAL(R.string.lib_history_recent_plays),
+    YOUTUBE(R.string.youtube_music),
+    SPOTIFY(R.string.ui_spotify),
 }
 // Originally created by DxV Studio ~~ Dark | Credits: DxV Studio, AirBeats, Dark — Licensed under GPL-3.0.
 
@@ -153,7 +154,7 @@ fun LibraryHistoryScreen(
 
     val visibleSongs = remember(visibleMeta) {
         visibleMeta.map { meta ->
-            val timeText = formatHistoryTime(meta.addedAtMs)
+            val timeText = formatHistoryTime(context, meta.addedAtMs)
             val sub = if (timeText.isNotBlank()) "${meta.artists} • $timeText" else meta.artists
             val durText = if (meta.durationSec > 0L) {
                 val m = meta.durationSec / 60L
@@ -188,7 +189,7 @@ fun LibraryHistoryScreen(
     LibraryFrostedScreenScaffold(
         controller = controller,
         artworkUrls = backdropArts,
-        scrolledTitle = "History",
+        scrolledTitle = stringResource(R.string.ui_history),
         isScrolled = isScrolled,
         hasMiniPlayer = hasMiniPlayer,
         fallbackAccent = AppleMusicRed,
@@ -202,7 +203,7 @@ fun LibraryHistoryScreen(
                         LibraryTopMenuRequest(
                             destination = LibraryDestination.HISTORY,
                             songs = visibleSongs,
-                            stationLabel = "History",
+                            stationLabel = context.getString(R.string.ui_history),
                             showSort = false,
                         ),
                     )
@@ -231,10 +232,10 @@ fun LibraryHistoryScreen(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = if (ytAccount.isSignedIn) {
-                                if (isSyncingYtm) "Syncing YouTube Music History…"
-                                else "${displayedMeta.size} Tracks • Local & YouTube History"
+                                if (isSyncingYtm) stringResource(R.string.lib_history_syncing)
+                                else stringResource(R.string.lib_history_tracks_ytm, displayedMeta.size)
                             } else {
-                                "${displayedMeta.size} Recently Played Tracks"
+                                stringResource(R.string.lib_history_tracks_local, displayedMeta.size)
                             },
                             color = Color.White.copy(alpha = 0.64f),
                             fontSize = 13.sp,
@@ -249,7 +250,7 @@ fun LibraryHistoryScreen(
                         onClose = controller::toggleSearch,
                         autoFocus = controller.focusSearchNext,
                         onFocused = { controller.focusSearchNext = false },
-                        placeholder = "Filter playback history...",
+                        placeholder = stringResource(R.string.lib_history_filter_hint),
                     )
 
                     // Tab Selector if signed in to Google/YouTube Music
@@ -283,7 +284,7 @@ fun LibraryHistoryScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = tab.label,
+                                        text = stringResource(tab.labelRes),
                                         color = if (isSelected) Color.White else AppleTextSecondary,
                                         fontSize = 11.5.sp,
                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
@@ -317,8 +318,8 @@ fun LibraryHistoryScreen(
                             )
                             LibraryGlassPillButton(
                                 icon = SfIcons.Radio,
-                                label = "Radio",
-                                onClick = { controller.startRadioFromSongs(visibleSongs, "History Station") },
+                                label = stringResource(R.string.ui_radio),
+                                onClick = { controller.startRadioFromSongs(visibleSongs, context.getString(R.string.lib_history_station)) },
                                 filled = false,
                                 accentTint = AppleMusicRed,
                                 height = 46.dp,
@@ -334,9 +335,9 @@ fun LibraryHistoryScreen(
                 item(key = "history_empty") {
                     LibraryGlassEmptyCard(
                         icon = SfIcons.MusicNote,
-                        title = "No Playback History Yet",
-                        subtitle = "Songs you listen to across iTune and YouTube Music will appear here with exact playback timestamps.",
-                        actionLabel = "Explore Music",
+                        title = stringResource(R.string.lib_no_history_yet),
+                        subtitle = stringResource(R.string.lib_no_history_sub),
+                        actionLabel = stringResource(R.string.lib_explore_music),
                         onAction = onExploreClick,
                     )
                 }
@@ -344,9 +345,9 @@ fun LibraryHistoryScreen(
                 item(key = "history_no_match") {
                     LibraryGlassEmptyCard(
                         icon = ITubeIcons.Search,
-                        title = "No History Found",
-                        subtitle = "No played songs matched \"$query\".",
-                        actionLabel = "Clear Filter",
+                        title = stringResource(R.string.lib_no_history_found),
+                        subtitle = stringResource(R.string.lib_no_history_match, query),
+                        actionLabel = stringResource(R.string.lib_clear_filter),
                         onAction = { controller.searchQuery = "" },
                     )
                 }
@@ -363,7 +364,7 @@ fun LibraryHistoryScreen(
                         onMore = { controller.openSongMenu(song) },
                         onSwipeToQueue = {
                             MusicPlayerState.playNext(song.toMusicTrack())
-                            controller.showToast("Playing \"${song.title}\" next")
+                            controller.showToast(context.getString(R.string.lib_toast_playing_next, song.title))
                         },
                         rowBackground = Color.Transparent,
                         subtitleColor = Color.White.copy(alpha = 0.64f),
@@ -387,12 +388,12 @@ fun LibraryHistoryScreen(
 /**
  * Formats a playback timestamp into a user-friendly human string.
  */
-private fun formatHistoryTime(timestampMs: Long): String {
+private fun formatHistoryTime(context: Context, timestampMs: Long): String {
     if (timestampMs <= 0L) return ""
     val now = System.currentTimeMillis()
     val diff = now - timestampMs
-    if (diff < 60_000L) return "Just now"
-    if (diff < 3600_000L) return "${diff / 60_000L}m ago"
+    if (diff < 60_000L) return context.getString(R.string.lib_just_now)
+    if (diff < 3600_000L) return context.getString(R.string.lib_mins_ago, (diff / 60_000L).toInt())
 
     val calNow = Calendar.getInstance()
     val calThen = Calendar.getInstance().apply { timeInMillis = timestampMs }
@@ -401,9 +402,9 @@ private fun formatHistoryTime(timestampMs: Long): String {
 
     return if (calNow.get(Calendar.YEAR) == calThen.get(Calendar.YEAR)) {
         if (calNow.get(Calendar.DAY_OF_YEAR) == calThen.get(Calendar.DAY_OF_YEAR)) {
-            "Today, $formattedTime"
+            context.getString(R.string.lib_today_time, formattedTime)
         } else if (calNow.get(Calendar.DAY_OF_YEAR) - calThen.get(Calendar.DAY_OF_YEAR) == 1) {
-            "Yesterday, $formattedTime"
+            context.getString(R.string.lib_yesterday_time, formattedTime)
         } else {
             val dateFormat = SimpleDateFormat("d MMM, h:mm a", Locale.getDefault())
             dateFormat.format(Date(timestampMs))

@@ -239,6 +239,7 @@ private enum class SettingsClearAction { SEARCH_HISTORY, LISTENING_HISTORY, CACH
 internal data class SettingsOptionChoice(
     val label: String,
     val detail: String,
+    val value: String = label,
 )
 
 internal sealed interface SettingsEntry {
@@ -271,6 +272,7 @@ internal sealed interface SettingsEntry {
         val options: List<SettingsOptionChoice>,
         val onSelect: (String) -> Unit,
         val enabled: Boolean = true,
+        val displayValue: String = currentValue,
     ) : SettingsEntry
 
     data class Action(
@@ -305,6 +307,7 @@ internal sealed interface SettingsEntry {
         val options: List<String>,
         val selectedOption: String,
         val onSelect: (String) -> Unit,
+        val optionLabels: Map<String, String> = emptyMap(),
     ) : SettingsEntry
 
 }
@@ -599,7 +602,7 @@ fun AppleSettingsScreen(
             state = state,
             audioEngine = audioEngineState,
             bitPerfectActive = audioOutputState.bitPerfectActive,
-            activeOutputName = audioOutputState.activeDevice?.name ?: "Phone Speaker",
+            activeOutputName = audioOutputState.activeDevice?.name ?: context.getString(R.string.settings_phone_speaker),
             searchHistoryCount = searchHistory.size,
             updateVersion = availableUpdate?.tag,
             latestVersion = latestRelease?.tag,
@@ -692,13 +695,14 @@ fun AppleSettingsScreen(
         trimmedQuery,
         state.displayName,
         state.accountSubtitle,
+        localeTag,
     ) {
         if (trimmedQuery.isEmpty()) {
             emptyList()
         } else {
             listOf(
                 Triple(
-                    "Account & Cloud Sync (${state.displayName})",
+                    context.getString(R.string.settings_account_cloud_sync, state.displayName),
                     R.drawable.ic_settings_profile_name,
                     "Account Profile Avatar Memoji Cloud Sync Google YouTube ${state.displayName} ${state.accountSubtitle}" to { showProfileAccount = true },
                 ),
@@ -929,7 +933,7 @@ fun AppleSettingsScreen(
                                 SettingsCategoryStudioBody(
                                     section = openSection,
                                     state = state,
-                                    activeOutputName = audioOutputState.activeDevice?.name ?: "Phone Speaker",
+                                    activeOutputName = audioOutputState.activeDevice?.name ?: context.getString(R.string.settings_phone_speaker),
                                     autoBackupEnabled = autoBackupEnabled,
                                     haptics = haptics,
                                     onOpenPicker = { picker -> activePicker = picker },
@@ -2103,10 +2107,10 @@ private fun SettingsSearchResultCard(
         }
     }
     val badgeText = when (entry) {
-        is SettingsEntry.Toggle -> if (entry.checked) "On" else "Off"
-        is SettingsEntry.EffectToggleAction -> if (entry.checked) "On" else "Off"
-        is SettingsEntry.Picker -> entry.currentValue
-        is SettingsEntry.SegmentedToggle -> entry.selectedOption
+        is SettingsEntry.Toggle -> stringResource(if (entry.checked) R.string.settings_on_state else R.string.settings_off_state)
+        is SettingsEntry.EffectToggleAction -> stringResource(if (entry.checked) R.string.settings_on_state else R.string.settings_off_state)
+        is SettingsEntry.Picker -> entry.displayValue
+        is SettingsEntry.SegmentedToggle -> entry.optionLabels[entry.selectedOption] ?: entry.selectedOption
         is SettingsEntry.Action -> entry.trailingValue
     }
 
@@ -2559,6 +2563,7 @@ internal fun SettingsEntryRow(
                             haptics.play(Haptic.Select)
                             entry.onSelect(choice)
                         },
+                        optionLabels = entry.optionLabels,
                     )
                 }
             }
@@ -2576,7 +2581,7 @@ internal fun SettingsEntryRow(
             }
             is SettingsEntry.Picker -> {
                 Text(
-                    text = entry.currentValue,
+                    text = entry.displayValue,
                     color = AppleTextSecondary,
                     fontSize = 14.sp,
                     maxLines = 1,
@@ -2638,6 +2643,7 @@ internal fun SettingsEntryRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 54.dp, end = 15.dp, bottom = 12.dp),
+            optionLabels = entry.optionLabels,
         )
     }
     }
@@ -2803,6 +2809,7 @@ fun AppleSegmentedSwitch(
     selectedOption: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier.width(152.dp),
+    optionLabels: Map<String, String> = emptyMap(),
 ) {
     val selectedIndex = options.indexOf(selectedOption).coerceAtLeast(0)
     val animatedIndex by animateFloatAsState(
@@ -2865,7 +2872,7 @@ fun AppleSegmentedSwitch(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = option,
+                        text = optionLabels[option] ?: option,
                         style = TextStyle(
                             fontFamily = LocalAppFontFamily.current,
                             fontSize = 12.5.sp,
@@ -2915,14 +2922,14 @@ private fun SettingsOptionPickerDialog(
                 .verticalScroll(rememberScrollState()),
         ) {
             picker.options.forEachIndexed { idx, option ->
-                val selected = option.label == picker.currentValue
+                val selected = option.value == picker.currentValue || option.label == picker.currentValue
                 HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
                             haptics.play(Haptic.Select)
-                            picker.onSelect(option.label)
+                            picker.onSelect(option.value)
                             onDismiss()
                         }
                         .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -4096,6 +4103,57 @@ private fun buildSettingsSections(
     onOpenDownloadedSongsPath: () -> Unit,
 ): List<SettingsSection> {
     val effectsDisabled = audioEngine.bypassAllEffects || (audioEngine.bitPerfectEnabled && bitPerfectActive)
+    val labBadge = context.getString(R.string.settings_audio_lab_badge)
+    val onLabBadge = context.getString(R.string.settings_on_audio_lab)
+    val lockedBlurSub = context.getString(R.string.settings_locked_disable_blur)
+    val navStyleLabels = mapOf(
+        SettingsStore.NAV_BAR_STYLE_FLOATING to context.getString(R.string.nav_style_floating),
+        SettingsStore.NAV_BAR_STYLE_COMPACT to context.getString(R.string.nav_style_compact),
+        SettingsStore.NAV_BAR_STYLE_CLASSIC to context.getString(R.string.nav_style_classic),
+        SettingsStore.NAV_BAR_STYLE_MINIMAL to context.getString(R.string.nav_style_minimal),
+        SettingsStore.NAV_BAR_STYLE_MODULE to context.getString(R.string.nav_style_module),
+    )
+    val playerTypeLabels = mapOf(
+        "Dynamic" to context.getString(R.string.player_type_dynamic),
+        "Static" to context.getString(R.string.player_type_static),
+    )
+    val playerStyleLabelMap = mapOf(
+        SettingsStore.PLAYER_STYLE_PRIMARY to context.getString(R.string.player_style_primary),
+        SettingsStore.PLAYER_STYLE_SECONDARY to context.getString(R.string.player_style_secondary),
+        SettingsStore.PLAYER_STYLE_FLAGSHIP to context.getString(R.string.player_style_flagship),
+        SettingsStore.PLAYER_STYLE_TURNTABLE to context.getString(R.string.player_style_turntable),
+        SettingsStore.PLAYER_STYLE_VIDEO to context.getString(R.string.player_style_video),
+        SettingsStore.PLAYER_STYLE_IPOD to context.getString(R.string.player_style_ipod),
+        SettingsStore.PLAYER_STYLE_STANDBY to context.getString(R.string.player_style_standby),
+        SettingsStore.PLAYER_STYLE_STANDBY_CLOCK to context.getString(R.string.player_style_big_clock),
+        SettingsStore.PLAYER_STYLE_POSTER to context.getString(R.string.player_style_poster),
+        SettingsStore.PLAYER_STYLE_TIMELINE to context.getString(R.string.player_style_timeline),
+        SettingsStore.PLAYER_STYLE_LYRICS_STAGE to context.getString(R.string.player_style_lyrics_stage),
+        SettingsStore.PLAYER_STYLE_MODULE to context.getString(R.string.player_style_module),
+    )
+    val topCardLabels = mapOf(
+        SettingsStore.TOP_CARD_TYPE_DYNAMIC to context.getString(R.string.top_card_dynamic),
+        SettingsStore.TOP_CARD_TYPE_LANDSCAPE to context.getString(R.string.top_card_landscape),
+        SettingsStore.TOP_CARD_TYPE_PORTRAIT to context.getString(R.string.top_card_portrait),
+        SettingsStore.TOP_CARD_TYPE_APPLE to context.getString(R.string.top_card_apple),
+    )
+    val hapticLabels = mapOf(
+        SettingsStore.HAPTIC_STRENGTH_GENTLE to context.getString(R.string.haptic_gentle),
+        SettingsStore.HAPTIC_STRENGTH_STRONG to context.getString(R.string.haptic_strong),
+    )
+    val downloadQualityLabels = mapOf(
+        "Best Available" to context.getString(R.string.settings_best_available),
+        "Maximum" to context.getString(R.string.settings_maximum),
+        "High" to context.getString(R.string.settings_high),
+        "Standard" to context.getString(R.string.settings_standard),
+        "Data Saver" to context.getString(R.string.settings_data_saver),
+    )
+    val audioQualityLabels = mapOf(
+        SettingsStore.QUALITY_EXTREME to context.getString(R.string.settings_extreme),
+        SettingsStore.QUALITY_HIGH to context.getString(R.string.settings_high_b1a5954a),
+        SettingsStore.QUALITY_MEDIUM to context.getString(R.string.settings_medium),
+        SettingsStore.QUALITY_LOW to context.getString(R.string.settings_low),
+    )
     return listOf(
         SettingsSection(
             id = "audio_engine_effects",
@@ -4106,26 +4164,31 @@ private fun buildSettingsSections(
                     title = context.getString(R.string.settings_audio_lab_studio),
                     subtitle = buildString {
                         if (audioEngine.bypassAllEffects) {
-                            append("Pure Direct Bypass active")
+                            append(context.getString(R.string.settings_pure_direct_active))
                         } else if (audioEngine.bitPerfectEnabled && bitPerfectActive) {
-                            append("USB Bit-Perfect lock active")
+                            append(context.getString(R.string.settings_usb_bit_perfect_active))
                         } else {
                             val activeNames = listOfNotNull(
-                                "EQ".takeIf { audioEngine.eqEnabled },
-                                "Spatial".takeIf { audioEngine.spatialAudioEnabled },
-                                "Low-Pass".takeIf { audioEngine.lowPassFilterEnabled || audioEngine.lowPassAlwaysOn },
-                                "8D".takeIf { audioEngine.eightDAudioEnabled },
-                                "Atmos".takeIf { audioEngine.dolbyAtmosEnabled },
-                                "Reverb".takeIf { audioEngine.reverb.enabled },
-                                "Loudness".takeIf { audioEngine.loudness.enabled || audioEngine.normalizationEnabled },
-                                "DJ".takeIf { audioEngine.djEnabled },
-                                "Speed".takeIf { audioEngine.playbackSpeed != 1f || audioEngine.pitchSemitones != 0f },
-                                "Volume".takeIf { audioEngine.volumeCurve.enabled },
+                                context.getString(R.string.settings_short_eq).takeIf { audioEngine.eqEnabled },
+                                context.getString(R.string.settings_short_spatial).takeIf { audioEngine.spatialAudioEnabled },
+                                context.getString(R.string.settings_short_lowpass).takeIf { audioEngine.lowPassFilterEnabled || audioEngine.lowPassAlwaysOn },
+                                context.getString(R.string.settings_short_8d).takeIf { audioEngine.eightDAudioEnabled },
+                                context.getString(R.string.settings_short_atmos).takeIf { audioEngine.dolbyAtmosEnabled },
+                                context.getString(R.string.settings_short_reverb).takeIf { audioEngine.reverb.enabled },
+                                context.getString(R.string.settings_short_loudness).takeIf { audioEngine.loudness.enabled || audioEngine.normalizationEnabled },
+                                context.getString(R.string.settings_short_dj).takeIf { audioEngine.djEnabled },
+                                context.getString(R.string.settings_short_speed).takeIf { audioEngine.playbackSpeed != 1f || audioEngine.pitchSemitones != 0f },
+                                context.getString(R.string.settings_short_volume).takeIf { audioEngine.volumeCurve.enabled },
                             )
                             if (activeNames.isEmpty()) {
-                                append("EQ, Spatial, Low-Pass, 8D, Atmos, Reverb, DJ & Bit-Perfect")
+                                append(context.getString(R.string.settings_audio_lab_default_sub))
                             } else {
-                                append("${activeNames.take(3).joinToString(" · ")}${if (activeNames.size > 3) " +${activeNames.size - 3} more" else ""} active")
+                                val head = activeNames.take(3).joinToString(" · ")
+                                if (activeNames.size > 3) {
+                                    append(context.getString(R.string.settings_audio_lab_active_more, head, activeNames.size - 3))
+                                } else {
+                                    append(context.getString(R.string.settings_audio_lab_active_summary, head))
+                                }
                             }
                         }
                     },
@@ -4136,135 +4199,144 @@ private fun buildSettingsSections(
                 ),
                 SettingsEntry.Action(
                     id = "transition_crossfade_studio",
-                    title = context.getString(R.string.settings_crossfade) + " & Transitions",
+                    title = context.getString(R.string.settings_crossfade_transitions),
                     subtitle = when {
-                        state.autoMix -> "Audio Lab · AutoMix (${state.transitionMixStyle})"
-                        state.transitionAutoCrossfade -> "Audio Lab · Auto Crossfade active"
-                        state.crossfadeDuration != "Off" -> "Audio Lab · Manual Crossfade (${state.crossfadeDuration})"
-                        else -> "Open Audio Lab → Transitions (Auto, Manual, AutoMix & Afterglow)"
+                        state.autoMix -> context.getString(R.string.settings_transitions_automix_sub, state.transitionMixStyle)
+                        state.transitionAutoCrossfade -> context.getString(R.string.settings_transitions_auto_crossfade_sub)
+                        state.crossfadeDuration != "Off" -> context.getString(R.string.settings_transitions_manual_crossfade_sub, state.crossfadeDuration)
+                        else -> context.getString(R.string.settings_crossfade_transitions_desc)
                     },
                     iconRes = R.drawable.ic_settings_crossfade,
                     keywords = listOf("crossfade", "transition", "automix", "afterglow", "gapless", "fade", "blend", "mix", "dj", "transport"),
-                    trailingValue = "Audio Lab",
+                    trailingValue = labBadge,
                     onAction = onOpenTransitionStudio,
                 ),
                 SettingsEntry.Action(
                     id = "engine_dolby_atmos",
                     title = context.getString(R.string.settings_dolby_atmos),
                     subtitle = if (audioEngine.dolbyAtmosEnabled && !effectsDisabled) {
-                        if (audioEngine.dolbyWidthWide) "Active · Wide Concert in Audio Lab" else "Active · Studio Balanced in Audio Lab"
+                        context.getString(if (audioEngine.dolbyWidthWide) R.string.settings_atmos_wide_sub else R.string.settings_atmos_balanced_sub)
                     } else {
-                        "Configure virtual Atmos & stage in Audio Lab"
+                        context.getString(R.string.settings_atmos_off_sub)
                     },
                     iconRes = R.drawable.ic_dolby_atmos,
                     keywords = listOf("dolby", "atmos", "spatial", "surround", "concert", "stage"),
-                    trailingValue = if (audioEngine.dolbyAtmosEnabled && !effectsDisabled) "On · Audio Lab" else "Audio Lab",
+                    trailingValue = if (audioEngine.dolbyAtmosEnabled && !effectsDisabled) onLabBadge else labBadge,
                     onAction = { onOpenAudioEffect(EnginePopupPage.DOLBY_ATMOS) },
                 ),
                 SettingsEntry.Action(
                     id = "engine_8d_audio",
                     title = context.getString(R.string.settings_text_8948f8179a),
                     subtitle = if (audioEngine.eightDAudioEnabled && !effectsDisabled) {
-                        "Active · ${audioEngine.eightDAudioLevel}D 360° orbit in Audio Lab"
+                        context.getString(R.string.settings_8d_active_sub, audioEngine.eightDAudioLevel)
                     } else {
-                        "Configure 8D orbit & HRTF head-shadow in Audio Lab"
+                        context.getString(R.string.settings_8d_off_sub)
                     },
                     iconRes = R.drawable.ic_fx_8d,
                     keywords = listOf("8d", "16d", "orbit", "binaural", "360", "itd", "hrtf"),
-                    trailingValue = if (audioEngine.eightDAudioEnabled && !effectsDisabled) "On · Audio Lab" else "Audio Lab",
+                    trailingValue = if (audioEngine.eightDAudioEnabled && !effectsDisabled) onLabBadge else labBadge,
                     onAction = { onOpenAudioEffect(EnginePopupPage.EIGHT_D) },
                 ),
                 SettingsEntry.Action(
                     id = "engine_spatial_audio",
                     title = context.getString(R.string.settings_spatial_audio),
                     subtitle = if (audioEngine.spatialAudioEnabled && !effectsDisabled) {
-                        "Active · ${"%.1f".format(audioEngine.spatialWidth)}x width in Audio Lab"
+                        context.getString(R.string.settings_spatial_active_sub, "%.1f".format(audioEngine.spatialWidth))
                     } else {
-                        "Configure stereo soundstage & crossfeed in Audio Lab"
+                        context.getString(R.string.settings_spatial_off_sub)
                     },
                     iconRes = R.drawable.ic_fx_spatial,
                     keywords = listOf("spatial", "3d", "stereo", "width", "crossfeed", "soundstage"),
-                    trailingValue = if (audioEngine.spatialAudioEnabled && !effectsDisabled) "On · Audio Lab" else "Audio Lab",
+                    trailingValue = if (audioEngine.spatialAudioEnabled && !effectsDisabled) onLabBadge else labBadge,
                     onAction = { onOpenAudioEffect(EnginePopupPage.SPATIAL) },
                 ),
                 SettingsEntry.Action(
                     id = "engine_equalizer",
                     title = context.getString(R.string.settings_equalizer_eq),
                     subtitle = if (audioEngine.eqEnabled && !effectsDisabled) {
-                        "Active · ${audioEngine.eqPreset} in Audio Lab"
+                        context.getString(R.string.settings_eq_active_sub, audioEngine.eqPreset)
                     } else {
-                        "Open Dotted Curve, Parametric Graph & AutoEQ in Audio Lab"
+                        context.getString(R.string.settings_eq_off_sub)
                     },
                     iconRes = R.drawable.ic_settings_equalizer,
                     keywords = listOf("eq", "equalizer", "dots", "curve", "sliders", "bass", "treble", "preset"),
-                    trailingValue = if (audioEngine.eqEnabled && !effectsDisabled) "On · Audio Lab" else "Audio Lab",
+                    trailingValue = if (audioEngine.eqEnabled && !effectsDisabled) onLabBadge else labBadge,
                     onAction = { onOpenAudioEffect(EnginePopupPage.EQUALIZER) },
                 ),
                 SettingsEntry.Action(
                     id = "engine_low_pass_filter",
                     title = context.getString(R.string.settings_low_pass_filtering),
                     subtitle = if ((audioEngine.lowPassFilterEnabled || audioEngine.lowPassAlwaysOn) && !effectsDisabled) {
-                        "Active in Audio Lab (${audioEngine.lowPassCutoffHz.roundToInt()} Hz)"
+                        context.getString(R.string.settings_lowpass_active_sub, audioEngine.lowPassCutoffHz.roundToInt())
                     } else {
-                        "Configure Cytomic SVF Low-Pass & hook sweeps in Audio Lab"
+                        context.getString(R.string.settings_lowpass_off_sub)
                     },
                     iconRes = R.drawable.ic_fx_low_pass,
                     keywords = listOf("low-pass", "lowpass", "filter", "eq", "lyrics", "hook", "chorus", "bass", "warm", "audio"),
-                    trailingValue = if ((audioEngine.lowPassFilterEnabled || audioEngine.lowPassAlwaysOn) && !effectsDisabled) "On · Audio Lab" else "Audio Lab",
+                    trailingValue = if ((audioEngine.lowPassFilterEnabled || audioEngine.lowPassAlwaysOn) && !effectsDisabled) onLabBadge else labBadge,
                     onAction = { onOpenAudioLabTarget(EnginePopupPage.MAIN, SettingsAudioLabTarget.LOW_PASS) },
                 ),
                 SettingsEntry.Action(
                     id = "engine_reverb_studio",
-                    title = "Room Reverb",
-                    subtitle = if (audioEngine.reverb.enabled && !effectsDisabled) "Active · Mix ${(audioEngine.reverb.mix * 100).roundToInt()}%" else "Freeverb stereo space & room presets in Audio Lab",
+                    title = context.getString(R.string.settings_room_reverb),
+                    subtitle = if (audioEngine.reverb.enabled && !effectsDisabled) {
+                        context.getString(R.string.settings_room_reverb_active, (audioEngine.reverb.mix * 100).roundToInt())
+                    } else {
+                        context.getString(R.string.settings_room_reverb_sub)
+                    },
                     iconRes = R.drawable.graphic_eq,
                     keywords = listOf("reverb", "hall", "cathedral", "room", "echo", "plate", "wet", "dry"),
-                    trailingValue = if (audioEngine.reverb.enabled && !effectsDisabled) "On · Audio Lab" else "Audio Lab",
+                    trailingValue = if (audioEngine.reverb.enabled && !effectsDisabled) onLabBadge else labBadge,
                     onAction = { onOpenAudioLabTarget(EnginePopupPage.MAIN, SettingsAudioLabTarget.REVERB) },
                 ),
                 SettingsEntry.Action(
                     id = "engine_speed_pitch_studio",
-                    title = "Speed & Pitch",
-                    subtitle = "${String.format("%.2fx", audioEngine.playbackSpeed)} • Pitch ${if (audioEngine.preservePitch) "${audioEngine.pitchSemitones.roundToInt()} st" else "Vinyl"}",
+                    title = context.getString(R.string.settings_speed_pitch),
+                    subtitle = context.getString(
+                        R.string.settings_speed_pitch_sub,
+                        String.format("%.2fx", audioEngine.playbackSpeed),
+                        if (audioEngine.preservePitch) context.getString(R.string.settings_speed_pitch_st, audioEngine.pitchSemitones.roundToInt())
+                        else context.getString(R.string.settings_speed_pitch_vinyl),
+                    ),
                     iconRes = R.drawable.ic_dj_console,
                     keywords = listOf("speed", "pitch", "tempo", "slowed", "nightcore", "semitones", "vinyl"),
-                    trailingValue = "Audio Lab",
+                    trailingValue = labBadge,
                     onAction = { onOpenAudioLabTarget(EnginePopupPage.MAIN, SettingsAudioLabTarget.SPEED_PITCH) },
                 ),
                 SettingsEntry.Action(
                     id = "engine_volume_curve_studio",
-                    title = "Volume Curve",
-                    subtitle = if (audioEngine.volumeCurve.enabled) "Active in Audio Lab" else "Exponential taper & max volume limit in Audio Lab",
+                    title = context.getString(R.string.settings_volume_curve),
+                    subtitle = context.getString(if (audioEngine.volumeCurve.enabled) R.string.settings_volume_curve_active else R.string.settings_volume_curve_sub),
                     iconRes = R.drawable.ic_fx_normalization,
                     keywords = listOf("volume", "curve", "taper", "limit", "quiet", "loud"),
-                    trailingValue = if (audioEngine.volumeCurve.enabled) "On · Audio Lab" else "Audio Lab",
+                    trailingValue = if (audioEngine.volumeCurve.enabled) onLabBadge else labBadge,
                     onAction = { onOpenAudioLabTarget(EnginePopupPage.MAIN, SettingsAudioLabTarget.VOLUME_CURVE) },
                 ),
                 SettingsEntry.Action(
                     id = "engine_dj_console",
                     title = context.getString(R.string.settings_dj_studio_panel),
-                    subtitle = "Master Dials, Boost, Echo, Filter & Deck in Audio Lab",
+                    subtitle = context.getString(R.string.settings_dj_console_lab_sub),
                     iconRes = R.drawable.ic_dj_console,
                     keywords = listOf("dj", "console", "echo", "filter", "flanger", "deck", "pitch", "tempo", "boost", "saturation"),
-                    trailingValue = if (audioEngine.djEnabled && !effectsDisabled) "On · Audio Lab" else "Audio Lab",
+                    trailingValue = if (audioEngine.djEnabled && !effectsDisabled) onLabBadge else labBadge,
                     onAction = { onOpenAudioEffect(EnginePopupPage.DJ_CONSOLE) },
                 ),
                 SettingsEntry.Action(
                     id = "engine_normalization",
                     title = context.getString(R.string.settings_audio_normalization),
-                    subtitle = "Sound Check LUFS target & loudness dynamics in Audio Lab",
+                    subtitle = context.getString(R.string.settings_normalization_lab_sub),
                     iconRes = R.drawable.ic_fx_normalization,
                     keywords = listOf("normalization", "sound check", "lufs", "loudness", "gain", "volume"),
-                    trailingValue = if (audioEngine.normalizationEnabled && !effectsDisabled) "On · Audio Lab" else "Audio Lab",
+                    trailingValue = if (audioEngine.normalizationEnabled && !effectsDisabled) onLabBadge else labBadge,
                     onAction = { onOpenAudioEffect(EnginePopupPage.NORMALIZATION) },
                 ),
                 SettingsEntry.Action(
                     id = "engine_bit_perfect",
                     title = context.getString(R.string.settings_usb_bit_perfect_dac),
-                    subtitle = "Bit-Perfect USB DAC & Pure Bypass in Audio Lab",
+                    subtitle = context.getString(R.string.settings_bit_perfect_lab_sub),
                     iconRes = R.drawable.ic_output_bit_perfect,
                     keywords = listOf("bit", "perfect", "usb", "dac", "direct", "pcm", "resampler", "bypass", "pure"),
-                    trailingValue = "Audio Lab",
+                    trailingValue = labBadge,
                     onAction = { onOpenAudioEffect(EnginePopupPage.BIT_PERFECT) },
                 ),
                 SettingsEntry.Action(
@@ -4273,7 +4345,7 @@ private fun buildSettingsSections(
                     subtitle = context.getString(R.string.settings_audioengine_pillbadge_text_activeoutputname),
                     iconRes = R.drawable.ic_output_pipeline,
                     keywords = listOf("pipeline", "signal", "chain", "dsp", "sample rate", "output"),
-                    trailingValue = if (effectsDisabled) "Bypassed" else "Audio Lab",
+                    trailingValue = if (effectsDisabled) context.getString(R.string.settings_bypassed_badge) else labBadge,
                     onAction = { onOpenAudioEffect(EnginePopupPage.PIPELINE) },
                 ),
             ),
@@ -4288,7 +4360,7 @@ private fun buildSettingsSections(
                     subtitle = context.getString(R.string.settings_manage_youtube_music_jiosaavn_installable_extens),
                     iconRes = R.drawable.ic_settings_streaming_quality,
                     keywords = listOf("sources", "addons", "extensions", "jiosaavn", "youtube music", "priority"),
-                    trailingValue = "Manage",
+                    trailingValue = context.getString(R.string.settings_manage_badge),
                     onAction = onOpenSources,
                 ),
                 SettingsEntry.Toggle(
@@ -4307,24 +4379,21 @@ private fun buildSettingsSections(
                     iconRes = R.drawable.ic_settings_streaming_quality,
                     keywords = listOf("download", "quality", "audio", "maximum", "standard", "data saver"),
                     currentValue = state.downloadQuality,
+                    displayValue = downloadQualityLabels[state.downloadQuality] ?: state.downloadQuality,
                     description = context.getString(R.string.settings_choose_the_default_audio_quality_for_downloads_a),
                     options = listOf(
-                        SettingsOptionChoice(context.getString(R.string.settings_best_available), context.getString(R.string.settings_use_the_highest_available_source_quality)),
-                        SettingsOptionChoice(context.getString(R.string.settings_maximum), context.getString(R.string.settings_choose_the_highest_bitrate_stream)),
-                        SettingsOptionChoice(context.getString(R.string.settings_high), context.getString(R.string.settings_target_about_160_kbps)),
-                        SettingsOptionChoice(context.getString(R.string.settings_standard), context.getString(R.string.settings_target_about_128_kbps)),
-                        SettingsOptionChoice(context.getString(R.string.settings_data_saver), context.getString(R.string.settings_target_about_64_kbps)),
+                        SettingsOptionChoice(context.getString(R.string.settings_best_available), context.getString(R.string.settings_use_the_highest_available_source_quality), value = "Best Available"),
+                        SettingsOptionChoice(context.getString(R.string.settings_maximum), context.getString(R.string.settings_choose_the_highest_bitrate_stream), value = "Maximum"),
+                        SettingsOptionChoice(context.getString(R.string.settings_high), context.getString(R.string.settings_target_about_160_kbps), value = "High"),
+                        SettingsOptionChoice(context.getString(R.string.settings_standard), context.getString(R.string.settings_target_about_128_kbps), value = "Standard"),
+                        SettingsOptionChoice(context.getString(R.string.settings_data_saver), context.getString(R.string.settings_target_about_64_kbps), value = "Data Saver"),
                     ),
                     onSelect = { onSelectString(SettingsStore.KEY_DOWNLOAD_QUALITY, it) },
                 ),
                 SettingsEntry.Toggle(
                     id = "lossless_audio",
                     title = context.getString(R.string.settings_lossless_audio),
-                    subtitle = if (state.losslessAudio) {
-                        "Studio-grade maximum fidelity audio stream"
-                    } else {
-                        "Disabled · Select streaming bitrate below"
-                    },
+                    subtitle = context.getString(if (state.losslessAudio) R.string.settings_lossless_on_sub else R.string.settings_lossless_off_sub),
                     iconRes = R.drawable.ic_settings_lossless,
                     keywords = listOf("flac", "alac", "hires", "studio", "fidelity", "quality", "lossless"),
                     checked = state.losslessAudio,
@@ -4333,12 +4402,13 @@ private fun buildSettingsSections(
                 SettingsEntry.Toggle(
                     id = "upgrade_cached_songs",
                     title = context.getString(R.string.settings_upgrade_quality_of_cached_songs),
-                    subtitle = if (state.upgradeCachedSongs) {
-                        if (state.jioSaavnProvider) "Cached YouTube songs are replaced with JioSaavn quality when played"
-                        else "On · needs JioSaavn Provider to take effect"
-                    } else {
-                        "Off · Cached songs play as they are"
-                    },
+                    subtitle = context.getString(
+                        when {
+                            state.upgradeCachedSongs && state.jioSaavnProvider -> R.string.settings_upgrade_cached_saavn_sub
+                            state.upgradeCachedSongs -> R.string.settings_upgrade_cached_need_saavn
+                            else -> R.string.settings_upgrade_cached_off_sub
+                        },
+                    ),
                     iconRes = R.drawable.ic_settings_lossless,
                     keywords = listOf("cache", "cached", "upgrade", "jiosaavn", "replace", "quality"),
                     checked = state.upgradeCachedSongs,
@@ -4347,21 +4417,18 @@ private fun buildSettingsSections(
                 SettingsEntry.Picker(
                     id = "audio_quality",
                     title = context.getString(R.string.settings_streaming_quality),
-                    subtitle = if (state.losslessAudio) {
-                        "Locked to Maximum Quality (Lossless Active)"
-                    } else {
-                        "Select audio quality (Extreme, High, Medium, Low)"
-                    },
+                    subtitle = context.getString(if (state.losslessAudio) R.string.settings_quality_locked_lossless else R.string.settings_quality_select_sub),
                     iconRes = R.drawable.ic_settings_streaming_quality,
                     keywords = listOf("bitrate", "quality", "audio", "extreme", "high", "medium", "low", "stream"),
                     currentValue = if (state.losslessAudio) "Lossless (Max)" else state.audioQuality,
+                    displayValue = if (state.losslessAudio) context.getString(R.string.settings_lossless_max) else (audioQualityLabels[state.audioQuality] ?: state.audioQuality),
                     description = context.getString(R.string.settings_select_your_preferred_streaming_audio_quality),
                     enabled = !state.losslessAudio,
                     options = listOf(
-                        SettingsOptionChoice(context.getString(R.string.settings_extreme), context.getString(R.string.settings_maximum_fidelity_256_kbps)),
-                        SettingsOptionChoice(context.getString(R.string.settings_high_b1a5954a), context.getString(R.string.settings_high_quality_audio_160_kbps)),
-                        SettingsOptionChoice(context.getString(R.string.settings_medium), context.getString(R.string.settings_standard_audio_quality_128_kbps)),
-                        SettingsOptionChoice(context.getString(R.string.settings_low), context.getString(R.string.settings_data_saver_audio_48_64_kbps)),
+                        SettingsOptionChoice(context.getString(R.string.settings_extreme), context.getString(R.string.settings_maximum_fidelity_256_kbps), value = SettingsStore.QUALITY_EXTREME),
+                        SettingsOptionChoice(context.getString(R.string.settings_high_b1a5954a), context.getString(R.string.settings_high_quality_audio_160_kbps), value = SettingsStore.QUALITY_HIGH),
+                        SettingsOptionChoice(context.getString(R.string.settings_medium), context.getString(R.string.settings_standard_audio_quality_128_kbps), value = SettingsStore.QUALITY_MEDIUM),
+                        SettingsOptionChoice(context.getString(R.string.settings_low), context.getString(R.string.settings_data_saver_audio_48_64_kbps), value = SettingsStore.QUALITY_LOW),
                     ),
                     onSelect = { onSelectString(SettingsStore.KEY_AUDIO_QUALITY, it) },
                 ),
@@ -4505,31 +4572,37 @@ private fun buildSettingsSections(
             SettingsEntry.Picker(
                 id = "lyrics_animation_style",
                 title = context.getString(R.string.settings_lyrics_animation_style),
-                subtitle = "${SettingsStore.lyricsAnimationLabel(state.lyricsAnimationStyle)} • ${SettingsStore.lyricsAnimationSummary(state.lyricsAnimationStyle)}",
+                subtitle = "${SettingsStore.lyricsAnimationLabel(context, state.lyricsAnimationStyle)} • ${SettingsStore.lyricsAnimationSummary(context, state.lyricsAnimationStyle)}",
                 iconRes = R.drawable.ic_settings_lyrics,
                 keywords = listOf("lyrics", "animation", "style", "classic", "apple", "wave", "rise", "plain", "karaoke", "spring", "glow", "sing"),
                 currentValue = state.lyricsAnimationStyle,
+                displayValue = SettingsStore.lyricsAnimationLabel(context, state.lyricsAnimationStyle),
                 description = context.getString(R.string.settings_lyrics_animation_style_desc),
                 options = listOf(
                     SettingsOptionChoice(
-                        SettingsStore.LYRICS_ANIM_APPLE,
-                        SettingsStore.lyricsAnimationSummary(SettingsStore.LYRICS_ANIM_APPLE),
+                        SettingsStore.lyricsAnimationLabel(context, SettingsStore.LYRICS_ANIM_APPLE),
+                        SettingsStore.lyricsAnimationSummary(context, SettingsStore.LYRICS_ANIM_APPLE),
+                        value = SettingsStore.LYRICS_ANIM_APPLE,
                     ),
                     SettingsOptionChoice(
-                        SettingsStore.LYRICS_ANIM_WAVE,
-                        SettingsStore.lyricsAnimationSummary(SettingsStore.LYRICS_ANIM_WAVE),
+                        SettingsStore.lyricsAnimationLabel(context, SettingsStore.LYRICS_ANIM_WAVE),
+                        SettingsStore.lyricsAnimationSummary(context, SettingsStore.LYRICS_ANIM_WAVE),
+                        value = SettingsStore.LYRICS_ANIM_WAVE,
                     ),
                     SettingsOptionChoice(
-                        SettingsStore.LYRICS_ANIM_RISE,
-                        SettingsStore.lyricsAnimationSummary(SettingsStore.LYRICS_ANIM_RISE),
+                        SettingsStore.lyricsAnimationLabel(context, SettingsStore.LYRICS_ANIM_RISE),
+                        SettingsStore.lyricsAnimationSummary(context, SettingsStore.LYRICS_ANIM_RISE),
+                        value = SettingsStore.LYRICS_ANIM_RISE,
                     ),
                     SettingsOptionChoice(
-                        SettingsStore.LYRICS_ANIM_PLAIN,
-                        SettingsStore.lyricsAnimationSummary(SettingsStore.LYRICS_ANIM_PLAIN),
+                        SettingsStore.lyricsAnimationLabel(context, SettingsStore.LYRICS_ANIM_PLAIN),
+                        SettingsStore.lyricsAnimationSummary(context, SettingsStore.LYRICS_ANIM_PLAIN),
+                        value = SettingsStore.LYRICS_ANIM_PLAIN,
                     ),
                     SettingsOptionChoice(
-                        SettingsStore.LYRICS_ANIM_CLASSIC,
-                        SettingsStore.lyricsAnimationSummary(SettingsStore.LYRICS_ANIM_CLASSIC),
+                        SettingsStore.lyricsAnimationLabel(context, SettingsStore.LYRICS_ANIM_CLASSIC),
+                        SettingsStore.lyricsAnimationSummary(context, SettingsStore.LYRICS_ANIM_CLASSIC),
+                        value = SettingsStore.LYRICS_ANIM_CLASSIC,
                     ),
                 ),
                 onSelect = { onSelectString(SettingsStore.KEY_LYRICS_ANIMATION_STYLE, it) },
@@ -4605,8 +4678,8 @@ private fun buildSettingsSections(
                 title = context.getString(R.string.settings_swipes_gestures_studio),
                 subtitle = context.getString(
                     R.string.settings_swipes_gestures_studio_sub,
-                    SongSwipeAction.fromKey(state.swipeRightAction).title,
-                    SongSwipeAction.fromKey(state.swipeLeftAction).title,
+                    context.getString(SongSwipeAction.fromKey(state.swipeRightAction).titleRes),
+                    context.getString(SongSwipeAction.fromKey(state.swipeLeftAction).titleRes),
                 ),
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf(
@@ -4636,8 +4709,8 @@ private fun buildSettingsSections(
             ),
             SettingsEntry.Toggle(
                 id = "canvas_in_all_players",
-                title = "Canvas in All Players",
-                subtitle = "Enable animated cover art Canvas across Flagship, Turntable, Poster, Video, and Module players",
+                title = context.getString(R.string.settings_canvas_all_players),
+                subtitle = context.getString(R.string.settings_canvas_all_players_sub),
                 iconRes = R.drawable.ic_settings_animated_art,
                 keywords = listOf("canvas", "animated", "cover", "turntable", "poster", "video", "module"),
                 checked = state.canvasInAllPlayers,
@@ -4645,14 +4718,16 @@ private fun buildSettingsSections(
             ),
             SettingsEntry.SegmentedToggle(
                 id = "nav_bar_style",
-                title = "Home Navigation Bar Style",
-                subtitle = when (state.navBarStyle) {
-                    SettingsStore.NAV_BAR_STYLE_COMPACT -> "Compact • Sleek pill bar with tighter height"
-                    SettingsStore.NAV_BAR_STYLE_CLASSIC -> "Classic • Full-width docked bottom bar"
-                    SettingsStore.NAV_BAR_STYLE_MINIMAL -> "Minimal • Icon-only floating dock"
-                    SettingsStore.NAV_BAR_STYLE_MODULE -> "Module • Styled by your active look module"
-                    else -> "Floating • Liquid glass pill dock with search orb"
-                },
+                title = context.getString(R.string.settings_home_nav_bar_style),
+                subtitle = context.getString(
+                    when (state.navBarStyle) {
+                        SettingsStore.NAV_BAR_STYLE_COMPACT -> R.string.nav_style_compact_sub
+                        SettingsStore.NAV_BAR_STYLE_CLASSIC -> R.string.nav_style_classic_sub
+                        SettingsStore.NAV_BAR_STYLE_MINIMAL -> R.string.nav_style_minimal_sub
+                        SettingsStore.NAV_BAR_STYLE_MODULE -> R.string.nav_style_module_sub
+                        else -> R.string.nav_style_floating_sub
+                    },
+                ),
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf("nav", "navbar", "navigation", "bar", "dock", "home", "module", "tabs"),
                 options = listOf(
@@ -4662,13 +4737,14 @@ private fun buildSettingsSections(
                     SettingsStore.NAV_BAR_STYLE_MINIMAL,
                     SettingsStore.NAV_BAR_STYLE_MODULE,
                 ),
+                optionLabels = navStyleLabels,
                 selectedOption = state.navBarStyle,
                 onSelect = { onSelectString(SettingsStore.KEY_NAV_BAR_STYLE, it) },
             ),
             SettingsEntry.Toggle(
                 id = "nav_bar_show_labels",
-                title = "Show Nav Bar Labels",
-                subtitle = "Display tab text labels beneath navigation icons",
+                title = context.getString(R.string.settings_show_nav_bar_labels),
+                subtitle = context.getString(R.string.settings_show_nav_bar_labels_sub),
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf("nav", "navbar", "labels", "text", "icons"),
                 checked = state.navBarShowLabels,
@@ -4677,14 +4753,10 @@ private fun buildSettingsSections(
             SettingsEntry.Action(
                 id = "spotify_integration",
                 title = context.getString(R.string.settings_spotify_canvas_setup),
-                subtitle = if (state.spotifySpdcToken.isNotBlank()) {
-                    "Connected • Canvas, Playlists & Import"
-                } else {
-                    "Sign in to Spotify for Canvas, playlists & import"
-                },
+                subtitle = context.getString(if (state.spotifySpdcToken.isNotBlank()) R.string.settings_spotify_connected_sub else R.string.settings_spotify_signin_sub),
                 iconRes = R.drawable.ic_spotify,
                 keywords = listOf("spotify", "canvas", "sp_dc", "token", "playlist", "import", "motion", "video"),
-                trailingValue = if (state.spotifySpdcToken.isNotBlank()) "Connected" else "Set Up",
+                trailingValue = context.getString(if (state.spotifySpdcToken.isNotBlank()) R.string.settings_connected_badge else R.string.settings_setup_badge),
                 onAction = onOpenSpotifyIntegration,
             ),
             SettingsEntry.Toggle(
@@ -4726,17 +4798,16 @@ private fun buildSettingsSections(
             SettingsEntry.SegmentedToggle(
                 id = "player_type",
                 title = context.getString(R.string.settings_player_type),
-                subtitle = if (state.playerType == "Static") {
-                    "Static • Welcome screen ambient mesh gradient"
-                } else {
-                    "Dynamic • Real-time blurred artwork backdrop"
-                },
+                subtitle = context.getString(
+                    if (state.playerType == "Static") R.string.settings_player_type_static_sub else R.string.settings_player_type_dynamic_sub,
+                ),
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf(
                     "player", "type", "dynamic", "static", "background", "mesh", "blur",
                     "artwork", "welcome", "ambient", "switch", "style"
                 ),
                 options = listOf("Dynamic", "Static"),
+                optionLabels = playerTypeLabels,
                 selectedOption = state.playerType,
                 onSelect = { onSelectString(SettingsStore.KEY_PLAYER_TYPE, it) },
             ),
@@ -4744,48 +4815,45 @@ private fun buildSettingsSections(
                 id = "player_style",
                 title = context.getString(R.string.settings_player_style),
                 subtitle = when (state.playerStyle) {
-                    SettingsStore.PLAYER_STYLE_SECONDARY -> "Secondary • Album-led player with a dedicated queue layout"
-                    SettingsStore.PLAYER_STYLE_PRIMARY -> "Primary • Current player layout (hold player for live studio)"
-                    SettingsStore.PLAYER_STYLE_FLAGSHIP -> "Flagship • Ambient frost backdrop, own mini player, lyrics & queue"
-                    SettingsStore.PLAYER_STYLE_TURNTABLE -> "Turntable • Spinning vinyl platter & draggable tonearm"
-                    SettingsStore.PLAYER_STYLE_VIDEO -> "Video • Full-screen Canvas video & side lyrics pane"
-                    SettingsStore.PLAYER_STYLE_IPOD -> "iPod • Interactive metallic shell & click wheel"
-                    SettingsStore.PLAYER_STYLE_STANDBY -> "Standby • Dual-tile ambient display with clock & live lyrics"
-                    SettingsStore.PLAYER_STYLE_STANDBY_CLOCK -> "Big Clock • Full-screen StandBy clocks & Always-On display"
-                    SettingsStore.PLAYER_STYLE_POSTER -> "Poster • Editorial vinyl rim, progress ring & live word stage"
-                    SettingsStore.PLAYER_STYLE_TIMELINE -> "Timeline • Playhead-split timestamps & minimalist transport"
-                    SettingsStore.PLAYER_STYLE_LYRICS_STAGE -> "Lyrics Stage • Oversized word-by-word performance & timeline"
-                    SettingsStore.PLAYER_STYLE_MODULE -> "Module • Driven by your active installed look module"
+                    SettingsStore.PLAYER_STYLE_SECONDARY -> context.getString(R.string.settings_player_style_secondary_row)
+                    SettingsStore.PLAYER_STYLE_PRIMARY -> context.getString(R.string.settings_player_style_primary_row)
+                    SettingsStore.PLAYER_STYLE_FLAGSHIP -> context.getString(R.string.settings_player_style_flagship_row)
+                    SettingsStore.PLAYER_STYLE_TURNTABLE -> context.getString(R.string.settings_player_style_turntable_row)
+                    SettingsStore.PLAYER_STYLE_VIDEO -> context.getString(R.string.settings_player_style_video_row)
+                    SettingsStore.PLAYER_STYLE_IPOD -> context.getString(R.string.settings_player_style_ipod_row)
+                    SettingsStore.PLAYER_STYLE_STANDBY -> context.getString(R.string.settings_player_style_standby_row)
+                    SettingsStore.PLAYER_STYLE_STANDBY_CLOCK -> context.getString(R.string.settings_player_style_big_clock_row)
+                    SettingsStore.PLAYER_STYLE_POSTER -> context.getString(R.string.settings_player_style_poster_row)
+                    SettingsStore.PLAYER_STYLE_TIMELINE -> context.getString(R.string.settings_player_style_timeline_row)
+                    SettingsStore.PLAYER_STYLE_LYRICS_STAGE -> context.getString(R.string.settings_player_style_lyrics_stage_row)
+                    SettingsStore.PLAYER_STYLE_MODULE -> context.getString(R.string.settings_player_style_module_row)
                     else -> state.playerStyle
                 },
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf("player", "style", "primary", "secondary", "flagship", "turntable", "video", "ipod", "standby", "poster", "timeline", "lyrics", "module"),
                 currentValue = state.playerStyle,
-                description = "Pick any player design. Every style keeps Primary & Secondary Dynamic/Static compatibility.",
+                displayValue = playerStyleLabelMap[state.playerStyle] ?: state.playerStyle,
+                description = context.getString(R.string.settings_player_style_picker_desc),
                 options = listOf(
-                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_PRIMARY, "Original full player with Dynamic/Static modes"),
-                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_SECONDARY, "Album-led layout with live lyric strip"),
-                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_FLAGSHIP, "Ambient frost backdrop with full live studio"),
-                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_TURNTABLE, "Vinyl platter & draggable tonearm"),
-                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_VIDEO, "Full-screen Canvas video with lyrics pane"),
-                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_IPOD, "Classic metallic click-wheel experience"),
-                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_STANDBY, "Dual-tile clock & live lyrics nightstand"),
-                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_STANDBY_CLOCK, "Oversized ambient clock display"),
-                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_POSTER, "Circular editorial art & rim visualizer"),
-                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_TIMELINE, "Playhead-split minimalist layout"),
-                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_LYRICS_STAGE, "Oversized live lyrics performance stage"),
-                    SettingsOptionChoice(SettingsStore.PLAYER_STYLE_MODULE, "Custom layout from installed look module"),
+                    SettingsOptionChoice(context.getString(R.string.player_style_primary), context.getString(R.string.settings_player_style_primary_opt), value = SettingsStore.PLAYER_STYLE_PRIMARY),
+                    SettingsOptionChoice(context.getString(R.string.player_style_secondary), context.getString(R.string.settings_player_style_secondary_opt), value = SettingsStore.PLAYER_STYLE_SECONDARY),
+                    SettingsOptionChoice(context.getString(R.string.player_style_flagship), context.getString(R.string.settings_player_style_flagship_opt), value = SettingsStore.PLAYER_STYLE_FLAGSHIP),
+                    SettingsOptionChoice(context.getString(R.string.player_style_turntable), context.getString(R.string.settings_player_style_turntable_opt), value = SettingsStore.PLAYER_STYLE_TURNTABLE),
+                    SettingsOptionChoice(context.getString(R.string.player_style_video), context.getString(R.string.settings_player_style_video_opt), value = SettingsStore.PLAYER_STYLE_VIDEO),
+                    SettingsOptionChoice(context.getString(R.string.player_style_ipod), context.getString(R.string.settings_player_style_ipod_opt), value = SettingsStore.PLAYER_STYLE_IPOD),
+                    SettingsOptionChoice(context.getString(R.string.player_style_standby), context.getString(R.string.settings_player_style_standby_opt), value = SettingsStore.PLAYER_STYLE_STANDBY),
+                    SettingsOptionChoice(context.getString(R.string.player_style_big_clock), context.getString(R.string.settings_player_style_big_clock_opt), value = SettingsStore.PLAYER_STYLE_STANDBY_CLOCK),
+                    SettingsOptionChoice(context.getString(R.string.player_style_poster), context.getString(R.string.settings_player_style_poster_opt), value = SettingsStore.PLAYER_STYLE_POSTER),
+                    SettingsOptionChoice(context.getString(R.string.player_style_timeline), context.getString(R.string.settings_player_style_timeline_opt), value = SettingsStore.PLAYER_STYLE_TIMELINE),
+                    SettingsOptionChoice(context.getString(R.string.player_style_lyrics_stage), context.getString(R.string.settings_player_style_lyrics_stage_opt), value = SettingsStore.PLAYER_STYLE_LYRICS_STAGE),
+                    SettingsOptionChoice(context.getString(R.string.player_style_module), context.getString(R.string.settings_player_style_module_opt), value = SettingsStore.PLAYER_STYLE_MODULE),
                 ),
                 onSelect = { onSelectString(SettingsStore.KEY_PLAYER_STYLE, it) },
             ),
             SettingsEntry.Toggle(
                 id = "player_dynamic_coloring",
                 title = context.getString(R.string.settings_player_dynamic_coloring),
-                subtitle = if (state.playerDynamicColoring) {
-                    "Artwork colors on player controls, text & button bubbles"
-                } else {
-                    "Original white player colors"
-                },
+                subtitle = context.getString(if (state.playerDynamicColoring) R.string.settings_dynamic_coloring_on_sub else R.string.settings_dynamic_coloring_off_sub),
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf("player", "dynamic", "color", "colour", "artwork", "accent", "buttons", "text", "bubbles"),
                 checked = state.playerDynamicColoring,
@@ -4794,11 +4862,7 @@ private fun buildSettingsSections(
             SettingsEntry.Toggle(
                 id = "full_screen_cover_art",
                 title = context.getString(R.string.settings_full_screen_cover_art),
-                subtitle = if (state.fullScreenCoverArt) {
-                    "Full screen cover art expands to fill the player"
-                } else {
-                    "Show album artwork in classic centered square container"
-                },
+                subtitle = context.getString(if (state.fullScreenCoverArt) R.string.settings_full_cover_on_sub else R.string.settings_full_cover_off_sub),
                 iconRes = R.drawable.ic_lib_albums,
                 keywords = listOf("cover", "art", "artwork", "full", "screen", "square", "album"),
                 checked = state.fullScreenCoverArt,
@@ -4818,11 +4882,7 @@ private fun buildSettingsSections(
             SettingsEntry.Toggle(
                 id = "hide_quality_tag",
                 title = context.getString(R.string.settings_hide_quality_tag),
-                subtitle = if (state.hideQualityTag) {
-                    "Quality pill badge is hidden from both players"
-                } else {
-                    "Show audio quality and stream badge below progress bar"
-                },
+                subtitle = context.getString(if (state.hideQualityTag) R.string.settings_hide_quality_on_sub else R.string.settings_hide_quality_off_sub),
                 iconRes = R.drawable.ic_lossless,
                 keywords = listOf("hide", "quality", "tag", "pill", "lossless", "audio", "badge", "player"),
                 checked = state.hideQualityTag,
@@ -4831,11 +4891,7 @@ private fun buildSettingsSections(
             SettingsEntry.Toggle(
                 id = "hide_volume_bar",
                 title = context.getString(R.string.settings_hide_volume_bar),
-                subtitle = if (state.hideVolumeBar) {
-                    "Volume slider is hidden from the player"
-                } else {
-                    "Show volume slider below playback controls"
-                },
+                subtitle = context.getString(if (state.hideVolumeBar) R.string.settings_hide_vol_on_sub else R.string.settings_hide_vol_off_sub),
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf("volume", "bar", "slider", "seek", "hide", "player", "controls"),
                 checked = state.hideVolumeBar,
@@ -4844,12 +4900,14 @@ private fun buildSettingsSections(
             SettingsEntry.SegmentedToggle(
                 id = "top_card_type",
                 title = context.getString(R.string.settings_home_top_card_style),
-                subtitle = when (state.topCardType) {
-                    SettingsStore.TOP_CARD_TYPE_DYNAMIC -> "Dynamic — Blurred full-bleed embedded artwork with curved swipe wipe"
-                    SettingsStore.TOP_CARD_TYPE_PORTRAIT -> "Portrait — Apple Music card with frosted blur"
-                    SettingsStore.TOP_CARD_TYPE_APPLE -> "Apple — Full artwork, title on top, frosted details"
-                    else -> "Landscape — Wide 16:9 banner card"
-                },
+                subtitle = context.getString(
+                    when (state.topCardType) {
+                        SettingsStore.TOP_CARD_TYPE_DYNAMIC -> R.string.settings_top_card_dynamic_sub
+                        SettingsStore.TOP_CARD_TYPE_PORTRAIT -> R.string.settings_top_card_portrait_sub
+                        SettingsStore.TOP_CARD_TYPE_APPLE -> R.string.settings_top_card_apple_sub
+                        else -> R.string.settings_top_card_landscape_sub
+                    },
+                ),
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf(
                     "top", "card", "hero", "dynamic", "wipe", "blur", "portrait", "landscape",
@@ -4861,6 +4919,7 @@ private fun buildSettingsSections(
                     SettingsStore.TOP_CARD_TYPE_PORTRAIT,
                     SettingsStore.TOP_CARD_TYPE_APPLE,
                 ),
+                optionLabels = topCardLabels,
                 selectedOption = state.topCardType,
                 onSelect = { onSelectString(SettingsStore.KEY_TOP_CARD_TYPE, it) },
             ),
@@ -4877,7 +4936,7 @@ private fun buildSettingsSections(
                 id = "liquid_glass_nav",
                 title = context.getString(R.string.settings_liquid_glass_nav_mini_player),
                 subtitle = if (state.disableBlurEffects) {
-                    "Locked while Disable blur effects is enabled"
+                    lockedBlurSub
                 } else {
                     context.getString(R.string.settings_glass_bar_and_mini_player_with_a_water_bubble_le)
                 },
@@ -4908,19 +4967,22 @@ private fun buildSettingsSections(
             SettingsEntry.Picker(
                 id = "switch_style",
                 title = context.getString(R.string.settings_switch_style),
-                subtitle = SettingsStore.switchStyleSummary(state.switchStyle),
+                subtitle = SettingsStore.switchStyleSummary(context, state.switchStyle),
                 iconRes = R.drawable.ic_settings_liquid_glass,
                 keywords = listOf("switch", "toggle", "on", "off", "apple", "green", "dynamic", "pill", "style"),
-                currentValue = SettingsStore.switchStyleLabel(state.switchStyle),
+                currentValue = state.switchStyle,
+                displayValue = SettingsStore.switchStyleLabel(context, state.switchStyle),
                 description = context.getString(R.string.settings_switch_style_desc),
                 options = listOf(
                     SettingsOptionChoice(
-                        SettingsStore.SWITCH_STYLE_APPLE,
-                        SettingsStore.switchStyleSummary(SettingsStore.SWITCH_STYLE_APPLE),
+                        SettingsStore.switchStyleLabel(context, SettingsStore.SWITCH_STYLE_APPLE),
+                        SettingsStore.switchStyleSummary(context, SettingsStore.SWITCH_STYLE_APPLE),
+                        value = SettingsStore.SWITCH_STYLE_APPLE,
                     ),
                     SettingsOptionChoice(
-                        SettingsStore.SWITCH_STYLE_DYNAMIC,
-                        SettingsStore.switchStyleSummary(SettingsStore.SWITCH_STYLE_DYNAMIC),
+                        SettingsStore.switchStyleLabel(context, SettingsStore.SWITCH_STYLE_DYNAMIC),
+                        SettingsStore.switchStyleSummary(context, SettingsStore.SWITCH_STYLE_DYNAMIC),
+                        value = SettingsStore.SWITCH_STYLE_DYNAMIC,
                     ),
                 ),
                 onSelect = { chosen -> onSelectString(SettingsStore.KEY_SWITCH_STYLE, chosen) },
@@ -4934,7 +4996,7 @@ private fun buildSettingsSections(
                 currentValue = AppFont.fromKey(state.appFont).label,
                 description = context.getString(R.string.settings_choose_a_typeface_for_the_app_interface),
                 options = AppFont.entries.map { font ->
-                    SettingsOptionChoice(font.label, "Use ${font.label} throughout the app")
+                    SettingsOptionChoice(font.label, context.getString(R.string.settings_use_font_throughout, font.label))
                 },
                 onSelect = { onSelectString(SettingsStore.KEY_APP_FONT, it) },
             ),
@@ -4942,7 +5004,7 @@ private fun buildSettingsSections(
                 id = "liquid_glass",
                 title = context.getString(R.string.settings_liquid_glass_chrome),
                 subtitle = if (state.disableBlurEffects) {
-                    "Locked while Disable blur effects is enabled"
+                    lockedBlurSub
                 } else {
                     context.getString(R.string.settings_refractive_translucent_headers_dock_cards)
                 },
@@ -4955,7 +5017,7 @@ private fun buildSettingsSections(
             SettingsEntry.Toggle(
                 id = "tactile_haptics",
                 title = context.getString(R.string.settings_tactile_haptics),
-                subtitle = "Tap vibration & crisp tactile feedback (supports Android 5+ fallback)",
+                subtitle = context.getString(R.string.settings_haptic_feedback_sub),
                 iconRes = R.drawable.ic_settings_haptics,
                 keywords = listOf("vibrate", "feedback", "touch", "haptic", "vibration"),
                 checked = state.tactileHaptics,
@@ -4963,15 +5025,15 @@ private fun buildSettingsSections(
             ),
             SettingsEntry.SegmentedToggle(
                 id = "haptic_strength",
-                title = "Haptic Strength",
-                subtitle = if (state.hapticStrength == SettingsStore.HAPTIC_STRENGTH_STRONG) {
-                    "Strong • Punchy mechanical click on tap"
-                } else {
-                    "Gentle • Subtle light tick on tap"
-                },
+                title = context.getString(R.string.settings_haptic_strength),
+                subtitle = context.getString(
+                    if (state.hapticStrength == SettingsStore.HAPTIC_STRENGTH_STRONG) R.string.settings_haptic_strong_sub
+                    else R.string.settings_haptic_gentle_sub,
+                ),
                 iconRes = R.drawable.ic_settings_haptics,
                 keywords = listOf("vibrate", "strength", "gentle", "strong", "haptic", "intensity"),
                 options = listOf(SettingsStore.HAPTIC_STRENGTH_GENTLE, SettingsStore.HAPTIC_STRENGTH_STRONG),
+                optionLabels = hapticLabels,
                 selectedOption = state.hapticStrength,
                 onSelect = { onSelectString(SettingsStore.KEY_HAPTIC_STRENGTH, it) },
             ),
@@ -5052,21 +5114,26 @@ private fun buildSettingsSections(
                 iconRes = R.drawable.ic_settings_storage,
                 keywords = listOf("cache", "quality", "compress", "low", "high", "space", "storage", "bitrate"),
                 currentValue = MusicCacheManager.cacheQuality.value,
+                displayValue = when (MusicCacheManager.cacheQuality.value) {
+                    MusicCacheManager.QUALITY_LOW -> context.getString(R.string.settings_low)
+                    MusicCacheManager.QUALITY_MEDIUM -> context.getString(R.string.settings_medium)
+                    else -> context.getString(R.string.settings_high_b1a5954a)
+                },
                 description = context.getString(R.string.settings_choose_the_quality_of_songs_saved_after_playback),
                 options = listOf(
-                    SettingsOptionChoice(MusicCacheManager.QUALITY_LOW, "Compressed to 64 kbps AAC • smallest files (~2 MB per song)"),
-                    SettingsOptionChoice(MusicCacheManager.QUALITY_MEDIUM, "Compressed to 128 kbps AAC • balanced (~4 MB per song)"),
-                    SettingsOptionChoice(MusicCacheManager.QUALITY_HIGH, "Highest available quality, never compressed"),
+                    SettingsOptionChoice(context.getString(R.string.settings_low), context.getString(R.string.settings_cache_low_desc), value = MusicCacheManager.QUALITY_LOW),
+                    SettingsOptionChoice(context.getString(R.string.settings_medium), context.getString(R.string.settings_cache_medium_desc), value = MusicCacheManager.QUALITY_MEDIUM),
+                    SettingsOptionChoice(context.getString(R.string.settings_high_b1a5954a), context.getString(R.string.settings_cache_high_desc), value = MusicCacheManager.QUALITY_HIGH),
                 ),
                 onSelect = { MusicCacheManager.setCacheQuality(it) },
             ),
             SettingsEntry.Picker(
                 id = "song_cache_limit",
                 title = context.getString(R.string.settings_song_storage_limit),
-                subtitle = if (MusicCacheManager.maxCacheLimitMB.longValue <= 0) "Unlimited storage" else "Auto-evicts oldest songs beyond limit",
+                subtitle = context.getString(if (MusicCacheManager.maxCacheLimitMB.longValue <= 0) R.string.settings_unlimited_storage else R.string.settings_auto_evicts_limit),
                 iconRes = R.drawable.ic_settings_storage,
                 keywords = listOf("storage", "limit", "cache", "mb", "gb", "evict"),
-                currentValue = when (val mb = MusicCacheManager.maxCacheLimitMB.longValue) {
+                currentValue = when (MusicCacheManager.maxCacheLimitMB.longValue) {
                     500L -> "500 MB"
                     1024L -> "1 GB"
                     2048L -> "2 GB"
@@ -5074,14 +5141,22 @@ private fun buildSettingsSections(
                     10240L -> "10 GB"
                     else -> "Unlimited"
                 },
+                displayValue = when (MusicCacheManager.maxCacheLimitMB.longValue) {
+                    500L -> context.getString(R.string.settings_text_03a001f575)
+                    1024L -> context.getString(R.string.settings_text_33015e637f)
+                    2048L -> context.getString(R.string.settings_text_d3b403ba96)
+                    5120L -> context.getString(R.string.settings_text_227edb6ac4)
+                    10240L -> context.getString(R.string.settings_text_ca3389aabc)
+                    else -> context.getString(R.string.settings_unlimited)
+                },
                 description = context.getString(R.string.settings_maximum_disk_storage_allocated_for_offline_audio),
                 options = listOf(
-                    SettingsOptionChoice(context.getString(R.string.settings_text_03a001f575), context.getString(R.string.settings_compact_cache_70_songs)),
-                    SettingsOptionChoice(context.getString(R.string.settings_text_33015e637f), context.getString(R.string.settings_moderate_cache_150_songs)),
-                    SettingsOptionChoice(context.getString(R.string.settings_text_d3b403ba96), context.getString(R.string.settings_recommended_default_300_songs)),
-                    SettingsOptionChoice(context.getString(R.string.settings_text_227edb6ac4), context.getString(R.string.settings_large_offline_collection_800_songs)),
-                    SettingsOptionChoice(context.getString(R.string.settings_text_ca3389aabc), context.getString(R.string.settings_very_large_library_1_600_songs)),
-                    SettingsOptionChoice(context.getString(R.string.settings_unlimited), context.getString(R.string.settings_never_evict_cached_songs)),
+                    SettingsOptionChoice(context.getString(R.string.settings_text_03a001f575), context.getString(R.string.settings_compact_cache_70_songs), value = "500 MB"),
+                    SettingsOptionChoice(context.getString(R.string.settings_text_33015e637f), context.getString(R.string.settings_moderate_cache_150_songs), value = "1 GB"),
+                    SettingsOptionChoice(context.getString(R.string.settings_text_d3b403ba96), context.getString(R.string.settings_recommended_default_300_songs), value = "2 GB"),
+                    SettingsOptionChoice(context.getString(R.string.settings_text_227edb6ac4), context.getString(R.string.settings_large_offline_collection_800_songs), value = "5 GB"),
+                    SettingsOptionChoice(context.getString(R.string.settings_text_ca3389aabc), context.getString(R.string.settings_very_large_library_1_600_songs), value = "10 GB"),
+                    SettingsOptionChoice(context.getString(R.string.settings_unlimited), context.getString(R.string.settings_never_evict_cached_songs), value = "Unlimited"),
                 ),
                 onSelect = { choice ->
                     val limitMb = when (choice) {
@@ -5379,13 +5454,17 @@ private fun buildSettingsSections(
                     val sAm = if (state.autoSleepStartHour >= 12) "PM" else "AM"
                     val eH = if (state.autoSleepEndHour == 0) 12 else if (state.autoSleepEndHour > 12) state.autoSleepEndHour - 12 else state.autoSleepEndHour
                     val eAm = if (state.autoSleepEndHour >= 12) "PM" else "AM"
-                    "Active · %d:%02d %s – %d:%02d %s".format(sH, state.autoSleepStartMinute, sAm, eH, state.autoSleepEndMinute, eAm)
+                    context.getString(
+                        R.string.settings_auto_sleep_active_sub,
+                        "%d:%02d %s".format(sH, state.autoSleepStartMinute, sAm),
+                        "%d:%02d %s".format(eH, state.autoSleepEndMinute, eAm),
+                    )
                 } else {
-                    "Off · Schedule recurring sleep hours"
+                    context.getString(R.string.settings_auto_sleep_off_sub)
                 },
                 iconRes = R.drawable.ic_settings_sleep_timer,
                 keywords = listOf("sleep", "auto", "timer", "schedule", "night", "bedtime"),
-                trailingValue = if (state.autoSleepTimerEnabled) "On" else "Off",
+                trailingValue = context.getString(if (state.autoSleepTimerEnabled) R.string.settings_on_state else R.string.settings_off_state),
                 onAction = onOpenAutoSleepTimer,
             ),
             SettingsEntry.Action(
@@ -5394,11 +5473,11 @@ private fun buildSettingsSections(
                 subtitle = if (state.proxyEnabled && state.proxyHost.isNotBlank()) {
                     "${state.proxyType} · ${state.proxyHost}:${state.proxyPort}"
                 } else {
-                    "Off · Route via HTTP / SOCKS proxy"
+                    context.getString(R.string.settings_proxy_off_sub)
                 },
                 iconRes = R.drawable.ic_settings_proxy,
                 keywords = listOf("proxy", "socks", "socks5", "socks4", "http", "network", "vpn"),
-                trailingValue = if (state.proxyEnabled) "On" else "Off",
+                trailingValue = context.getString(if (state.proxyEnabled) R.string.settings_on_state else R.string.settings_off_state),
                 onAction = onOpenProxySettings,
             ),
             SettingsEntry.Action(

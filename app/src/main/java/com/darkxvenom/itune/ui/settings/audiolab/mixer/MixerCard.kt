@@ -28,8 +28,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.audio.mixer.MixerNative
 import com.darkxvenom.itune.audio.mixer.MixerState
 import com.darkxvenom.itune.audio.mixer.MixerStore
@@ -77,8 +79,8 @@ internal fun MixerCard(
         },
         header = {
             LabToggleRow(
-                title = "Sound Mixer",
-                subtitle = if (state.enabled) "${state.buses.size} buses · EEL2 & C++ FX rack" else null,
+                title = stringResource(R.string.lab_sound_mixer),
+                subtitle = if (state.enabled) stringResource(R.string.mixer_card_sub_fmt, state.buses.size) else null,
                 checked = state.enabled,
                 onCheckedChange = MixerStore::setEnabled,
             )
@@ -88,13 +90,13 @@ internal fun MixerCard(
         footer = {
             Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (effects == 1) "1 effect loaded" else "$effects effects loaded",
+                    if (effects == 1) stringResource(R.string.mixer_one_effect) else stringResource(R.string.mixer_many_effects, effects),
                     fontFamily = fontFamily,
                     fontSize = 13.sp,
                     color = LabColors.Secondary,
                 )
                 Spacer(Modifier.weight(1f))
-                LabTextAction("Open mixer", Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpen)
+                LabTextAction(stringResource(R.string.mixer_open_mixer), Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpen)
             }
         },
     )

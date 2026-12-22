@@ -78,6 +78,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -578,7 +579,7 @@ internal fun FlagshipLyricsScreen(
                             )
                             Spacer(Modifier.height(14.dp))
                             Text(
-                                text = "Lyrics Unavailable",
+                                text = stringResource(R.string.lyrics_unavailable_title),
                                 color = Color.White,
                                 fontFamily = SFProDisplay,
                                 fontWeight = FontWeight.Bold,
@@ -586,7 +587,7 @@ internal fun FlagshipLyricsScreen(
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "Tap below to search lyrics again for this track.",
+                                text = stringResource(R.string.lyrics_unavailable_sub),
                                 color = Color.White.copy(alpha = 0.65f),
                                 fontFamily = SFProDisplay,
                                 fontSize = 14.sp,
@@ -604,7 +605,7 @@ internal fun FlagshipLyricsScreen(
                                     .padding(horizontal = 20.dp, vertical = 10.dp),
                             ) {
                                 Text(
-                                    text = "Retry Lyrics",
+                                    text = stringResource(R.string.lyrics_retry_btn),
                                     color = Color.White,
                                     fontFamily = SFProDisplay,
                                     fontWeight = FontWeight.SemiBold,
@@ -1008,14 +1009,14 @@ private fun FlagshipLyricsSourceFooter(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Synced Lyrics",
+                text = stringResource(R.string.lyrics_synced_title),
                 color = Color.White.copy(alpha = 0.90f),
                 fontFamily = SFProDisplay,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 14.sp,
             )
             Text(
-                text = "Tap any line to jump to that moment",
+                text = stringResource(R.string.lyrics_tap_jump_sub),
                 color = Color.White.copy(alpha = 0.55f),
                 fontFamily = SFProDisplay,
                 fontSize = 12.sp,
@@ -1030,7 +1031,7 @@ private fun FlagshipLyricsSourceFooter(
                 .padding(horizontal = 14.dp, vertical = 7.dp),
         ) {
             Text(
-                text = "Refresh",
+                text = stringResource(R.string.ui_refresh),
                 color = Color.White,
                 fontFamily = SFProDisplay,
                 fontWeight = FontWeight.SemiBold,

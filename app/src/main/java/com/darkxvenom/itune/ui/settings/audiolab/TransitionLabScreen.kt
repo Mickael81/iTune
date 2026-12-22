@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.util.UnstableApi
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.backend.TransitionEngine
 import com.darkxvenom.itune.backend.TransportTransitions
 import com.darkxvenom.itune.crossmix.CrossmixStyle
@@ -160,16 +162,16 @@ internal fun TransitionLabScreen(
     }
 
     LabSubSettingsScaffold(
-        title = "Transitions",
+        title = stringResource(R.string.tr_title),
         backLabel = backLabel,
         hasMiniPlayer = hasMiniPlayer,
         onBack = onBack,
     ) {
-        TransitionHeading("Crossfade & Song Blending")
+        TransitionHeading(stringResource(R.string.tr_sec_crossfade))
         LabCard(padding = 10.dp) {
             LabToggleRow(
-                title = "No Transition (Gapless)",
-                subtitle = if (selectedMode == TransitionModeChoice.OFF) "Tracks play cleanly back to back" else null,
+                title = stringResource(R.string.tr_none_title),
+                subtitle = if (selectedMode == TransitionModeChoice.OFF) stringResource(R.string.tr_none_sub) else null,
                 checked = selectedMode == TransitionModeChoice.OFF,
                 onCheckedChange = { off -> selectMode(if (off) TransitionModeChoice.OFF else TransitionModeChoice.AUTOMIX) },
                 leadingDot = true,
@@ -181,14 +183,14 @@ internal fun TransitionLabScreen(
             val isSelected = mode == selectedMode
             when (mode) {
                 TransitionModeChoice.AUTO_CROSSFADE -> TransitionModeCard(
-                    title = "Auto Crossfade",
+                    title = stringResource(R.string.tr_auto_crossfade),
                     selected = isSelected,
                     opened = opened,
                     onSelect = { selectMode(mode) },
                     picture = { TransitionPicture(TransitionStyle.Auto, overlap = 0.3f, active = isSelected) },
                 ) {
                     Text(
-                        "Dual-deck beat & C++ Low-Pass matched crossfade computed natively for each track pair.",
+                        stringResource(R.string.tr_auto_crossfade_sub),
                         fontFamily = LocalAppFontFamily.current,
                         fontSize = 12.5.sp,
                         lineHeight = 17.sp,
@@ -200,12 +202,12 @@ internal fun TransitionLabScreen(
                         isMixing = isMixing,
                         onTest = {
                             val ok = TransitionEngine.testTransition()
-                            testMessage = if (ok) "Jumping to mix point…" else TransitionEngine.status.value
+                            testMessage = if (ok) context.getString(R.string.tr_jumping_mix) else TransitionEngine.status.value
                         },
                     )
                 }
                 TransitionModeChoice.MANUAL_CROSSFADE -> TransitionModeCard(
-                    title = "Manual Crossfade",
+                    title = stringResource(R.string.tr_manual_crossfade),
                     selected = isSelected,
                     opened = opened,
                     onSelect = { selectMode(mode) },
@@ -219,8 +221,8 @@ internal fun TransitionLabScreen(
                 ) {
                     Column(Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp)) {
                         LabSlider(
-                            label = "Crossfade Length",
-                            valueText = "${manualSeconds.roundToInt()} sec",
+                            label = stringResource(R.string.tr_crossfade_length),
+                            valueText = stringResource(R.string.tr_sec_fmt, manualSeconds.roundToInt()),
                             value = manualSeconds,
                             onValueChange = { s ->
                                 val sec = s.roundToInt().coerceIn(1, 20)
@@ -231,8 +233,8 @@ internal fun TransitionLabScreen(
                             steps = 18,
                         )
                         Row(Modifier.fillMaxWidth()) {
-                            Text("1 sec", fontFamily = LocalAppFontFamily.current, fontSize = 11.sp, color = LabColors.Secondary, modifier = Modifier.weight(1f))
-                            Text("20 sec", fontFamily = LocalAppFontFamily.current, fontSize = 11.sp, color = LabColors.Secondary)
+                            Text(stringResource(R.string.tr_sec_1), fontFamily = LocalAppFontFamily.current, fontSize = 11.sp, color = LabColors.Secondary, modifier = Modifier.weight(1f))
+                            Text(stringResource(R.string.tr_sec_20), fontFamily = LocalAppFontFamily.current, fontSize = 11.sp, color = LabColors.Secondary)
                         }
                         Spacer(Modifier.height(10.dp))
                         TestTransitionAction(
@@ -240,13 +242,13 @@ internal fun TransitionLabScreen(
                             isMixing = isMixing,
                             onTest = {
                                 val ok = TransitionEngine.testTransition()
-                                testMessage = if (ok) "Jumping to mix point…" else TransitionEngine.status.value
+                                testMessage = if (ok) context.getString(R.string.tr_jumping_mix) else TransitionEngine.status.value
                             },
                         )
                     }
                 }
                 else -> TransitionModeCard(
-                    title = "AutoMix",
+                    title = stringResource(R.string.tr_automix),
                     selected = isSelected,
                     opened = opened,
                     onSelect = { selectMode(TransitionModeChoice.AUTOMIX) },
@@ -258,7 +260,7 @@ internal fun TransitionLabScreen(
                         isMixing = isMixing,
                         onTest = {
                             val ok = TransitionEngine.testTransition()
-                            testMessage = if (ok) "Jumping to mix point…" else TransitionEngine.status.value
+                            testMessage = if (ok) context.getString(R.string.tr_jumping_mix) else TransitionEngine.status.value
                         },
                     )
                 }
@@ -269,17 +271,17 @@ internal fun TransitionLabScreen(
         TransportTransitionsCard(settingsState)
 
         Spacer(Modifier.height(16.dp))
-        TransitionHeading("Outro Low-Pass Effect")
+        TransitionHeading(stringResource(R.string.tr_sec_outro))
         LabCard(padding = 14.dp) {
             Text(
-                "Afterglow Outro",
+                stringResource(R.string.tr_afterglow_outro),
                 fontFamily = LocalAppFontFamily.current,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp,
                 color = Color.White,
             )
             Text(
-                "Applies a warm muffled Low-Pass curve during the final seconds of every song.",
+                stringResource(R.string.tr_afterglow_sub),
                 fontFamily = LocalAppFontFamily.current,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
@@ -287,8 +289,14 @@ internal fun TransitionLabScreen(
             )
             Spacer(Modifier.height(10.dp))
             val choices = listOf("Off", "5 sec", "10 sec", "15 sec")
+            val choiceLabels = listOf(
+                stringResource(R.string.off),
+                stringResource(R.string.tr_sec_fmt, 5),
+                stringResource(R.string.tr_sec_fmt, 10),
+                stringResource(R.string.tr_sec_fmt, 15),
+            )
             LabSegmented(
-                options = choices,
+                options = choiceLabels,
                 selectedIndex = choices.indexOf(settingsState.afterglowDuration).coerceAtLeast(0),
                 onSelect = { idx ->
                     val chosen = choices[idx]
@@ -312,19 +320,30 @@ private fun AutoMixControls(
     val context = LocalContext.current
     val fontFamily = LocalAppFontFamily.current
     val lengths = listOf("Short", "Medium", "Long")
+    val lengthLabels = listOf(
+        stringResource(R.string.tr_short),
+        stringResource(R.string.tr_medium),
+        stringResource(R.string.tr_long),
+    )
     val tempos = listOf("Off", "Close", "Full")
+    val tempoLabels = listOf(
+        stringResource(R.string.off),
+        stringResource(R.string.tr_close),
+        stringResource(R.string.tr_full),
+    )
     val pickedStyle = CrossmixStyle.entries.firstOrNull {
         it.label.equals(settingsState.transitionMixStyle, ignoreCase = true) ||
             it.name.equals(settingsState.transitionMixStyle, ignoreCase = true)
     }
-    val styleChips = remember {
-        listOf(LabChip("Auto", "Auto")) + CrossmixStyle.entries.map { LabChip(it.label, it.label) }
+    val autoLabel = stringResource(R.string.tr_auto)
+    val styleChips = remember(autoLabel) {
+        listOf(LabChip("Auto", autoLabel)) + CrossmixStyle.entries.map { LabChip(it.label, it.label) }
     }
 
     Spacer(Modifier.height(14.dp))
     Column(Modifier.padding(horizontal = 6.dp)) {
-        Text("Mix Style", fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = LabColors.Primary)
-        Text("Auto picks from 27 beat, stem, filter, spin & drop styles per pair", fontFamily = fontFamily, fontSize = 12.sp, lineHeight = 15.sp, color = LabColors.Secondary)
+        Text(stringResource(R.string.tr_mix_style), fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = LabColors.Primary)
+        Text(stringResource(R.string.tr_mix_style_sub), fontFamily = fontFamily, fontSize = 12.sp, lineHeight = 15.sp, color = LabColors.Secondary)
     }
     Spacer(Modifier.height(10.dp))
     LabChips(
@@ -338,12 +357,12 @@ private fun AutoMixControls(
 
     Spacer(Modifier.height(14.dp))
     Column(Modifier.padding(horizontal = 6.dp)) {
-        Text("Blend Length", fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = LabColors.Primary)
-        Text("Controls phrase overlap length between outgoing and incoming tracks", fontFamily = fontFamily, fontSize = 12.sp, lineHeight = 15.sp, color = LabColors.Secondary)
+        Text(stringResource(R.string.tr_blend_length), fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = LabColors.Primary)
+        Text(stringResource(R.string.tr_blend_length_sub), fontFamily = fontFamily, fontSize = 12.sp, lineHeight = 15.sp, color = LabColors.Secondary)
     }
     Spacer(Modifier.height(8.dp))
     LabSegmented(
-        options = lengths,
+        options = lengthLabels,
         selectedIndex = lengths.indexOfFirst { it.equals(settingsState.transitionMixLength, ignoreCase = true) }.let { if (it >= 0) it else 1 },
         onSelect = { idx ->
             SettingsStore.setString(context, SettingsStore.KEY_TRANSITION_MIX_LENGTH, lengths[idx])
@@ -354,12 +373,12 @@ private fun AutoMixControls(
 
     Spacer(Modifier.height(14.dp))
     Column(Modifier.padding(horizontal = 6.dp)) {
-        Text("Tempo Match", fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = LabColors.Primary)
-        Text("Lock BPM subtly without artifacts (Close ±4%, Full ±8%)", fontFamily = fontFamily, fontSize = 12.sp, lineHeight = 15.sp, color = LabColors.Secondary)
+        Text(stringResource(R.string.tr_tempo_match), fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = LabColors.Primary)
+        Text(stringResource(R.string.tr_tempo_match_sub), fontFamily = fontFamily, fontSize = 12.sp, lineHeight = 15.sp, color = LabColors.Secondary)
     }
     Spacer(Modifier.height(8.dp))
     LabSegmented(
-        options = tempos,
+        options = tempoLabels,
         selectedIndex = tempos.indexOfFirst { it.equals(settingsState.transitionTempoMatch, ignoreCase = true) }.let { if (it >= 0) it else 2 },
         onSelect = { idx ->
             SettingsStore.setString(context, SettingsStore.KEY_TRANSITION_TEMPO_MATCH, tempos[idx])
@@ -371,8 +390,8 @@ private fun AutoMixControls(
     Spacer(Modifier.height(10.dp))
     LabPanel {
         LabToggleRow(
-            title = "Allow Stunt Drops",
-            subtitle = "Permit backspins, tape stops, stutters & club cuts on compatible songs",
+            title = stringResource(R.string.tr_stunt_drops),
+            subtitle = stringResource(R.string.tr_stunt_drops_sub),
             checked = settingsState.transitionStunts,
             onCheckedChange = {
                 SettingsStore.setBoolean(context, SettingsStore.KEY_TRANSITION_STUNTS, it)
@@ -380,8 +399,8 @@ private fun AutoMixControls(
             },
         )
         LabToggleRow(
-            title = "Always Mix Every Song",
-            subtitle = "Overlap even when tempos or energy levels differ significantly",
+            title = stringResource(R.string.tr_always_mix),
+            subtitle = stringResource(R.string.tr_always_mix_sub),
             checked = settingsState.transitionAlwaysMix,
             onCheckedChange = {
                 SettingsStore.setBoolean(context, SettingsStore.KEY_TRANSITION_ALWAYS_MIX, it)
@@ -389,8 +408,8 @@ private fun AutoMixControls(
             },
         )
         LabToggleRow(
-            title = "Keep Gapless Albums Intact",
-            subtitle = "Skip mixing consecutive tracks from the same album",
+            title = stringResource(R.string.tr_gapless_albums),
+            subtitle = stringResource(R.string.tr_gapless_albums_sub),
             checked = settingsState.transitionGaplessAlbums,
             onCheckedChange = {
                 SettingsStore.setBoolean(context, SettingsStore.KEY_TRANSITION_GAPLESS_ALBUMS, it)
@@ -417,7 +436,7 @@ private fun TestTransitionAction(
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         if (statusText.isNotBlank()) {
             Text(
-                text = if (isMixing) "Live: $statusText" else statusText,
+                text = if (isMixing) stringResource(R.string.tr_live_prefix, statusText) else statusText,
                 fontFamily = fontFamily,
                 fontSize = 12.sp,
                 color = if (isMixing) Color(0xFF8BE07A) else LabColors.Secondary,
@@ -437,7 +456,7 @@ private fun TestTransitionAction(
             Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(
-                text = "Test transition on this song",
+                text = stringResource(R.string.tr_test_btn),
                 fontFamily = fontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.5.sp,
@@ -456,11 +475,11 @@ private fun TransportTransitionsCard(settingsState: SettingsUiState) {
     val pickedEffect = TransportEffect.fromLabel(settingsState.transportEffect)
     val dim = animatedDim(!settingsState.transportFadeEnabled)
 
-    TransitionHeading("Play, Pause, Skip & Song End")
+    TransitionHeading(stringResource(R.string.tr_sec_transport))
     LabCard(padding = 14.dp) {
         LabToggleRow(
-            title = "Smooth Transport & Song-End FX",
-            subtitle = "Anti-click C++ DSP fade & layered effect on pause, resume, skip & track end",
+            title = stringResource(R.string.tr_smooth_transport),
+            subtitle = stringResource(R.string.tr_smooth_transport_sub),
             checked = settingsState.transportFadeEnabled,
             onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_TRANSPORT_FADE_ENABLED, it) },
         )
@@ -469,7 +488,7 @@ private fun TransportTransitionsCard(settingsState: SettingsUiState) {
                 Spacer(Modifier.height(8.dp))
                 LabPanel {
                     LabSlider(
-                        label = "Fade Length",
+                        label = stringResource(R.string.tr_fade_length),
                         valueText = String.format(Locale.ROOT, "%.1fs", fadeSec),
                         value = fadeSec,
                         onValueChange = { v ->
@@ -482,7 +501,7 @@ private fun TransportTransitionsCard(settingsState: SettingsUiState) {
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Layered Effect",
+                    stringResource(R.string.tr_layered_effect),
                     fontFamily = fontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp,
@@ -508,7 +527,7 @@ private fun TransportTransitionsCard(settingsState: SettingsUiState) {
                     Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "Test on this song",
+                        text = stringResource(R.string.tr_test_this_song),
                         fontFamily = fontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.5.sp,
@@ -635,7 +654,7 @@ private fun TransitionCardHeader(title: String, opened: State<Float>) {
             modifier = Modifier.align(Alignment.CenterStart),
         )
         Text(
-            text = "SELECTED",
+            text = stringResource(R.string.studio_selected_badge),
             fontFamily = fontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 10.sp,

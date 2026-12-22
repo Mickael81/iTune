@@ -114,6 +114,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -127,6 +128,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Size
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.audio.CaptureAudioTap
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.backend.MusicTrack
@@ -231,9 +233,9 @@ private fun CaptureModeContent(
             pendingMicEnable = false
             if (hasAudioPermission) {
                 includeMic = true
-                Toast.makeText(context, "Audio: Song Music + Mic", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.capture_toast_mic_on), Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(context, "Mic permission required for vocals", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.capture_toast_mic_perm), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -430,7 +432,7 @@ private fun CaptureModeContent(
     fun toggleRecording() {
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         if (isFinalizing) {
-            Toast.makeText(context, "Finalizing previous capture…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.capture_toast_finalizing), Toast.LENGTH_SHORT).show()
             return
         }
         if (isRecording) {
@@ -439,7 +441,7 @@ private fun CaptureModeContent(
         }
         val vc = videoCapture
         if (vc == null) {
-            Toast.makeText(context, "Camera initializing…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.capture_toast_initializing), Toast.LENGTH_SHORT).show()
             return
         }
         savedUri = null
@@ -450,7 +452,7 @@ private fun CaptureModeContent(
         val micPcmFile = if (includeMic && hasAudioPermission) File(workDir, "mic_$ts.pcm") else null
 
         val overlaySpec = CaptureOverlaySpec(
-            trackTitle = track?.title ?: "Not Playing",
+            trackTitle = track?.title ?: context.getString(R.string.player_not_playing),
             trackArtists = track?.artists.orEmpty(),
             artUrl = rawArt,
             deepTone = deepTone,
@@ -506,16 +508,16 @@ private fun CaptureModeContent(
                                 isFinalizing = false
                                 if (outUri != null) {
                                     savedUri = outUri
-                                    Toast.makeText(context, "Saved capture with lyrics & music", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.capture_toast_saved), Toast.LENGTH_SHORT).show()
                                 } else {
-                                    Toast.makeText(context, "Could not save capture", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.capture_toast_save_failed), Toast.LENGTH_SHORT).show()
                                 }
                             }
                         } else {
                             runCatching { rawFile.delete() }
                             runCatching { musicPcmFile.delete() }
                             runCatching { micPcmFile?.delete() }
-                            Toast.makeText(context, "Recording ended (${event.error})", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.capture_toast_rec_ended, event.error.toString()), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -754,7 +756,7 @@ private fun CaptureModeContent(
             // Top-Left Close Button
             CaptureFrostedIconButton(
                 icon = Icons.Rounded.Close,
-                contentDescription = "Close Capture Mode",
+                contentDescription = stringResource(R.string.capture_close),
                 onClick = {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     if (isRecording) stopActiveRecording()
@@ -794,7 +796,7 @@ private fun CaptureModeContent(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Adding lyrics & music… ${(finalizeProgress * 100f).roundToInt().coerceIn(0, 99)}%",
+                        text = stringResource(R.string.capture_adding_lyrics_music, (finalizeProgress * 100f).roundToInt().coerceIn(0, 99)),
                         color = Color.White,
                         fontFamily = SFProDisplay,
                         fontWeight = FontWeight.SemiBold,
@@ -828,7 +830,7 @@ private fun CaptureModeContent(
                             .padding(horizontal = 13.dp, vertical = 6.dp),
                     ) {
                         Text(
-                            text = "Saved • View",
+                            text = stringResource(R.string.capture_saved_view),
                             color = Color.White,
                             fontFamily = SFProDisplay,
                             fontWeight = FontWeight.SemiBold,
@@ -846,35 +848,35 @@ private fun CaptureModeContent(
             ) {
                 CaptureFrostedIconButton(
                     icon = if (includeMic && hasAudioPermission) Icons.Rounded.Mic else Icons.Rounded.MicOff,
-                    contentDescription = if (includeMic && hasAudioPermission) "Song + Mic Audio" else "Song Music Only",
+                    contentDescription = stringResource(if (includeMic && hasAudioPermission) R.string.capture_song_mic_desc else R.string.capture_song_only_desc),
                     alpha = if (isRecording || isFinalizing) 0.55f else 1f,
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         if (isRecording || isFinalizing) {
-                            Toast.makeText(context, "Stop recording to change mic setting", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.capture_stop_rec_mic), Toast.LENGTH_SHORT).show()
                         } else if (!includeMic) {
                             if (hasAudioPermission) {
                                 includeMic = true
-                                Toast.makeText(context, "Audio: Song Music + Mic", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.capture_toast_mic_on), Toast.LENGTH_SHORT).show()
                             } else {
                                 pendingMicEnable = true
                                 permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
                             }
                         } else {
                             includeMic = false
-                            Toast.makeText(context, "Audio: Pure Song Music", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.capture_toast_mic_off), Toast.LENGTH_SHORT).show()
                         }
                     },
                 )
                 CaptureFrostedIconButton(
                     icon = Icons.Rounded.Cameraswitch,
-                    contentDescription = if (useFrontCamera) "Switch to Back Camera" else "Switch to Front Camera",
+                    contentDescription = stringResource(if (useFrontCamera) R.string.capture_switch_back_cam else R.string.capture_switch_front_cam),
                     rotationZ = flipRotation,
                     alpha = if (isRecording || isFinalizing) 0.55f else 1f,
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         if (isRecording || isFinalizing) {
-                            Toast.makeText(context, "Stop recording to switch camera", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.capture_stop_rec_cam), Toast.LENGTH_SHORT).show()
                         } else {
                             flipSpinTarget += 180f
                             useFrontCamera = !useFrontCamera
@@ -1028,7 +1030,7 @@ private fun CapturePermissionScreen(
     ) {
         CaptureFrostedIconButton(
             icon = Icons.Rounded.Close,
-            contentDescription = "Close",
+            contentDescription = stringResource(R.string.close),
             onClick = onDismiss,
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -1056,7 +1058,7 @@ private fun CapturePermissionScreen(
             }
             Spacer(modifier = Modifier.height(18.dp))
             Text(
-                text = "Camera Access Required",
+                text = stringResource(R.string.capture_cam_perm_title),
                 color = Color.White,
                 fontFamily = SFProDisplay,
                 fontWeight = FontWeight.Bold,
@@ -1065,7 +1067,7 @@ private fun CapturePermissionScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Allow iTune to access your camera so you can sing along with live Apple Lyrics in Capture Mode.",
+                text = stringResource(R.string.capture_cam_perm_body),
                 color = Color.White.copy(alpha = 0.68f),
                 fontFamily = SFProDisplay,
                 fontSize = 14.sp,
@@ -1082,7 +1084,7 @@ private fun CapturePermissionScreen(
                     .padding(horizontal = 26.dp, vertical = 12.dp),
             ) {
                 Text(
-                    text = "Allow Camera",
+                    text = stringResource(R.string.capture_cam_perm_btn),
                     color = Color.Black,
                     fontFamily = SFProDisplay,
                     fontWeight = FontWeight.SemiBold,
@@ -1223,7 +1225,7 @@ private fun CaptureModeLyricsList(
     if (rows.isEmpty()) {
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
             Text(
-                text = "Lyrics unavailable for this song",
+                text = stringResource(R.string.capture_lyrics_unavail),
                 color = Color.White.copy(alpha = 0.56f),
                 fontFamily = SFProDisplay,
                 fontSize = 15.sp,

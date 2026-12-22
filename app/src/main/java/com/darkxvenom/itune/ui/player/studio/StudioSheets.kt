@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -143,14 +144,14 @@ fun StudioSheets(
                 Spacer(Modifier.height(16.dp))
 
                 val subtitle = when (sheet) {
-                    StudioSheet.CONTROLS -> "Playback Controls"
-                    StudioSheet.SEEKBAR -> "Seek Bar Style"
-                    StudioSheet.END_TIME -> "Time Display"
+                    StudioSheet.CONTROLS -> stringResource(R.string.studio_sheet_controls)
+                    StudioSheet.SEEKBAR -> stringResource(R.string.studio_sheet_seekbar)
+                    StudioSheet.END_TIME -> stringResource(R.string.studio_sheet_end_time)
                     StudioSheet.MENU_SLOT -> {
-                        if (studio.sheetMenuSlot == FlagshipMenuLayout.SideSlot) "Side Action Button"
-                        else "Action Button ${studio.sheetMenuSlot + 1}"
+                        if (studio.sheetMenuSlot == FlagshipMenuLayout.SideSlot) stringResource(R.string.studio_sheet_side_action)
+                        else stringResource(R.string.studio_sheet_action_btn_n, studio.sheetMenuSlot + 1)
                     }
-                    StudioSheet.COVER_OPTIONS -> "Player & Artwork"
+                    StudioSheet.COVER_OPTIONS -> stringResource(R.string.studio_sheet_player_artwork)
                 }
 
                 Text(
@@ -163,7 +164,7 @@ fun StudioSheets(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "Tap an option to apply it live",
+                    text = stringResource(R.string.studio_sheet_tap_hint),
                     color = Color(0xFF98989F),
                     fontFamily = SFProDisplay,
                     fontWeight = FontWeight.Normal,
@@ -189,6 +190,7 @@ fun StudioSheets(
                     ) {
                         when (sheet) {
                             StudioSheet.SEEKBAR -> {
+                                val selectedBadge = stringResource(R.string.studio_selected_badge)
                                 val currentStyle = SeekBarStyle.fromPref(settingsState.flagshipSeekBarStyle)
                                 SeekBarStyle.entries.forEach { styleOption ->
                                     val isSelected = currentStyle == styleOption
@@ -197,7 +199,7 @@ fun StudioSheets(
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         Text(
-                                            text = styleOption.displayName,
+                                            text = stringResource(styleOption.displayNameRes),
                                             color = Color.White.copy(alpha = 0.72f),
                                             fontFamily = SFProDisplay,
                                             fontSize = 12.5.sp,
@@ -206,7 +208,7 @@ fun StudioSheets(
                                         )
                                         StudioOptionRow(
                                             selected = isSelected,
-                                            badge = if (isSelected) "SELECTED" else null,
+                                            badge = if (isSelected) selectedBadge else null,
                                             onClick = {
                                                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                                 SettingsStore.setString(
@@ -231,10 +233,11 @@ fun StudioSheets(
                             }
 
                             StudioSheet.CONTROLS -> {
+                                val selectedBadge = stringResource(R.string.studio_selected_badge)
                                 val currentTransport = settingsState.flagshipTransportLayout
                                 StudioOptionRow(
                                     selected = currentTransport == SettingsStore.FLAGSHIP_TRANSPORT_THREE,
-                                    badge = if (currentTransport == SettingsStore.FLAGSHIP_TRANSPORT_THREE) "SELECTED" else null,
+                                    badge = if (currentTransport == SettingsStore.FLAGSHIP_TRANSPORT_THREE) selectedBadge else null,
                                     onClick = {
                                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                         SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_TRANSPORT, SettingsStore.FLAGSHIP_TRANSPORT_THREE)
@@ -265,14 +268,14 @@ fun StudioSheets(
                                             )
                                         }
                                         Text(
-                                            text = "Back, play, next",
+                                            text = stringResource(R.string.studio_ctrl_three_desc),
                                             color = Color.White,
                                             fontFamily = SFProDisplay,
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 15.sp,
                                         )
                                         Text(
-                                            text = "Three big buttons, nothing round them",
+                                            text = stringResource(R.string.studio_ctrl_three_sub),
                                             color = Color.White.copy(alpha = 0.55f),
                                             fontFamily = SFProDisplay,
                                             fontSize = 12.sp,
@@ -282,7 +285,7 @@ fun StudioSheets(
 
                                 StudioOptionRow(
                                     selected = currentTransport == SettingsStore.FLAGSHIP_TRANSPORT_TEN_SEC,
-                                    badge = if (currentTransport == SettingsStore.FLAGSHIP_TRANSPORT_TEN_SEC) "SELECTED" else null,
+                                    badge = if (currentTransport == SettingsStore.FLAGSHIP_TRANSPORT_TEN_SEC) selectedBadge else null,
                                     onClick = {
                                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                         SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_TRANSPORT, SettingsStore.FLAGSHIP_TRANSPORT_TEN_SEC)
@@ -330,14 +333,14 @@ fun StudioSheets(
                                             )
                                         }
                                         Text(
-                                            text = "With 10 second skips",
+                                            text = stringResource(R.string.studio_ctrl_10s_desc),
                                             color = Color.White,
                                             fontFamily = SFProDisplay,
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 15.sp,
                                         )
                                         Text(
-                                            text = "Jump 10 seconds either way, play in a circle",
+                                            text = stringResource(R.string.studio_ctrl_10s_sub),
                                             color = Color.White.copy(alpha = 0.55f),
                                             fontFamily = SFProDisplay,
                                             fontSize = 12.sp,
@@ -347,7 +350,7 @@ fun StudioSheets(
 
                                 StudioOptionRow(
                                     selected = currentTransport == SettingsStore.FLAGSHIP_TRANSPORT_QUEUE_REPEAT,
-                                    badge = if (currentTransport == SettingsStore.FLAGSHIP_TRANSPORT_QUEUE_REPEAT) "SELECTED" else null,
+                                    badge = if (currentTransport == SettingsStore.FLAGSHIP_TRANSPORT_QUEUE_REPEAT) selectedBadge else null,
                                     onClick = {
                                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                         SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_TRANSPORT, SettingsStore.FLAGSHIP_TRANSPORT_QUEUE_REPEAT)
@@ -395,14 +398,14 @@ fun StudioSheets(
                                             )
                                         }
                                         Text(
-                                            text = "With queue and repeat",
+                                            text = stringResource(R.string.studio_ctrl_qr_desc),
                                             color = Color.White,
                                             fontFamily = SFProDisplay,
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 15.sp,
                                         )
                                         Text(
-                                            text = "Queue and repeat on the outside, play in a circle",
+                                            text = stringResource(R.string.studio_ctrl_qr_sub),
                                             color = Color.White.copy(alpha = 0.55f),
                                             fontFamily = SFProDisplay,
                                             fontSize = 12.sp,
@@ -412,31 +415,32 @@ fun StudioSheets(
                             }
 
                             StudioSheet.END_TIME -> {
+                                val selectedBadge = stringResource(R.string.studio_selected_badge)
                                 val endMode = settingsState.flagshipEndTimestamp
                                 StudioOptionRow(
                                     selected = !endMode,
-                                    badge = if (!endMode) "SELECTED" else null,
+                                    badge = if (!endMode) selectedBadge else null,
                                     onClick = {
                                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                         SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_END_TIMESTAMP, false)
                                     },
                                 ) {
                                     Column {
-                                        Text("Time left (-2:08)", color = Color.White, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                                        Text("Showing the time left for this song", color = Color.White.copy(alpha = 0.55f), fontFamily = SFProDisplay, fontSize = 12.sp)
+                                        Text(stringResource(R.string.studio_time_left_title), color = Color.White, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                        Text(stringResource(R.string.studio_time_left_sub), color = Color.White.copy(alpha = 0.55f), fontFamily = SFProDisplay, fontSize = 12.sp)
                                     }
                                 }
                                 StudioOptionRow(
                                     selected = endMode,
-                                    badge = if (endMode) "SELECTED" else null,
+                                    badge = if (endMode) selectedBadge else null,
                                     onClick = {
                                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                         SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_END_TIMESTAMP, true)
                                     },
                                 ) {
                                     Column {
-                                        Text("End time (3:40)", color = Color.White, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                                        Text("Showing the end / total duration for this song", color = Color.White.copy(alpha = 0.55f), fontFamily = SFProDisplay, fontSize = 12.sp)
+                                        Text(stringResource(R.string.studio_end_time_title), color = Color.White, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                        Text(stringResource(R.string.studio_end_time_sub), color = Color.White.copy(alpha = 0.55f), fontFamily = SFProDisplay, fontSize = 12.sp)
                                     }
                                 }
                             }
@@ -448,11 +452,12 @@ fun StudioSheets(
                                 FlagshipStudioMenuAction.entries.forEach { action ->
                                     val isSelected = action == currentAction
                                     val swaps = !isSelected && action in assignedSet
+                                    val actionLabel = stringResource(action.labelRes)
                                     StudioOptionRow(
                                         selected = isSelected,
                                         badge = when {
-                                            isSelected -> "SELECTED"
-                                            swaps -> "SWAPS"
+                                            isSelected -> stringResource(R.string.menu_slot_selected)
+                                            swaps -> stringResource(R.string.menu_slot_swaps)
                                             else -> null
                                         },
                                         onClick = {
@@ -466,12 +471,12 @@ fun StudioSheets(
                                         ) {
                                             Icon(
                                                 painter = painterResource(action.icon),
-                                                contentDescription = action.label,
+                                                contentDescription = actionLabel,
                                                 tint = Color.White,
                                                 modifier = Modifier.size(20.dp),
                                             )
                                             Text(
-                                                text = action.label,
+                                                text = actionLabel,
                                                 color = Color.White,
                                                 fontFamily = SFProDisplay,
                                                 fontWeight = FontWeight.SemiBold,
@@ -484,32 +489,32 @@ fun StudioSheets(
 
                             StudioSheet.COVER_OPTIONS -> {
                                 StudioSwitchOptionRow(
-                                    title = "Animated artwork",
-                                    description = "Play animated covers and Canvas artwork on player",
+                                    title = stringResource(R.string.studio_opt_anim_artwork),
+                                    description = stringResource(R.string.studio_opt_anim_artwork_sub),
                                     checked = settingsState.animatedArtwork,
                                     onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_ANIMATED_ARTWORK, it) },
                                 )
                                 StudioSwitchOptionRow(
-                                    title = "Prioritize Spotify Canvas",
-                                    description = "Prefer vertical Canvas loop when available",
+                                    title = stringResource(R.string.settings_prioritize_spotify_canvas),
+                                    description = stringResource(R.string.studio_opt_prioritize_canvas_sub),
                                     checked = settingsState.prioritizeSpotifyCanvas,
                                     onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_PRIORITIZE_SPOTIFY_CANVAS, it) },
                                 )
                                 StudioSwitchOptionRow(
-                                    title = "Dynamic coloring",
-                                    description = "Adapt Ambient Frost glow to song artwork",
+                                    title = stringResource(R.string.studio_opt_dynamic_coloring),
+                                    description = stringResource(R.string.studio_opt_dynamic_coloring_sub),
                                     checked = settingsState.playerDynamicColoring,
                                     onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_PLAYER_DYNAMIC_COLORING, it) },
                                 )
                                 StudioSwitchOptionRow(
-                                    title = "Expanded card deck",
-                                    description = "Give lyrics & queue cards extra breathing room",
+                                    title = stringResource(R.string.studio_opt_expanded_deck),
+                                    description = stringResource(R.string.studio_opt_expanded_deck_sub),
                                     checked = settingsState.flagshipBarExpanded,
                                     onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_BAR_EXPANDED, it) },
                                 )
                                 StudioSwitchOptionRow(
-                                    title = "Show audio output pill",
-                                    description = "Show active speaker or headphones button in Volume bar",
+                                    title = stringResource(R.string.studio_opt_output_pill),
+                                    description = stringResource(R.string.studio_opt_output_pill_sub),
                                     checked = settingsState.flagshipShowOutputPill,
                                     onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_SHOW_OUTPUT_PILL, it) },
                                 )
@@ -533,7 +538,7 @@ fun StudioSheets(
                         },
                 ) {
                     Text(
-                        text = "Done",
+                        text = stringResource(R.string.done),
                         color = Color.White,
                         fontFamily = SFProDisplay,
                         fontWeight = FontWeight.SemiBold,
@@ -573,12 +578,12 @@ private fun StudioOptionRow(
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (badge == "SELECTED") Color.White else Color.White.copy(alpha = 0.10f))
+                    .background(if (selected) Color.White else Color.White.copy(alpha = 0.10f))
                     .padding(horizontal = 9.dp, vertical = 4.dp),
             ) {
                 Text(
                     text = badge,
-                    color = if (badge == "SELECTED") Color.Black else Color.White.copy(alpha = 0.72f),
+                    color = if (selected) Color.Black else Color.White.copy(alpha = 0.72f),
                     fontFamily = SFProDisplay,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 10.sp,

@@ -2,6 +2,7 @@ package com.darkxvenom.itune.ui.player.styles
 
 import android.content.Context
 import android.media.AudioManager
+import androidx.annotation.StringRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -82,9 +83,11 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -99,6 +102,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.backend.MusicTrack
 import com.darkxvenom.itune.backend.highQualityThumbnail
@@ -285,17 +289,20 @@ private fun Modifier.placeIpodRect(rect: Rect, density: Density): Modifier = wit
 // ---- Navigation & Library Tree -------------------------------------------------------------
 
 @Immutable
-private sealed class IpodPage(val title: String) {
-    data object Main : IpodPage("iTune")
-    data object Music : IpodPage("Music")
-    data object NowPlaying : IpodPage("Now Playing")
-    data object CoverFlow : IpodPage("Cover Flow")
-    data object Playlists : IpodPage("Playlists")
-    data object Artists : IpodPage("Artists")
-    data object Albums : IpodPage("Albums")
-    data object Songs : IpodPage("Songs")
-    data object LikedSongs : IpodPage("Liked Songs")
-    data class TrackList(val name: String, val songs: List<MusicTrack>) : IpodPage(name)
+private sealed class IpodPage(@param:StringRes val titleRes: Int?, val fixedTitle: String? = null) {
+    data object Main : IpodPage(null, "iTune")
+    data object Music : IpodPage(R.string.ipod_music)
+    data object NowPlaying : IpodPage(R.string.ui_now_playing)
+    data object CoverFlow : IpodPage(R.string.ipod_cover_flow)
+    data object Playlists : IpodPage(R.string.ui_playlists)
+    data object Artists : IpodPage(R.string.ui_artists)
+    data object Albums : IpodPage(R.string.ui_albums)
+    data object Songs : IpodPage(R.string.ipod_songs)
+    data object LikedSongs : IpodPage(R.string.ui_liked_songs)
+    data class TrackList(val name: String, val songs: List<MusicTrack>) : IpodPage(null, name)
+
+    @Composable
+    fun localizedTitle(): String = titleRes?.let { stringResource(it) } ?: fixedTitle.orEmpty()
 
     val isSidebar: Boolean get() = this == Main || this == Music
 }
@@ -733,7 +740,7 @@ private fun IpodClickWheel(
                 val radius = size.minDimension / 2f
                 val middle = Offset(size.width / 2f, size.height / 2f)
                 val label = measurer.measure(
-                    "MENU",
+                    context.getString(R.string.ipod_menu),
                     TextStyle(
                         color = colors.ink,
                         fontSize = (radius * 0.088f).toSp(),
@@ -778,6 +785,7 @@ fun IpodPlayerStyle(
     previewMode: Boolean = false,
 ) {
     val context = LocalContext.current
+    val localeTag = LocalConfiguration.current.locales.toLanguageTags()
     val density = LocalDensity.current
     val settingsState by SettingsStore.state.collectAsStateWithLifecycle()
     val look = remember(settingsState.ipodTheme, settingsState.ipodWheelColor, settingsState.ipodTallScreen) {
@@ -835,48 +843,48 @@ fun IpodPlayerStyle(
         when (entry.page) {
             IpodPage.Main -> {
                 entry.rows = listOf(
-                    IpodRow("coverflow", "Cover Flow", IpodPick.Open(IpodPage.CoverFlow)),
-                    IpodRow("music", "Music", IpodPick.Open(IpodPage.Music)),
-                    IpodRow("now", "Now Playing", IpodPick.Open(IpodPage.NowPlaying)),
+                    IpodRow("coverflow", context.getString(R.string.ipod_cover_flow), IpodPick.Open(IpodPage.CoverFlow)),
+                    IpodRow("music", context.getString(R.string.ipod_music), IpodPick.Open(IpodPage.Music)),
+                    IpodRow("now", context.getString(R.string.ui_now_playing), IpodPick.Open(IpodPage.NowPlaying)),
                 )
             }
             IpodPage.Music -> {
                 entry.rows = listOf(
-                    IpodRow("playlists", "Playlists", IpodPick.Open(IpodPage.Playlists)),
-                    IpodRow("artists", "Artists", IpodPick.Open(IpodPage.Artists)),
-                    IpodRow("albums", "Albums", IpodPick.Open(IpodPage.Albums)),
-                    IpodRow("songs", "Songs", IpodPick.Open(IpodPage.Songs)),
-                    IpodRow("liked", "Liked Songs", IpodPick.Open(IpodPage.LikedSongs)),
-                    IpodRow("shuffle", "Shuffle Songs", IpodPick.Shuffle),
-                    IpodRow("coverflow", "Cover Flow", IpodPick.Open(IpodPage.CoverFlow)),
+                    IpodRow("playlists", context.getString(R.string.ui_playlists), IpodPick.Open(IpodPage.Playlists)),
+                    IpodRow("artists", context.getString(R.string.ui_artists), IpodPick.Open(IpodPage.Artists)),
+                    IpodRow("albums", context.getString(R.string.ui_albums), IpodPick.Open(IpodPage.Albums)),
+                    IpodRow("songs", context.getString(R.string.ipod_songs), IpodPick.Open(IpodPage.Songs)),
+                    IpodRow("liked", context.getString(R.string.ui_liked_songs), IpodPick.Open(IpodPage.LikedSongs)),
+                    IpodRow("shuffle", context.getString(R.string.ipod_shuffle_songs), IpodPick.Shuffle),
+                    IpodRow("coverflow", context.getString(R.string.ipod_cover_flow), IpodPick.Open(IpodPage.CoverFlow)),
                 )
             }
             IpodPage.Playlists -> {
                 entry.rows = if (userPlaylists.isEmpty()) {
-                    listOf(IpodRow("empty", "No playlists yet", null))
+                    listOf(IpodRow("empty", context.getString(R.string.ipod_no_playlists), null))
                 } else {
                     userPlaylists.map { pl ->
                         IpodRow(
                             key = "pl_${pl.id}",
                             title = pl.name,
                             pick = IpodPick.Open(IpodPage.TrackList(pl.name, pl.songs.map { it.toMusicTrack() })),
-                            subtitle = "${pl.songs.size} songs",
+                            subtitle = if (pl.songs.size == 1) context.getString(R.string.lib_one_song) else context.getString(R.string.lib_many_songs, pl.songs.size),
                             art = pl.leadArtwork,
                         )
                     }
                 }
             }
             IpodPage.Artists -> {
-                val byArtist = allSongs.groupBy { it.artists.ifBlank { "Unknown Artist" } }
+                val byArtist = allSongs.groupBy { it.artists.ifBlank { context.getString(R.string.ipod_unknown_artist) } }
                 entry.rows = if (byArtist.isEmpty() && likedArtists.isEmpty()) {
-                    listOf(IpodRow("empty", "No artists yet", null))
+                    listOf(IpodRow("empty", context.getString(R.string.ipod_no_artists), null))
                 } else {
                     byArtist.entries.map { (name, tracks) ->
                         IpodRow(
                             key = "art_$name",
                             title = name,
                             pick = IpodPick.Open(IpodPage.TrackList(name, tracks)),
-                            subtitle = "${tracks.size} songs",
+                            subtitle = if (tracks.size == 1) context.getString(R.string.lib_one_song) else context.getString(R.string.lib_many_songs, tracks.size),
                             art = tracks.firstOrNull()?.thumbnailUrl,
                         )
                     }
@@ -884,7 +892,7 @@ fun IpodPlayerStyle(
             }
             IpodPage.Albums -> {
                 entry.rows = if (allAlbums.isEmpty()) {
-                    listOf(IpodRow("empty", "No albums yet", null))
+                    listOf(IpodRow("empty", context.getString(R.string.ipod_no_albums), null))
                 } else {
                     allAlbums.mapIndexed { idx, album ->
                         IpodRow(
@@ -900,7 +908,7 @@ fun IpodPlayerStyle(
             IpodPage.Songs -> {
                 entry.tracks = allSongs
                 entry.rows = if (allSongs.isEmpty()) {
-                    listOf(IpodRow("empty", "No songs in library", null))
+                    listOf(IpodRow("empty", context.getString(R.string.ipod_no_songs_lib), null))
                 } else {
                     allSongs.mapIndexed { idx, track ->
                         IpodRow("s_${track.id}_$idx", track.title, IpodPick.Play(idx), track.artists)
@@ -911,7 +919,7 @@ fun IpodPlayerStyle(
                 val tracks = likedSongs.map { it.toMusicTrack() }
                 entry.tracks = tracks
                 entry.rows = if (tracks.isEmpty()) {
-                    listOf(IpodRow("empty", "No liked songs", null))
+                    listOf(IpodRow("empty", context.getString(R.string.ipod_no_liked), null))
                 } else {
                     tracks.mapIndexed { idx, track ->
                         IpodRow("l_${track.id}_$idx", track.title, IpodPick.Play(idx), track.artists)
@@ -921,7 +929,7 @@ fun IpodPlayerStyle(
             is IpodPage.TrackList -> {
                 entry.tracks = entry.page.songs
                 entry.rows = if (entry.page.songs.isEmpty()) {
-                    listOf(IpodRow("empty", "No tracks", null))
+                    listOf(IpodRow("empty", context.getString(R.string.ipod_no_tracks), null))
                 } else {
                     entry.page.songs.mapIndexed { idx, track ->
                         IpodRow("tl_${track.id}_$idx", track.title, IpodPick.Play(idx), track.artists)
@@ -933,7 +941,7 @@ fun IpodPlayerStyle(
         entry.clamp()
     }
 
-    LaunchedEffect(nav.top.id, allSongs, allAlbums, userPlaylists, likedSongs) {
+    LaunchedEffect(nav.top.id, allSongs, allAlbums, userPlaylists, likedSongs, localeTag) {
         nav.stack.forEach { populateEntry(it) }
     }
 
@@ -1123,7 +1131,7 @@ fun IpodPlayerStyle(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.ExpandMore,
-                    contentDescription = "Menu",
+                    contentDescription = stringResource(R.string.ipod_menu),
                     tint = look.body.chevron,
                     modifier = Modifier.size(22.dp),
                 )
@@ -1153,7 +1161,7 @@ fun IpodPlayerStyle(
         ) {
             Column(Modifier.fillMaxSize()) {
                 IpodLcdHeader(
-                    title = if (nav.top.page == IpodPage.CoverFlow) "Cover Flow" else nav.top.page.title,
+                    title = if (nav.top.page == IpodPage.CoverFlow) stringResource(R.string.ipod_cover_flow) else nav.top.page.localizedTitle(),
                     playing = MusicPlayerState.isPlaying,
                     look = look,
                     height = headerHeightDp,
@@ -1237,7 +1245,7 @@ fun IpodPlayerStyle(
                 showButton = geometry.chevron == null,
                 extras = listOf(
                     StyleMenuExtra(
-                        label = "Tall Screen",
+                        label = stringResource(R.string.ipod_tall_screen),
                         icon = Icons.Rounded.ChevronRight,
                         active = settingsState.ipodTallScreen,
                         keepsOpen = true,
@@ -1489,7 +1497,7 @@ private fun IpodNowPlayingView(
                 modifier = Modifier.weight(1f),
             ) {
                 Text(
-                    text = track?.title?.ifBlank { "No Track" } ?: "Not Playing",
+                    text = track?.title?.ifBlank { stringResource(R.string.player_no_track) } ?: stringResource(R.string.player_not_playing),
                     color = look.screen.ink,
                     fontFamily = SFProDisplay,
                     fontWeight = FontWeight.Bold,
@@ -1535,7 +1543,7 @@ private fun IpodNowPlayingView(
             if (showVolume) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxSize()) {
                     Text(
-                        text = "VOL",
+                        text = stringResource(R.string.ipod_vol_label),
                         color = look.screen.softInk,
                         fontFamily = SFProDisplay,
                         fontWeight = FontWeight.Bold,
@@ -1624,7 +1632,7 @@ private fun IpodCoverFlowView(
     ) {
         if (albums.isEmpty()) {
             Text(
-                text = "No albums in library",
+                text = stringResource(R.string.ipod_no_albums_lib),
                 color = look.screen.softInk,
                 fontFamily = SFProDisplay,
                 fontSize = (14f * unitRatio).sp,

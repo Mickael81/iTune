@@ -11,8 +11,10 @@
 
 package com.darkxvenom.itune.ui.settings.customization
 
+import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
@@ -70,6 +72,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -111,25 +114,54 @@ import dev.chrisbanes.haze.hazeSource
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private enum class CustomSectionId(val label: String, val keywords: String) {
-    PLAYER_STYLE("Player Style", "player style flagship turntable ipod standby clock poster timeline lyrics stage layout"),
-    NOW_PLAYING_CHROME("Now Playing & Backdrop", "dynamic static color artwork full screen quality badge volume bar splash"),
-    COVER_ROUNDING("Cover Rounding", "cover rounding corner radius square rounded art"),
-    LIQUID_GLASS("Liquid Glass & Blur", "liquid glass blur frosted progressive strength quality nav mini player bar"),
-    SWITCH_STYLE("Switch Style", "switch toggle on off apple green dynamic pill button"),
-    MOTION("Animations & Haptics", "animation speed motion faster slower splash screen tactile haptics"),
-    CANVAS("Animated Cover Art", "animated artwork canvas spotify auto hide synced lyrics cellular motion video"),
-    LYRICS("Lyrics & Typography", "lyrics animation classic apple time synced providers font typeface"),
-    HOME_CHROME("Home Card & Status Bar", "home top card portrait landscape apple status bar hide fullscreen"),
-    GESTURES("Swipes & Gestures", "gesture swipe left right song row play next queue like download down close pull up"),
+private enum class CustomSectionId(
+    @param:StringRes val labelRes: Int,
+    @param:StringRes val keywordsRes: Int,
+) {
+    PLAYER_STYLE(R.string.cust_sec_player_style, R.string.cust_kw_player_style),
+    NOW_PLAYING_CHROME(R.string.cust_sec_now_playing_chrome, R.string.cust_kw_now_playing_chrome),
+    COVER_ROUNDING(R.string.cust_sec_cover_rounding, R.string.cust_kw_cover_rounding),
+    LIQUID_GLASS(R.string.cust_sec_liquid_glass, R.string.cust_kw_liquid_glass),
+    SWITCH_STYLE(R.string.cust_sec_switch_style, R.string.cust_kw_switch_style),
+    MOTION(R.string.cust_sec_motion, R.string.cust_kw_motion),
+    CANVAS(R.string.cust_sec_canvas, R.string.cust_kw_canvas),
+    LYRICS(R.string.cust_sec_lyrics, R.string.cust_kw_lyrics),
+    HOME_CHROME(R.string.cust_sec_home_chrome, R.string.cust_kw_home_chrome),
+    GESTURES(R.string.cust_sec_gestures, R.string.cust_kw_gestures),
     ;
 
-    fun matches(query: String): Boolean {
+    fun matches(context: Context, query: String): Boolean {
         val parts = query.trim().lowercase().split(' ').filter { it.isNotBlank() }
         if (parts.isEmpty()) return true
-        val hay = "$label $keywords".lowercase()
+        val hay = "${context.getString(labelRes)} ${context.getString(keywordsRes)}".lowercase()
         return parts.all { it in hay }
     }
+}
+
+@Composable
+private fun playerStyleDisplayName(style: String): String = when (style) {
+    SettingsStore.PLAYER_STYLE_PRIMARY -> stringResource(R.string.player_style_primary)
+    SettingsStore.PLAYER_STYLE_SECONDARY -> stringResource(R.string.player_style_secondary)
+    SettingsStore.PLAYER_STYLE_FLAGSHIP -> stringResource(R.string.player_style_flagship)
+    SettingsStore.PLAYER_STYLE_TURNTABLE -> stringResource(R.string.player_style_turntable)
+    SettingsStore.PLAYER_STYLE_IPOD -> stringResource(R.string.player_style_ipod)
+    SettingsStore.PLAYER_STYLE_STANDBY -> stringResource(R.string.player_style_standby)
+    SettingsStore.PLAYER_STYLE_STANDBY_CLOCK -> stringResource(R.string.player_style_big_clock)
+    SettingsStore.PLAYER_STYLE_POSTER -> stringResource(R.string.player_style_poster)
+    SettingsStore.PLAYER_STYLE_TIMELINE -> stringResource(R.string.player_style_timeline)
+    SettingsStore.PLAYER_STYLE_LYRICS_STAGE -> stringResource(R.string.player_style_lyrics_stage)
+    SettingsStore.PLAYER_STYLE_VIDEO -> stringResource(R.string.player_style_video)
+    SettingsStore.PLAYER_STYLE_MODULE -> stringResource(R.string.player_style_module)
+    else -> style
+}
+
+@Composable
+private fun topCardDisplayName(type: String): String = when (type) {
+    SettingsStore.TOP_CARD_TYPE_PORTRAIT -> stringResource(R.string.top_card_portrait)
+    SettingsStore.TOP_CARD_TYPE_LANDSCAPE -> stringResource(R.string.top_card_landscape)
+    SettingsStore.TOP_CARD_TYPE_APPLE -> stringResource(R.string.top_card_apple)
+    SettingsStore.TOP_CARD_TYPE_DYNAMIC -> stringResource(R.string.top_card_dynamic)
+    else -> type
 }
 
 private val PlayerStyleOptions = listOf(
@@ -193,8 +225,9 @@ internal fun CustomizationLabScreen(
 
     BackHandler { onBack() }
 
-    val shownSections = remember(query) {
-        CustomSectionId.entries.filter { it.matches(query) }
+    val localeTag = LocalConfiguration.current.locales.toLanguageTags()
+    val shownSections = remember(query, localeTag) {
+        CustomSectionId.entries.filter { it.matches(context, query) }
     }
 
     ITubeArtistTheme {
@@ -235,7 +268,7 @@ internal fun CustomizationLabScreen(
                     if (shownSections.isEmpty()) {
                         item(key = "custom_empty") {
                             Text(
-                                text = "Nothing matches \"$query\".",
+                                text = stringResource(R.string.cust_nothing_matches, query),
                                 fontFamily = LocalAppFontFamily.current,
                                 fontSize = 15.sp,
                                 color = Color.White.copy(alpha = 0.6f),
@@ -266,7 +299,7 @@ internal fun CustomizationLabScreen(
                                         if (MusicPlayerState.currentTrack != null) {
                                             onOpenLivePlayerStudio()
                                         } else {
-                                            Toast.makeText(context, "Start a song to open the live Player Studio", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, context.getString(R.string.cust_start_song_studio), Toast.LENGTH_SHORT).show()
                                         }
                                     },
                                 )
@@ -316,21 +349,21 @@ private fun CustomSectionBody(
     when (section) {
         CustomSectionId.PLAYER_STYLE -> Column(Modifier.fillMaxWidth()) {
             StylePagerVisualSection(
-                category = "Player Style",
+                category = stringResource(R.string.cust_player_style_cat),
                 styles = PlayerStyleOptions,
                 selected = settings.playerStyle,
-                nameOf = { it },
+                nameOf = { playerStyleDisplayName(it) },
                 onSelect = { style -> SettingsStore.setString(context, SettingsStore.KEY_PLAYER_STYLE, style) },
-                caption = "Swipe through styles · Tap a card to activate · Changes apply in real time",
+                caption = stringResource(R.string.cust_player_style_caption),
             ) { styleKey ->
                 PlayerStyleLivePreview(styleKey = styleKey, settings = settings)
             }
             Spacer(Modifier.height(12.dp))
             ActionPillTile(
                 icon = Icons.Rounded.Tune,
-                title = "Customize Player Style",
-                subtitle = "Opens the customization popup with live preview",
-                trailing = settings.playerStyle,
+                title = stringResource(R.string.cust_customize_player_style),
+                subtitle = stringResource(R.string.cust_customize_player_sub),
+                trailing = playerStyleDisplayName(settings.playerStyle),
                 onClick = onOpenLivePlayerStudio,
                 modifier = Modifier.padding(horizontal = CustomisePageMargin),
             )
@@ -341,14 +374,14 @@ private fun CustomSectionBody(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             EffectVisualCard(
-                title = "Artwork Backdrop & Chrome",
+                title = stringResource(R.string.cust_artwork_chrome),
                 checked = settings.playerDynamicColoring,
                 onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_PLAYER_DYNAMIC_COLORING, it) },
                 previewWidth = 118.dp,
                 preview = { PlayerStyleLivePreview(styleKey = settings.playerStyle, settings = settings) },
             ) {
                 Text(
-                    text = if (settings.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP) "FLAGSHIP BACKGROUND" else "BACKDROP",
+                    text = if (settings.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP) stringResource(R.string.cust_flagship_bg_hdr) else stringResource(R.string.cust_backdrop_hdr),
                     fontFamily = fontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 9.5.sp,
@@ -363,7 +396,11 @@ private fun CustomSectionBody(
                         SettingsStore.FLAGSHIP_BACKDROP_BLACK,
                     )
                     MiniSegmented(
-                        options = listOf("Ambient", "Gradient", "Black"),
+                        options = listOf(
+                            stringResource(R.string.cust_opt_ambient),
+                            stringResource(R.string.cust_opt_gradient),
+                            stringResource(R.string.cust_opt_black),
+                        ),
                         selectedIndex = backdropChoices.indexOf(settings.flagshipBackdrop).coerceAtLeast(0),
                         onSelect = { idx ->
                             SettingsStore.setString(
@@ -375,7 +412,10 @@ private fun CustomSectionBody(
                     )
                 } else {
                     MiniSegmented(
-                        options = listOf("Dynamic", "Static"),
+                        options = listOf(
+                            stringResource(R.string.player_type_dynamic),
+                            stringResource(R.string.player_type_static),
+                        ),
                         selectedIndex = if (settings.playerType == "Static") 1 else 0,
                         onSelect = { idx ->
                             SettingsStore.setString(
@@ -388,13 +428,13 @@ private fun CustomSectionBody(
                 }
                 Spacer(Modifier.height(8.dp))
                 MiniPillSwitchRow(
-                    title = "Full Cover Art",
+                    title = stringResource(R.string.cust_full_cover_art),
                     checked = settings.fullScreenCoverArt,
                     onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_FULL_SCREEN_COVER_ART, it) },
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = if (settings.playerDynamicColoring) "Tinting player glow & controls" else "Monochrome white controls",
+                    text = if (settings.playerDynamicColoring) stringResource(R.string.cust_tint_glow_sub) else stringResource(R.string.cust_mono_white_sub),
                     fontFamily = fontFamily,
                     fontSize = 10.5.sp,
                     lineHeight = 14.sp,
@@ -404,26 +444,26 @@ private fun CustomSectionBody(
 
             LabCard(padding = 14.dp) {
                 LabToggleRow(
-                    title = "Dynamic Coloring",
-                    subtitle = "Match play controls, sliders & pills to album artwork palette",
+                    title = stringResource(R.string.cust_dynamic_coloring),
+                    subtitle = stringResource(R.string.cust_dynamic_coloring_sub),
                     checked = settings.playerDynamicColoring,
                     onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_PLAYER_DYNAMIC_COLORING, it) },
                 )
                 LabToggleRow(
-                    title = "Hide Quality Pill Badge",
-                    subtitle = "Hide stream codec / bitrate badge below the seekbar",
+                    title = stringResource(R.string.cust_hide_quality_pill),
+                    subtitle = stringResource(R.string.cust_hide_quality_pill_sub),
                     checked = settings.hideQualityTag,
                     onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_HIDE_QUALITY_TAG, it) },
                 )
                 LabToggleRow(
-                    title = "Hide Volume Bar",
-                    subtitle = "Use hardware volume buttons instead of the in-player bar",
+                    title = stringResource(R.string.cust_hide_volume_bar),
+                    subtitle = stringResource(R.string.cust_hide_volume_bar_sub),
                     checked = settings.hideVolumeBar,
                     onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_HIDE_VOLUME_BAR, it) },
                 )
                 LabToggleRow(
-                    title = "App Launch Splash",
-                    subtitle = "Fluid title reveal when opening iTune",
+                    title = stringResource(R.string.cust_app_launch_splash),
+                    subtitle = stringResource(R.string.cust_app_launch_splash_sub),
                     checked = settings.splashScreenEnabled,
                     onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_SPLASH_SCREEN, it) },
                 )
@@ -451,7 +491,7 @@ private fun CustomSectionBody(
                 !settings.liquidGlassChrome || !settings.progressiveBlurEnabled || !settings.blurHighQuality ||
                 abs(settings.blurStrengthPx - 25f) >= 0.5f || settings.liquidGlassNav
             EffectVisualCard(
-                title = "Liquid Glass & Blur",
+                title = stringResource(R.string.cust_liquid_glass_blur),
                 checked = blurOn,
                 switchEnabled = !blurDisabled,
                 onCheckedChange = {
@@ -475,7 +515,7 @@ private fun CustomSectionBody(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     MiniPillSwitchRow(
-                        title = "Disable Blur Effects",
+                        title = stringResource(R.string.cust_disable_blur),
                         checked = blurDisabled,
                         onCheckedChange = {
                             SettingsStore.setBoolean(context, SettingsStore.KEY_DISABLE_BLUR_EFFECTS, it)
@@ -487,7 +527,7 @@ private fun CustomSectionBody(
                         modifier = Modifier.graphicsLayer { alpha = if (blurOn) 1f else 0.45f },
                     ) {
                         MiniPillSwitchRow(
-                            title = "Progressive",
+                            title = stringResource(R.string.cust_progressive),
                             checked = settings.progressiveBlurEnabled && !blurDisabled,
                             onCheckedChange = {
                                 SettingsStore.setBoolean(context, SettingsStore.KEY_PROGRESSIVE_BLUR, it)
@@ -495,7 +535,7 @@ private fun CustomSectionBody(
                             enabled = blurOn,
                         )
                         MiniPillSwitchRow(
-                            title = "Glass Nav Pill",
+                            title = stringResource(R.string.cust_glass_nav_pill),
                             checked = navGlassOn,
                             onCheckedChange = {
                                 SettingsStore.setBoolean(context, SettingsStore.KEY_LIQUID_GLASS_NAV, it)
@@ -504,7 +544,7 @@ private fun CustomSectionBody(
                         )
                         Column {
                             Text(
-                                text = "BLUR QUALITY",
+                                text = stringResource(R.string.cust_blur_quality_hdr),
                                 fontFamily = fontFamily,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 9.5.sp,
@@ -513,7 +553,7 @@ private fun CustomSectionBody(
                                 modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
                             )
                             MiniSegmented(
-                                options = listOf("Balanced", "High"),
+                                options = listOf(stringResource(R.string.cust_opt_balanced), stringResource(R.string.cust_opt_high)),
                                 selectedIndex = if (settings.blurHighQuality) 1 else 0,
                                 onSelect = { idx ->
                                     SettingsStore.setBoolean(context, SettingsStore.KEY_BLUR_HIGH_QUALITY, idx == 1)
@@ -526,10 +566,10 @@ private fun CustomSectionBody(
             }
 
             CustomisationSliderCard(
-                title = "Glass Blur Strength",
-                valueText = "${settings.blurStrengthPx.roundToInt()}px",
-                startLabel = "10px",
-                endLabel = "50px",
+                title = stringResource(R.string.cust_glass_blur_strength),
+                valueText = stringResource(R.string.cust_px_fmt, settings.blurStrengthPx.roundToInt()),
+                startLabel = stringResource(R.string.cust_px_fmt, 10),
+                endLabel = stringResource(R.string.cust_px_fmt, 50),
                 fraction = ((settings.blurStrengthPx - 10f) / 40f).coerceIn(0f, 1f),
                 enabled = blurOn,
                 onFractionChange = { f ->
@@ -539,7 +579,7 @@ private fun CustomSectionBody(
             )
 
             EffectVisualCard(
-                title = "Element Blur",
+                title = stringResource(R.string.cust_element_blur),
                 checked = elementBlurOn,
                 switchEnabled = !blurDisabled,
                 onCheckedChange = {
@@ -550,9 +590,9 @@ private fun CustomSectionBody(
             ) {
                 Text(
                     text = if (blurDisabled) {
-                        "Locked while Disable Blur Effects is turned on."
+                        stringResource(R.string.cust_blur_locked_sub)
                     } else {
-                        "Soft optical blur on scrolling headers, morphing covers & focused lyric transitions."
+                        stringResource(R.string.cust_element_blur_sub)
                     },
                     fontFamily = fontFamily,
                     fontSize = 11.sp,
@@ -563,12 +603,12 @@ private fun CustomSectionBody(
         }
 
         CustomSectionId.SWITCH_STYLE -> StylePagerVisualSection(
-            category = "On / Off Switches",
+            category = stringResource(R.string.cust_on_off_switches_cat),
             styles = SwitchStyleOptions,
             selected = settings.switchStyle,
-            nameOf = { SettingsStore.switchStyleLabel(it) },
+            nameOf = { stringResource(SettingsStore.switchStyleLabelRes(it)) },
             onSelect = { style -> SettingsStore.setString(context, SettingsStore.KEY_SWITCH_STYLE, style) },
-            caption = SettingsStore.switchStyleSummary(settings.switchStyle),
+            caption = stringResource(SettingsStore.switchStyleSummaryRes(settings.switchStyle)),
         ) { styleKey ->
             SwitchStyleLivePreview(styleKey = styleKey)
         }
@@ -583,14 +623,14 @@ private fun CustomSectionBody(
             val speedLabel = if (settings.animationSpeed == 1f) "1.0×" else "${settings.animationSpeed}×"
 
             EffectVisualCard(
-                title = "Animations",
+                title = stringResource(R.string.cust_animations),
                 checked = animOn,
                 onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_ANIMATIONS_ENABLED, it) },
-                value = if (animOn) speedLabel else "Off",
+                value = if (animOn) speedLabel else stringResource(R.string.off),
                 preview = { AnimationSpeedLivePreview(animOn, settings.animationSpeed) },
             ) {
                 Text(
-                    text = if (settings.animationSpeed == 1f) "Follows natural spring curves" else "Custom motion tempo",
+                    text = if (settings.animationSpeed == 1f) stringResource(R.string.cust_natural_spring_sub) else stringResource(R.string.cust_custom_motion_sub),
                     fontFamily = fontFamily,
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
@@ -599,10 +639,10 @@ private fun CustomSectionBody(
             }
 
             CustomisationSliderCard(
-                title = "Animation Speed",
+                title = stringResource(R.string.cust_animation_speed),
                 valueText = speedLabel,
-                startLabel = "Slower",
-                endLabel = "Faster",
+                startLabel = stringResource(R.string.cust_slower),
+                endLabel = stringResource(R.string.cust_faster),
                 fraction = speedIdx / AnimationSpeedStops.lastIndex.toFloat(),
                 enabled = animOn,
                 onFractionChange = { f ->
@@ -613,8 +653,8 @@ private fun CustomSectionBody(
 
             LabCard(padding = 14.dp) {
                 LabToggleRow(
-                    title = "Tactile Haptics",
-                    subtitle = "Crisp pulse feedback on sliders, buttons, swipes & dials",
+                    title = stringResource(R.string.settings_tactile_haptics),
+                    subtitle = stringResource(R.string.cust_tactile_haptics_sub),
                     checked = settings.tactileHaptics,
                     onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_TACTILE_HAPTICS, it) },
                 )
@@ -626,7 +666,7 @@ private fun CustomSectionBody(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             EffectVisualCard(
-                title = "Animated Cover Art",
+                title = stringResource(R.string.cust_animated_cover_art),
                 checked = settings.animatedArtwork,
                 onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_ANIMATED_ARTWORK, it) },
                 preview = {
@@ -639,13 +679,13 @@ private fun CustomSectionBody(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     MiniPillSwitchRow(
-                        title = "Auto-Hide Controls",
+                        title = stringResource(R.string.cust_auto_hide_controls),
                         checked = settings.spotifyCanvasAutoHide,
                         onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_SPOTIFY_CANVAS_AUTO_HIDE, it) },
                         enabled = settings.animatedArtwork,
                     )
                     MiniPillSwitchRow(
-                        title = "Lyrics Over Art",
+                        title = stringResource(R.string.cust_lyrics_over_art),
                         checked = settings.showSyncedLyricsOverCanvas,
                         onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_SHOW_SYNCED_LYRICS_OVER_CANVAS, it) },
                         enabled = settings.animatedArtwork,
@@ -655,14 +695,14 @@ private fun CustomSectionBody(
 
             LabCard(padding = 14.dp) {
                 LabToggleRow(
-                    title = "Prioritize Spotify Canvas",
-                    subtitle = "Try Spotify Canvas loops before community motion art",
+                    title = stringResource(R.string.settings_prioritize_spotify_canvas),
+                    subtitle = stringResource(R.string.cust_prioritize_spotify_sub),
                     checked = settings.prioritizeSpotifyCanvas,
                     onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_PRIORITIZE_SPOTIFY_CANVAS, it) },
                 )
                 LabToggleRow(
-                    title = "Play Over Cellular Data",
-                    subtitle = "Allow looping motion covers on mobile networks",
+                    title = stringResource(R.string.cust_play_cellular),
+                    subtitle = stringResource(R.string.cust_play_cellular_sub),
                     checked = settings.canvasOverCellular,
                     onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_CANVAS_OVER_CELLULAR, it) },
                 )
@@ -670,21 +710,21 @@ private fun CustomSectionBody(
 
             ActionPillTile(
                 icon = Icons.Rounded.Tune,
-                title = "Spotify Canvas Setup",
-                subtitle = if (settings.spotifySpdcToken.isNotBlank()) "Connected · Canvas & Playlists active" else "Sign in with Spotify for looping Canvas video art",
-                trailing = if (settings.spotifySpdcToken.isNotBlank()) "Connected" else "Set Up",
+                title = stringResource(R.string.settings_spotify_canvas_setup),
+                subtitle = if (settings.spotifySpdcToken.isNotBlank()) stringResource(R.string.settings_spotify_connected_sub) else stringResource(R.string.spotify_connect_sub),
+                trailing = if (settings.spotifySpdcToken.isNotBlank()) stringResource(R.string.settings_connected_badge) else stringResource(R.string.settings_setup_badge),
                 onClick = onOpenSpotifySetup,
             )
         }
 
         CustomSectionId.LYRICS -> Column(Modifier.fillMaxWidth()) {
             StylePagerVisualSection(
-                category = "Lyrics Motion",
+                category = stringResource(R.string.cust_lyrics_motion_cat),
                 styles = LyricsStyleOptions,
                 selected = settings.lyricsAnimationStyle,
-                nameOf = { SettingsStore.lyricsAnimationLabel(it) },
+                nameOf = { stringResource(SettingsStore.lyricsAnimationLabelRes(it)) },
                 onSelect = { style -> SettingsStore.setString(context, SettingsStore.KEY_LYRICS_ANIMATION_STYLE, style) },
-                caption = SettingsStore.lyricsAnimationSummary(settings.lyricsAnimationStyle),
+                caption = stringResource(SettingsStore.lyricsAnimationSummaryRes(settings.lyricsAnimationStyle)),
             ) { styleKey ->
                 LyricsStyleLivePreview(
                     styleKey = styleKey,
@@ -699,8 +739,8 @@ private fun CustomSectionBody(
             ) {
                 LabCard(padding = 14.dp) {
                     LabToggleRow(
-                        title = "Time-Synced Lyrics",
-                        subtitle = "Follow word and line karaoke timing live during playback",
+                        title = stringResource(R.string.settings_time_synced_lyrics),
+                        subtitle = stringResource(R.string.cust_time_synced_sub),
                         checked = settings.timeSyncedLyrics,
                         onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_TIME_SYNCED_LYRICS, it) },
                     )
@@ -722,7 +762,7 @@ private fun CustomSectionBody(
                     AnimatedFontSpecimen(appFontKey = settings.appFont)
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("App Typography", fontFamily = fontFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
+                        Text(stringResource(R.string.cust_app_typography), fontFamily = fontFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
                         Text(
                             text = AppFont.fromKey(settings.appFont).label,
                             fontFamily = fontFamily,
@@ -739,9 +779,9 @@ private fun CustomSectionBody(
 
                 ActionPillTile(
                     icon = Icons.Rounded.Tune,
-                    title = "Lyrics Providers & AI Translation",
-                    subtitle = "${settings.lyricsProviderOrder.count { it !in settings.disabledLyricsProviders }} active sources · Priority order",
-                    trailing = "Configure",
+                    title = stringResource(R.string.cust_lyrics_providers_title),
+                    subtitle = stringResource(R.string.cust_lyrics_providers_sub, settings.lyricsProviderOrder.count { it !in settings.disabledLyricsProviders }),
+                    trailing = stringResource(R.string.settings_configure),
                     onClick = onOpenLyricsProviders,
                 )
             }
@@ -749,25 +789,25 @@ private fun CustomSectionBody(
 
         CustomSectionId.HOME_CHROME -> Column(Modifier.fillMaxWidth()) {
             StylePagerVisualSection(
-                category = "Home Top Card",
+                category = stringResource(R.string.cust_home_top_card_cat),
                 styles = TopCardOptions,
                 selected = settings.topCardType,
-                nameOf = { it },
+                nameOf = { topCardDisplayName(it) },
                 onSelect = { SettingsStore.setString(context, SettingsStore.KEY_TOP_CARD_TYPE, it) },
-                caption = "Swipe to compare Home Hero card styles · Tap to apply",
+                caption = stringResource(R.string.cust_home_top_card_caption),
             ) { cardType ->
                 HomeTopCardLivePreview(topCardType = cardType, coverRadiusDp = settings.coverCornerRadius)
             }
             Spacer(Modifier.height(14.dp))
             Box(Modifier.fillMaxWidth().padding(horizontal = CustomisePageMargin)) {
                 EffectVisualCard(
-                    title = "Hide Status Bar",
+                    title = stringResource(R.string.settings_hide_status_bar),
                     checked = settings.hideStatusBar,
                     onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_HIDE_STATUS_BAR, it) },
                     preview = { StatusBarLivePreview(settings.hideStatusBar) },
                 ) {
                     Text(
-                        text = "Hides the system clock & battery strip across the app without shifting layouts.",
+                        text = stringResource(R.string.cust_hide_status_bar_desc),
                         fontFamily = fontFamily,
                         fontSize = 11.sp,
                         lineHeight = 15.sp,
@@ -778,7 +818,7 @@ private fun CustomSectionBody(
             Spacer(Modifier.height(14.dp))
             Box(Modifier.fillMaxWidth().padding(horizontal = CustomisePageMargin)) {
                 EffectVisualCard(
-                    title = "Hide System Navs in Player",
+                    title = stringResource(R.string.cust_hide_system_navs_title),
                     checked = settings.hideSystemNavInPlayer,
                     onCheckedChange = {
                         SettingsStore.setBoolean(context, SettingsStore.KEY_HIDE_SYSTEM_NAV_IN_PLAYER, it)
@@ -786,7 +826,7 @@ private fun CustomSectionBody(
                     preview = { SystemNavLivePreview(settings.hideSystemNavInPlayer) },
                 ) {
                     Text(
-                        text = "Hides 3-button or gesture navigation bar inside expanded players so minimized controls & Canvas stay unobstructed.",
+                        text = stringResource(R.string.cust_hide_system_navs_desc),
                         fontFamily = fontFamily,
                         fontSize = 11.sp,
                         lineHeight = 15.sp,
@@ -801,7 +841,7 @@ private fun CustomSectionBody(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                text = "Gestures & Swipes",
+                text = stringResource(R.string.cust_gestures_swipes),
                 fontFamily = fontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 24.sp,
@@ -810,16 +850,16 @@ private fun CustomSectionBody(
             )
 
             SwipeConfigCard(
-                title = "Swipe Right",
-                subtitle = "Slide any song row right to trigger this action",
+                title = stringResource(R.string.cust_swipe_right),
+                subtitle = stringResource(R.string.cust_swipe_right_sub),
                 toRight = true,
                 action = SongSwipeAction.fromKey(settings.swipeRightAction),
                 onPick = { picked -> SettingsStore.setString(context, SettingsStore.KEY_SWIPE_RIGHT_ACTION, picked.key) },
             )
 
             SwipeConfigCard(
-                title = "Swipe Left",
-                subtitle = "Slide any song row left to trigger this action",
+                title = stringResource(R.string.cust_swipe_left),
+                subtitle = stringResource(R.string.cust_swipe_left_sub),
                 toRight = false,
                 action = SongSwipeAction.fromKey(settings.swipeLeftAction),
                 onPick = { picked -> SettingsStore.setString(context, SettingsStore.KEY_SWIPE_LEFT_ACTION, picked.key) },
@@ -827,34 +867,34 @@ private fun CustomSectionBody(
 
             LabCard(padding = 18.dp) {
                 Text(
-                    text = "Player Gestures",
+                    text = stringResource(R.string.cust_player_gestures),
                     fontFamily = fontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 19.sp,
                     color = Color.White,
                 )
                 Text(
-                    text = "Fine-tune how opening, closing & volume controls respond inside the player.",
+                    text = stringResource(R.string.cust_player_gestures_sub),
                     fontFamily = fontFamily,
                     fontSize = 12.5.sp,
                     color = LabColors.Secondary,
                     modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
                 )
                 LabToggleRow(
-                    title = "Swipe down anywhere to close",
-                    subtitle = "When off, only dragging from the top artwork & header minimizes the player",
+                    title = stringResource(R.string.cust_swipe_down_anywhere),
+                    subtitle = stringResource(R.string.cust_swipe_down_anywhere_sub),
                     checked = settings.playerSwipeDownAnywhere,
                     onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_PLAYER_SWIPE_DOWN_ANYWHERE, it) },
                 )
                 LabToggleRow(
-                    title = "Mini player pull-up follows finger",
-                    subtitle = "When off, an upward pull immediately launches the player spring",
+                    title = stringResource(R.string.cust_mini_pull_up),
+                    subtitle = stringResource(R.string.cust_mini_pull_up_sub),
                     checked = settings.playerSwipeUpFollows,
                     onCheckedChange = { SettingsStore.setBoolean(context, SettingsStore.KEY_PLAYER_SWIPE_UP_FOLLOWS, it) },
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "VOLUME BAR EDGE",
+                    text = stringResource(R.string.cust_vol_bar_edge_hdr),
                     fontFamily = fontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 11.sp,
@@ -863,7 +903,7 @@ private fun CustomSectionBody(
                     modifier = Modifier.padding(bottom = 6.dp),
                 )
                 LabSegmented(
-                    options = listOf("Right", "Left"),
+                    options = listOf(stringResource(R.string.cust_opt_right), stringResource(R.string.cust_opt_left)),
                     selectedIndex = if (settings.volumeBarSide.equals("Left", true)) 1 else 0,
                     onSelect = { idx ->
                         SettingsStore.setString(context, SettingsStore.KEY_VOLUME_BAR_SIDE, if (idx == 1) "Left" else "Right")
@@ -918,7 +958,7 @@ private fun SwipeConfigCard(
             SwipeActionBadge(action)
             Crossfade(targetState = action, animationSpec = tween(180), modifier = Modifier.weight(1f), label = "swipePickLabel") { a ->
                 Text(
-                    text = a.title,
+                    text = stringResource(a.titleRes),
                     fontFamily = fontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.5.sp,
@@ -970,7 +1010,7 @@ private fun SwipeConfigCard(
                         SwipeActionBadge(option)
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            text = option.title,
+                            text = stringResource(option.titleRes),
                             fontFamily = fontFamily,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             fontSize = 14.sp,
@@ -1079,8 +1119,8 @@ private fun FontPickerDialog(
                 .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(28.dp))
                 .padding(20.dp),
         ) {
-            Text("App Font", fontFamily = fontFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color.White)
-            Text("Applies across headings, navigation & lyrics previews", fontFamily = fontFamily, fontSize = 12.5.sp, color = LabColors.Secondary)
+            Text(stringResource(R.string.cust_app_font), fontFamily = fontFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color.White)
+            Text(stringResource(R.string.cust_app_font_sub), fontFamily = fontFamily, fontSize = 12.5.sp, color = LabColors.Secondary)
             Spacer(Modifier.height(14.dp))
             AppFont.entries.forEach { font ->
                 val selected = font.key == currentKey || (currentKey == "system" && font == AppFont.SYSTEM)

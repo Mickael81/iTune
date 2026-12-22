@@ -120,6 +120,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -903,9 +904,14 @@ fun StandbyBigClockStyle(
                 edge = insets.top + BigClockEdgeGap,
                 buttonSize = BigClockButtonSize,
                 showButton = false,
+                val tintLabel = when (settingsState.standbyNightTint) {
+                    SettingsStore.STANDBY_TINT_OFF -> stringResource(R.string.off)
+                    SettingsStore.STANDBY_TINT_ORANGE -> stringResource(R.string.player_opt_color_orange)
+                    else -> stringResource(R.string.player_opt_clock_cover)
+                }
                 extras = listOf(
                     StyleMenuExtra(
-                        label = "Tint: ${settingsState.standbyNightTint}",
+                        label = stringResource(R.string.standby_tint_prefix, tintLabel),
                         icon = Icons.Rounded.NightsStay,
                         active = settingsState.standbyNightTint != SettingsStore.STANDBY_TINT_OFF,
                         keepsOpen = true,
@@ -918,7 +924,7 @@ fun StandbyBigClockStyle(
                         SettingsStore.setString(context, SettingsStore.KEY_STANDBY_NIGHT_TINT, next)
                     },
                     StyleMenuExtra(
-                        label = "Burn-in guard",
+                        label = stringResource(R.string.standby_burnin_guard),
                         icon = Icons.Rounded.Bedtime,
                         active = settingsState.standbyScreenSaver,
                         keepsOpen = true,
@@ -984,7 +990,7 @@ private fun StandbyNowPlayingPage(
                 )
                 Spacer(Modifier.height(titleSize * 0.5f))
                 BasicText(
-                    text = track?.title?.ifBlank { "No Track" } ?: "Not Playing",
+                    text = track?.title?.ifBlank { stringResource(R.string.player_no_track) } ?: stringResource(R.string.player_not_playing),
                     style = standbyLabelStyle(titleSize, FontWeight.Bold),
                     color = ink.mainProducer,
                     maxLines = 2,
@@ -1182,9 +1188,14 @@ fun StandbyTilesStyle(
                 edge = insets.top + SplitTileEdgeGap,
                 buttonSize = SplitTileMenuButton,
                 showButton = false,
+                val tintLabel = when (settingsState.standbyNightTint) {
+                    SettingsStore.STANDBY_TINT_OFF -> stringResource(R.string.off)
+                    SettingsStore.STANDBY_TINT_ORANGE -> stringResource(R.string.player_opt_color_orange)
+                    else -> stringResource(R.string.player_opt_clock_cover)
+                }
                 extras = listOf(
                     StyleMenuExtra(
-                        label = "Tint: ${settingsState.standbyNightTint}",
+                        label = stringResource(R.string.standby_tint_prefix, tintLabel),
                         icon = Icons.Rounded.NightsStay,
                         active = settingsState.standbyNightTint != SettingsStore.STANDBY_TINT_OFF,
                         keepsOpen = true,
@@ -1197,7 +1208,7 @@ fun StandbyTilesStyle(
                         SettingsStore.setString(context, SettingsStore.KEY_STANDBY_NIGHT_TINT, next)
                     },
                     StyleMenuExtra(
-                        label = "Burn-in guard",
+                        label = stringResource(R.string.standby_burnin_guard),
                         icon = Icons.Rounded.Bedtime,
                         active = settingsState.standbyScreenSaver,
                         keepsOpen = true,
@@ -1320,7 +1331,7 @@ private fun StandbyMusicTile(
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 BasicText(
-                                    text = track?.title?.ifBlank { "No Track" } ?: "Not Playing",
+                                    text = track?.title?.ifBlank { stringResource(R.string.player_no_track) } ?: stringResource(R.string.player_not_playing),
                                     style = standbyLabelStyle(20.dp, FontWeight.Bold),
                                     color = WhiteInk,
                                     maxLines = 1,
@@ -1379,9 +1390,9 @@ private fun StandbyMusicTile(
                             .padding(18.dp)
                             .width(innerWidth),
                     ) {
-                        BasicText("NOW PLAYING", style = standbyLabelStyle(11.dp, FontWeight.SemiBold), color = SoftWhiteInk)
+                        BasicText(stringResource(R.string.standby_now_playing_caps), style = standbyLabelStyle(11.dp, FontWeight.SemiBold), color = SoftWhiteInk)
                         BasicText(
-                            text = track?.title?.ifBlank { "No Track" } ?: "Not Playing",
+                            text = track?.title?.ifBlank { stringResource(R.string.player_no_track) } ?: stringResource(R.string.player_not_playing),
                             style = standbyLabelStyle(18.dp, FontWeight.Bold),
                             color = WhiteInk,
                             maxLines = 1,
@@ -1622,7 +1633,7 @@ private fun StandbyLyricsTilePage(
             contentAlignment = Alignment.Center,
         ) {
             BasicText(
-                text = MusicPlayerState.currentTrack?.title?.ifBlank { "No Lyrics" } ?: "No Lyrics",
+                text = MusicPlayerState.currentTrack?.title?.ifBlank { stringResource(R.string.standby_no_lyrics) } ?: stringResource(R.string.standby_no_lyrics),
                 style = standbyLabelStyle(18.dp, FontWeight.SemiBold),
                 color = ink.softProducer,
                 maxLines = 2,

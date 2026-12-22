@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,10 +68,10 @@ import kotlin.math.roundToInt
 
 private enum class BarCardStyleOption(
     val prefValue: String,
-    val label: String,
+    @param:androidx.annotation.StringRes val labelRes: Int,
 ) {
-    STACK(SettingsStore.FLAGSHIP_BAR_STACK, "Stack"),
-    VOLUME(SettingsStore.FLAGSHIP_BAR_VOLUME, "Volume");
+    STACK(SettingsStore.FLAGSHIP_BAR_STACK, R.string.bar_editor_stack),
+    VOLUME(SettingsStore.FLAGSHIP_BAR_VOLUME, R.string.bar_editor_volume);
 }
 
 /**
@@ -190,7 +191,7 @@ fun BarEditor(
                     .graphicsLayer { alpha = b },
             ) {
                 Text(
-                    text = "Card Style",
+                    text = stringResource(R.string.bar_editor_card_style),
                     color = Color.White,
                     fontFamily = SFProDisplay,
                     fontWeight = FontWeight.Bold,
@@ -198,7 +199,7 @@ fun BarEditor(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = options[focusIdx].label,
+                    text = stringResource(options[focusIdx].labelRes),
                     color = Color.White.copy(alpha = 0.65f),
                     fontFamily = SFProDisplay,
                     fontWeight = FontWeight.Medium,
@@ -237,7 +238,7 @@ fun BarEditor(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                text = previewLine.ifBlank { "Lyrics & Queue Card" },
+                                text = previewLine.ifBlank { stringResource(R.string.bar_editor_fallback_line) },
                                 color = Color.White,
                                 fontFamily = SFProDisplay,
                                 fontWeight = FontWeight.SemiBold,
@@ -246,7 +247,7 @@ fun BarEditor(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "Swipe up to flip between Lyrics & Up Next",
+                                text = stringResource(R.string.bar_editor_swipe_hint),
                                 color = Color.White.copy(alpha = 0.6f),
                                 fontFamily = SFProDisplay,
                                 fontSize = 12.sp,

@@ -460,9 +460,9 @@ fun LyricsSettingsScreen(
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = if (settingsState.lyricsTranslationEnabled)
-                                            "Translates lyrics automatically during playback"
+                                            stringResource(R.string.lyrics_auto_trans_sub)
                                         else
-                                            "Off (you can still configure provider & keys below)",
+                                            stringResource(R.string.lyrics_off_trans_sub),
                                         color = AppleTextSecondary,
                                         fontSize = 12.sp,
                                         lineHeight = 15.sp,
@@ -510,7 +510,7 @@ fun LyricsSettingsScreen(
                             val keyPreview = if (hasKey) {
                                 "••••••••" + settingsState.lyricsTranslationApiKey.takeLast(4)
                             } else {
-                                "Not Configured"
+                                stringResource(R.string.lyrics_not_configured)
                             }
                             LyricsActionRow(
                                 icon = Icons.Rounded.Key,
@@ -559,7 +559,7 @@ fun LyricsSettingsScreen(
                             LyricsActionRow(
                                 icon = Icons.Rounded.SmartToy,
                                 title = stringResource(R.string.lyrics_model),
-                                value = if (settingsState.lyricsTranslationModel.isBlank()) "$effectiveModel (default)" else effectiveModel,
+                                value = if (settingsState.lyricsTranslationModel.isBlank()) stringResource(R.string.lyrics_model_default_fmt, effectiveModel) else effectiveModel,
                                 onClick = {
                                     haptics.play(Haptic.Select)
                                     showModelDialog = true
@@ -661,9 +661,9 @@ fun LyricsSettingsScreen(
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = if (settingsState.lyricsReplaceOriginal)
-                                            "Replaces original lines with translation"
+                                            stringResource(R.string.lyrics_replace_orig_sub)
                                         else
-                                            "Displays translated subtitles below each line",
+                                            stringResource(R.string.lyrics_subtitle_below_sub),
                                         color = AppleTextSecondary,
                                         fontSize = 12.sp,
                                         lineHeight = 15.sp,
@@ -819,7 +819,7 @@ fun LyricsSettingsScreen(
                     showModelDialog = false
                     Toast.makeText(
                         context,
-                        if (model.isBlank()) "Using default model" else "Model set to $model",
+                        if (model.isBlank()) context.getString(R.string.lyrics_using_def_model) else context.getString(R.string.lyrics_model_set_to, model),
                         Toast.LENGTH_SHORT,
                     ).show()
                 },
@@ -879,7 +879,7 @@ fun LyricsSettingsScreen(
                     showAnimationDialog = false
                     Toast.makeText(
                         context,
-                        "Lyrics animation set to ${SettingsStore.lyricsAnimationLabel(style)}",
+                        context.getString(R.string.lyrics_anim_set_toast, context.getString(SettingsStore.lyricsAnimationLabelRes(style))),
                         Toast.LENGTH_SHORT,
                     ).show()
                 },
@@ -960,7 +960,7 @@ private fun LyricsProviderRow(
             }
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = if (isEnabled) provider.description else "Disabled (skipped during search)",
+                text = if (isEnabled) provider.description else stringResource(R.string.lyrics_provider_disabled_sub),
                 color = if (isEnabled) AppleTextSecondary else Color(0xFFFF453A).copy(alpha = 0.8f),
                 fontSize = 12.sp,
                 lineHeight = 15.sp,
@@ -1139,11 +1139,11 @@ private fun AiProviderPickerDialog(
                         Spacer(Modifier.height(1.dp))
                         Text(
                             text = when (providerId) {
-                                LyricsTranslationHelper.PROVIDER_OPENROUTER -> "Multi-model router (GPT-4o, Claude, etc.)"
-                                LyricsTranslationHelper.PROVIDER_GEMINI -> "Fast & expressive Google AI"
-                                LyricsTranslationHelper.PROVIDER_OPENAI -> "Official ChatGPT / OpenAI API"
-                                LyricsTranslationHelper.PROVIDER_CLAUDE -> "Anthropic Claude API"
-                                else -> "Standard LLM API"
+                                LyricsTranslationHelper.PROVIDER_OPENROUTER -> stringResource(R.string.lyrics_openrouter_sub)
+                                LyricsTranslationHelper.PROVIDER_GEMINI -> stringResource(R.string.lyrics_gemini_sub)
+                                LyricsTranslationHelper.PROVIDER_OPENAI -> stringResource(R.string.lyrics_openai_sub)
+                                LyricsTranslationHelper.PROVIDER_CLAUDE -> stringResource(R.string.lyrics_claude_sub)
+                                else -> stringResource(R.string.lyrics_std_llm_sub)
                             },
                             color = Color.White.copy(alpha = 0.50f),
                             fontSize = 12.sp,
@@ -1486,7 +1486,7 @@ private fun AiCustomPromptDialog(
         )
         Spacer(Modifier.height(5.dp))
         Text(
-            text = "Add custom instructions (e.g. \"Translate to poetic French\"). Leave empty for default.",
+            text = stringResource(R.string.lyrics_custom_prompt_hint),
             color = AppleTextSecondary,
             fontSize = 12.5.sp,
             lineHeight = 16.sp,
@@ -1727,11 +1727,11 @@ private fun AiModePickerDialog(
     onDismiss: () -> Unit,
 ) {
     val modes = listOf(
-        "Literal" to "Literal (Preserve poetic rhyme & rhythm)",
-        "Hinglish" to "Hinglish (Hindi written in English alphabet)",
-        "Romanized" to "Romanized (Latin alphabet transliteration)",
-        "Transcribed" to "Transcribed (Phonetic script of language)",
-        "Custom" to "Custom Prompt Instructions",
+        Triple("Literal", stringResource(R.string.lyrics_mode_literal), stringResource(R.string.lyrics_mode_literal_desc)),
+        Triple("Hinglish", stringResource(R.string.lyrics_mode_hinglish), stringResource(R.string.lyrics_mode_hinglish_desc)),
+        Triple("Romanized", stringResource(R.string.lyrics_mode_romanized), stringResource(R.string.lyrics_mode_romanized_desc)),
+        Triple("Transcribed", stringResource(R.string.lyrics_mode_transcribed), stringResource(R.string.lyrics_mode_transcribed_desc)),
+        Triple("Custom", stringResource(R.string.more_custom_badge), stringResource(R.string.lyrics_mode_custom_desc)),
     )
 
     SettingsModalFrame(onDismiss = onDismiss) {
@@ -1756,7 +1756,7 @@ private fun AiModePickerDialog(
         Spacer(Modifier.height(14.dp))
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            modes.forEach { (modeKey, modeDesc) ->
+            modes.forEach { (modeKey, modeLabel, modeDesc) ->
                 val selected = modeKey == currentMode
                 HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.10f))
                 Row(
@@ -1771,7 +1771,7 @@ private fun AiModePickerDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = modeKey,
+                            text = modeLabel,
                             color = if (selected) AppleMusicRed else Color.White,
                             fontSize = 15.5.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
@@ -1834,7 +1834,7 @@ private fun LyricsAnimationPickerDialog(
     SettingsModalFrame(onDismiss = onDismiss) {
         Spacer(Modifier.height(18.dp))
         Text(
-            text = "Lyrics Animation Style",
+            text = stringResource(R.string.settings_lyrics_animation_style),
             color = Color.White,
             fontSize = 18.sp,
             fontWeight = FontWeight.SemiBold,
@@ -1843,7 +1843,7 @@ private fun LyricsAnimationPickerDialog(
         )
         Spacer(Modifier.height(5.dp))
         Text(
-            text = "Choose how synced lyrics animate across the player and lyrics view.",
+            text = stringResource(R.string.lyrics_anim_choose_sub),
             color = AppleTextSecondary,
             fontSize = 12.5.sp,
             lineHeight = 16.sp,
@@ -1934,12 +1934,12 @@ private fun AiModelPickerDialog(
         loadError = null
         if (apiKey.isBlank()) {
             loading = false
-            loadError = "Add your API key to load the live model list."
+            loadError = context.getString(R.string.lyrics_add_api_key_err)
             return@LaunchedEffect
         }
         LyricsTranslationHelper.fetchModels(provider, apiKey, baseUrl)
             .onSuccess { models = it }
-            .onFailure { loadError = it.message ?: "Couldn't load models." }
+            .onFailure { loadError = it.message ?: context.getString(R.string.lyrics_cant_load_models) }
         loading = false
     }
 
@@ -1962,9 +1962,9 @@ private fun AiModelPickerDialog(
         Spacer(Modifier.height(5.dp))
         Text(
             text = when {
-                loading -> "Loading available models…"
-                loadError != null -> "$loadError Showing suggested models. You can also type any model id."
-                else -> "${models.size} models available. Type to search or enter a custom id."
+                loading -> stringResource(R.string.lyrics_loading_models)
+                loadError != null -> stringResource(R.string.lyrics_suggested_models_hint, loadError.orEmpty())
+                else -> stringResource(R.string.lyrics_models_avail_fmt, models.size)
             },
             color = AppleTextSecondary,
             fontSize = 12.5.sp,
@@ -2013,7 +2013,7 @@ private fun AiModelPickerDialog(
         LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp)) {
             item(key = "__default") {
                 ModelRow(
-                    label = "Default",
+                    label = stringResource(R.string.ui_default),
                     detail = defaultModel,
                     selected = currentModel.isBlank(),
                     onClick = {
@@ -2025,8 +2025,8 @@ private fun AiModelPickerDialog(
             if (trimmed.isNotEmpty() && models.none { it.equals(trimmed, ignoreCase = true) }) {
                 item(key = "__custom") {
                     ModelRow(
-                        label = "Use \"$trimmed\"",
-                        detail = "Custom model id",
+                        label = stringResource(R.string.lyrics_use_custom_prompt, trimmed),
+                        detail = stringResource(R.string.lyrics_custom_model_id),
                         selected = false,
                         onClick = {
                             haptics.play(Haptic.Select)

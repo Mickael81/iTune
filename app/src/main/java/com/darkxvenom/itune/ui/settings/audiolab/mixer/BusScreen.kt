@@ -57,10 +57,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.audio.mixer.BusFocus
 import com.darkxvenom.itune.audio.mixer.MixBus
 import com.darkxvenom.itune.audio.mixer.MixerNative
@@ -101,10 +103,10 @@ internal fun BusScreen(
     val label = busLabel(current)
 
     AudioLabPage(
-        title = LabTitle(if (current.isMaster) "Master" else "Bus", label, firstSize = 40.sp, secondSize = 54.sp, firstDim = true),
+        title = LabTitle(if (current.isMaster) stringResource(R.string.lab_master_first) else stringResource(R.string.lab_bus_first), label, firstSize = 40.sp, secondSize = 54.sp, firstDim = true),
         hasMiniPlayer = hasMiniPlayer,
         backLabel = backLabel,
-        subtitle = if (current.isMaster) "MASTER SUMMING CHAIN" else "${current.slots.size} EFFECTS · ${current.focus.label.uppercase()}",
+        subtitle = if (current.isMaster) stringResource(R.string.mixer_master_chain) else stringResource(R.string.mixer_bus_sub_fmt, current.slots.size, current.focus.label.uppercase()),
         onBack = onBack,
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -191,7 +193,7 @@ private fun ChannelEffectsChain(
                 }.getOrNull()
             }
             if (script == null) {
-                Toast.makeText(context, "Could not read script file", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.mixer_cant_read_script), Toast.LENGTH_SHORT).show()
                 return@launch
             }
             val kind = store.script(script.first).kind(script.second)
@@ -217,7 +219,7 @@ private fun ChannelEffectsChain(
                     modifier = Modifier.weight(1f),
                 )
                 LabTextAction(
-                    "Add effect",
+                    stringResource(R.string.mixer_add_effect),
                     Icons.Rounded.Add,
                     enabled = slotIds.size < MixerStore.MaxSlots,
                     onClick = { showAddDialog = true },
@@ -226,9 +228,9 @@ private fun ChannelEffectsChain(
         }
         Spacer(Modifier.height(12.dp))
     } else {
-        LabSectionLabel("Effects", Modifier.padding(horizontal = 6.dp)) {
+        LabSectionLabel(stringResource(R.string.mixer_effects_hdr), Modifier.padding(horizontal = 6.dp)) {
             LabTextAction(
-                "Add effect",
+                stringResource(R.string.mixer_add_effect),
                 Icons.Rounded.Add,
                 enabled = slotIds.size < MixerStore.MaxSlots,
                 onClick = { showAddDialog = true },
@@ -252,7 +254,7 @@ private fun ChannelEffectsChain(
             Icon(Icons.Rounded.Add, null, tint = accent, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                "Add effect",
+                stringResource(R.string.mixer_add_effect),
                 fontFamily = fontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 14.sp,
@@ -283,7 +285,7 @@ private fun ChannelEffectsChain(
             actions = AddEffectActions(
                 onPick = { kind -> store.addSlot(busId, kind) },
                 onNewScript = {
-                    val name = "New Liveprog"
+                    val name = context.getString(R.string.mixer_new_liveprog_name)
                     store.addSlot(busId, store.script(NewScriptTemplate).kind(name), script = NewScriptTemplate, scriptName = name)?.let(onEditScript)
                 },
                 onOpenScript = { openScript.launch(arrayOf("*/*")) },
@@ -319,7 +321,7 @@ private fun BusSettingsCard(
                 Icon(Icons.Rounded.Tune, null, tint = busColor(bus), modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    "Bus settings",
+                    stringResource(R.string.mixer_bus_settings),
                     fontFamily = fontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 15.sp,
@@ -343,35 +345,35 @@ private fun BusSettingsCard(
                 )
             }
         } else {
-            LabSectionLabel("Bus settings", Modifier.padding(horizontal = 6.dp))
+            LabSectionLabel(stringResource(R.string.mixer_bus_settings), Modifier.padding(horizontal = 6.dp))
         }
 
         LabCollapsible(visible = expanded) {
             if (collapsible) Spacer(Modifier.height(8.dp))
             LabToggleRow(
-                title = "Feed song input",
+                title = stringResource(R.string.mixer_feed_song),
                 subtitle = null,
                 checked = bus.songIn,
                 onCheckedChange = { store.setSongIn(bus.id, it) },
             )
             Spacer(Modifier.height(8.dp))
-            LabSectionLabel("Channel focus", Modifier.padding(horizontal = 6.dp))
+            LabSectionLabel(stringResource(R.string.mixer_channel_focus), Modifier.padding(horizontal = 6.dp))
             LabSelect(
                 options = focusOptions.map { it.label },
                 selectedIndex = focusOptions.indexOf(bus.focus).coerceAtLeast(0),
                 onSelect = { store.setFocus(bus.id, focusOptions[it]) },
             )
             Spacer(Modifier.height(12.dp))
-            LabSectionLabel("Send routing", Modifier.padding(horizontal = 6.dp))
+            LabSectionLabel(stringResource(R.string.mixer_send_routing), Modifier.padding(horizontal = 6.dp))
             LabPanel {
-                SendSlider(store, bus, MixerNative.Master, "Master")
+                SendSlider(store, bus, MixerNative.Master, stringResource(R.string.mixer_master))
                 for (other in others) {
                     if (!state.value.canSend(bus.id, other.id) && (bus.sends[other.id] ?: 0f) <= 0f) continue
                     SendSlider(store, bus, other.id, busLabel(other))
                 }
             }
             Spacer(Modifier.height(12.dp))
-            LabSectionLabel("Bus colour", Modifier.padding(horizontal = 6.dp))
+            LabSectionLabel(stringResource(R.string.mixer_bus_colour), Modifier.padding(horizontal = 6.dp))
             LabChips(
                 chips = (0 until MixerStore.BusColors).map { LabChip(it.toString(), "", dot = LabColors.node(it)) },
                 selectedKey = bus.color.toString(),
@@ -379,19 +381,20 @@ private fun BusSettingsCard(
             )
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth()) {
-                LabTextAction("Rename bus", Icons.Rounded.Edit) { renaming = true }
+                LabTextAction(stringResource(R.string.mixer_rename_bus), Icons.Rounded.Edit) { renaming = true }
                 Spacer(Modifier.weight(1f))
-                LabTextAction("Remove bus", Icons.Rounded.Delete, enabled = state.value.buses.size > 1) { store.removeBus(bus.id) }
+                LabTextAction(stringResource(R.string.mixer_remove_bus), Icons.Rounded.Delete, enabled = state.value.buses.size > 1) { store.removeBus(bus.id) }
             }
         }
     }
 
     if (renaming) {
+        val defaultBusName = stringResource(R.string.mixer_bus_n, bus.id + 1)
         PresetNameDialog(
-            title = "Rename Bus",
-            subtitle = "Choose a custom channel label.",
-            initialName = bus.name.ifBlank { "Bus ${bus.id + 1}" },
-            placeholder = "Bus ${bus.id + 1}",
+            title = stringResource(R.string.mixer_rename_bus_title),
+            subtitle = stringResource(R.string.mixer_rename_bus_sub),
+            initialName = bus.name.ifBlank { defaultBusName },
+            placeholder = defaultBusName,
             takenNames = emptyList(),
             onConfirm = { store.renameBus(bus.id, it); renaming = false },
             onDismiss = { renaming = false },
@@ -403,7 +406,7 @@ private fun BusSettingsCard(
 private fun SendSlider(store: MixerStore, bus: MixBus, to: Int, label: String) {
     val level = bus.sends[to] ?: 0f
     LabSlider(
-        label = "Send to $label",
+        label = stringResource(R.string.mixer_send_to_fmt, label),
         valueText = "${(level * 100).roundToInt()}%",
         value = level,
         onValueChange = { store.setSend(bus.id, to, it) },
@@ -411,10 +414,11 @@ private fun SendSlider(store: MixerStore, bus: MixBus, to: Int, label: String) {
     )
 }
 
+@Composable
 internal fun busLabel(bus: MixBus): String = when {
-    bus.isMaster -> "Master"
+    bus.isMaster -> stringResource(R.string.mixer_master)
     bus.name.isNotBlank() -> bus.name
-    else -> "Bus ${bus.id + 1}"
+    else -> stringResource(R.string.mixer_bus_n, bus.id + 1)
 }
 
 internal fun busColor(bus: MixBus) = if (bus.isMaster) MasterColor else LabColors.node(bus.color)

@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.audio.mixer.MixerNative
 import com.darkxvenom.itune.audio.mixer.MixerState
 import com.darkxvenom.itune.audio.mixer.MixerStore
@@ -92,19 +94,19 @@ internal fun LiveprogEditorScreen(
                     true
                 }.getOrDefault(false)
             }
-            if (ok) Toast.makeText(context, "Script exported", Toast.LENGTH_SHORT).show()
+            if (ok) Toast.makeText(context, context.getString(R.string.mixer_script_exported), Toast.LENGTH_SHORT).show()
         }
     }
 
     AudioLabPage(
-        title = LabTitle("EEL2", "Liveprog", firstSize = 40.sp, secondSize = 54.sp, firstDim = true),
+        title = LabTitle(stringResource(R.string.lab_eel2_first), stringResource(R.string.lab_liveprog_second), firstSize = 40.sp, secondSize = 54.sp, firstDim = true),
         hasMiniPlayer = hasMiniPlayer,
         backLabel = backLabel,
-        subtitle = parsed.description.orEmpty().ifBlank { "REAL-TIME DSP SCRIPT EDITOR" },
+        subtitle = parsed.description.orEmpty().ifBlank { stringResource(R.string.mixer_liveprog_sub) },
         onBack = onBack,
     ) {
         if (slot == null) {
-            Text("Script slot no longer exists.", fontFamily = fontFamily, fontSize = 14.sp, color = LabColors.Secondary)
+            Text(stringResource(R.string.mixer_slot_gone), fontFamily = fontFamily, fontSize = 14.sp, color = LabColors.Secondary)
             return@AudioLabPage
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -118,13 +120,17 @@ internal fun LiveprogEditorScreen(
                     cursorBrush = SolidColor(LabColors.Primary),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
                     decorationBox = { field ->
-                        if (name.isEmpty()) Text("Script name", fontFamily = fontFamily, fontSize = 18.sp, color = LabColors.Faint)
+                        if (name.isEmpty()) Text(stringResource(R.string.mixer_script_name_hint), fontFamily = fontFamily, fontSize = 18.sp, color = LabColors.Faint)
                         field()
                     },
                 )
                 val knobCount = parsed.knobs.size
                 Text(
-                    if (knobCount == 0) "No knobs declared" else if (knobCount == 1) "1 knob found" else "$knobCount knobs found",
+                    when (knobCount) {
+                        0 -> stringResource(R.string.mixer_no_knobs)
+                        1 -> stringResource(R.string.mixer_one_knob)
+                        else -> stringResource(R.string.mixer_many_knobs, knobCount)
+                    },
                     fontFamily = fontFamily,
                     fontSize = 12.sp,
                     color = LabColors.Secondary,
@@ -138,7 +144,7 @@ internal fun LiveprogEditorScreen(
                 Spacer(Modifier.height(10.dp))
                 verdict?.let { result ->
                     Text(
-                        text = if (result.isEmpty()) "Script compiles cleanly." else "Compile error: ${result.removePrefix("compile:")}",
+                        text = if (result.isEmpty()) stringResource(R.string.mixer_script_compiles) else stringResource(R.string.mixer_compile_error, result.removePrefix("compile:")),
                         fontFamily = fontFamily,
                         fontSize = 13.sp,
                         color = if (result.isEmpty()) Color(0xFF8FD98B) else Color(0xFFF28B8B),
@@ -146,21 +152,21 @@ internal fun LiveprogEditorScreen(
                     )
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    LabTextAction("Check") {
+                    LabTextAction(stringResource(R.string.mixer_check_btn)) {
                         scope.launch {
                             verdict = withContext(Dispatchers.Default) {
                                 if (MixerNative.loaded) MixerNative.checkScript(text) else ""
                             }
                         }
                     }
-                    LabTextAction("Export") { saveFile.launch("${name.ifBlank { "liveprog" }}.eel") }
+                    LabTextAction(stringResource(R.string.mixer_export_btn)) { saveFile.launch("${name.ifBlank { "liveprog" }}.eel") }
                     Spacer(Modifier.weight(1f))
-                    LabTextAction("Apply", Icons.Rounded.Check, enabled = dirty) {
+                    LabTextAction(stringResource(R.string.mixer_apply_btn), Icons.Rounded.Check, enabled = dirty) {
                         store.setScript(uid, text, name.ifBlank { null })
                     }
                 }
                 if (dirty) {
-                    Text("Unapplied edits in buffer.", fontFamily = fontFamily, fontSize = 12.sp, color = LabColors.Secondary, modifier = Modifier.padding(horizontal = 6.dp))
+                    Text(stringResource(R.string.mixer_unapplied_edits), fontFamily = fontFamily, fontSize = 12.sp, color = LabColors.Secondary, modifier = Modifier.padding(horizontal = 6.dp))
                 }
             }
         }

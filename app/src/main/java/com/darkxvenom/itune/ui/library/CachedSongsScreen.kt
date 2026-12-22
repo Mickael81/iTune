@@ -102,15 +102,15 @@ import kotlinx.coroutines.withContext
 
 internal val LibraryIndigoAccent = Color(0xFF007AFF)
 
-internal enum class CachedSongsSection(val label: String) {
-    CACHE("Cache"),
-    DOWNLOADS("Downloads"),
+internal enum class CachedSongsSection(@param:androidx.annotation.StringRes val labelRes: Int) {
+    CACHE(R.string.lib_cache_tab),
+    DOWNLOADS(R.string.lib_downloads_tab),
 }
 
-internal enum class DownloadsSubSection(val label: String) {
-    SONGS("Songs"),
-    ALBUMS("Albums"),
-    PLAYLISTS("Playlists"),
+internal enum class DownloadsSubSection(@param:androidx.annotation.StringRes val labelRes: Int) {
+    SONGS(R.string.songs),
+    ALBUMS(R.string.ui_albums),
+    PLAYLISTS(R.string.ui_playlists),
 }
 
 private fun CachedMusicTrack.toSong(): Song {
@@ -273,10 +273,10 @@ fun CachedSongsScreen(
         else -> MusicCacheManager.formatStorageSize(downloadedSongs.sumOf { it.localFileSizeBytes ?: 0L })
     }
     val sectionTitle = when {
-        selectedSection == CachedSongsSection.CACHE -> "Downloaded & Cached"
-        isAlbumsMode -> "Downloaded Albums"
-        isPlaylistsMode -> "Downloaded Playlists"
-        else -> "Downloads"
+        selectedSection == CachedSongsSection.CACHE -> stringResource(R.string.ui_downloaded_cached)
+        isAlbumsMode -> stringResource(R.string.lib_dl_albums_title)
+        isPlaylistsMode -> stringResource(R.string.lib_dl_playlists_title)
+        else -> stringResource(R.string.ui_downloads)
     }
 
     val listState = controller.listStates.getOrPut(LibraryDestination.CACHED_SONGS) { LazyListState() }
@@ -332,7 +332,7 @@ fun CachedSongsScreen(
                 SegmentedSectionPicker(
                     options = CachedSongsSection.entries,
                     selected = selectedSection,
-                    labelOf = { it.label },
+                    labelOf = { stringResource(it.labelRes) },
                     onSelect = { controller.cachedSongsSection = it },
                 )
             }
@@ -342,7 +342,7 @@ fun CachedSongsScreen(
                     SegmentedSectionPicker(
                         options = DownloadsSubSection.entries,
                         selected = selectedDownloadsTab,
-                        labelOf = { it.label },
+                        labelOf = { stringResource(it.labelRes) },
                         onSelect = { controller.downloadsSubSection = it },
                     )
                 }
@@ -356,7 +356,7 @@ fun CachedSongsScreen(
                         songCount = sectionSongs.size,
                         totalStorageSize = sectionStorageSize,
                         limitText = if (selectedSection == CachedSongsSection.CACHE) {
-                            if (maxLimitMB > 0) "Limit: ${maxLimitMB}MB" else "Unlimited"
+                            if (maxLimitMB > 0) stringResource(R.string.lib_limit_mb_fmt, maxLimitMB) else stringResource(R.string.lib_unlimited)
                         } else {
                             if (settingsState.downloadedSongsPath.isBlank()) "Downloads/iTune" else settingsState.downloadedSongsPath
                         },
@@ -376,10 +376,10 @@ fun CachedSongsScreen(
                     autoFocus = controller.focusSearchNext,
                     onFocused = { controller.focusSearchNext = false },
                     placeholder = when {
-                        selectedSection == CachedSongsSection.CACHE -> "Filter cached songs, artists..."
-                        isAlbumsMode -> "Filter downloaded albums..."
-                        isPlaylistsMode -> "Filter downloaded playlists..."
-                        else -> "Filter downloads, artists..."
+                        selectedSection == CachedSongsSection.CACHE -> stringResource(R.string.lib_filter_cached)
+                        isAlbumsMode -> stringResource(R.string.lib_filter_dl_albums)
+                        isPlaylistsMode -> stringResource(R.string.lib_filter_dl_playlists)
+                        else -> stringResource(R.string.lib_filter_dl)
                     },
                 )
             }
@@ -400,18 +400,18 @@ fun CachedSongsScreen(
                     }
                 }
             } else if (isGroupedDownloadsMode) {
-                val nounSingular = if (isAlbumsMode) "album" else "playlist"
-                val nounPlural = if (isAlbumsMode) "albums" else "playlists"
+                val nounSingular = if (isAlbumsMode) stringResource(R.string.lib_noun_album_sg) else stringResource(R.string.lib_noun_playlist_sg)
+                val nounPlural = if (isAlbumsMode) stringResource(R.string.lib_noun_albums_pl) else stringResource(R.string.lib_noun_playlists_pl)
                 if (activeRawGroups.isEmpty()) {
                     item(key = "downloaded_groups_empty") {
                         Spacer(Modifier.height(14.dp))
                         LibraryGlassEmptyCard(
                             icon = if (isAlbumsMode) Icons.Rounded.Album else Icons.AutoMirrored.Rounded.QueueMusic,
-                            title = if (isAlbumsMode) "No Downloaded Albums Yet" else "No Downloaded Playlists Yet",
+                            title = if (isAlbumsMode) stringResource(R.string.lib_no_dl_albums) else stringResource(R.string.lib_no_dl_playlists),
                             subtitle = if (isAlbumsMode) {
-                                "Downloaded songs that belong to an album will appear grouped by their album here."
+                                stringResource(R.string.lib_no_dl_albums_sub)
                             } else {
-                                "Download songs from any playlist or download a whole playlist to access those offline tracks grouped by playlist here."
+                                stringResource(R.string.lib_no_dl_playlists_sub)
                             },
                             accent = LibraryIndigoAccent,
                             actionLabel = null,
@@ -423,10 +423,10 @@ fun CachedSongsScreen(
                         Spacer(Modifier.height(14.dp))
                         LibraryGlassEmptyCard(
                             icon = ITubeIcons.Search,
-                            title = "No Matches",
-                            subtitle = "No downloaded $nounPlural matched \"$query\".",
+                            title = stringResource(R.string.lib_no_matches),
+                            subtitle = stringResource(R.string.lib_no_dl_group_match, nounPlural, query),
                             accent = LibraryIndigoAccent,
-                            actionLabel = "Clear Filter",
+                            actionLabel = stringResource(R.string.lib_clear_filter),
                             onAction = { controller.searchQuery = "" },
                         )
                     }
@@ -441,16 +441,16 @@ fun CachedSongsScreen(
                         ) {
                             Text(
                                 text = if (query.isBlank()) {
-                                    if (isAlbumsMode) "Albums" else "Playlists"
+                                    if (isAlbumsMode) stringResource(R.string.ui_albums) else stringResource(R.string.ui_playlists)
                                 } else {
-                                    "Matches (${activeVisibleGroups.size})"
+                                    stringResource(R.string.lib_matches_hdr, activeVisibleGroups.size)
                                 },
                                 color = Color.White,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                text = "${activeVisibleGroups.size} ${if (activeVisibleGroups.size == 1) nounSingular else nounPlural} • $sectionStorageSize",
+                                text = stringResource(R.string.lib_dl_count_size_fmt, activeVisibleGroups.size, if (activeVisibleGroups.size == 1) nounSingular else nounPlural, sectionStorageSize),
                                 color = Color.White.copy(alpha = 0.52f),
                                 fontSize = 12.sp,
                             )
@@ -479,15 +479,15 @@ fun CachedSongsScreen(
                     Spacer(Modifier.height(14.dp))
                     LibraryGlassEmptyCard(
                         icon = if (selectedSection == CachedSongsSection.CACHE) SfIcons.Download else SfIcons.Download,
-                        title = if (selectedSection == CachedSongsSection.CACHE) "No Cached Songs Yet" else "No Downloads Yet",
+                        title = if (selectedSection == CachedSongsSection.CACHE) stringResource(R.string.lib_no_cached_yet) else stringResource(R.string.lib_no_dl_yet),
                         subtitle = if (selectedSection == CachedSongsSection.CACHE) {
-                            "Songs you stream in iTune are automatically cached here with high-resolution artwork for 100% offline playback."
+                            stringResource(R.string.lib_no_cached_sub)
                         } else {
                             val pathName = if (settingsState.downloadedSongsPath.isBlank()) "Downloads/iTune" else settingsState.downloadedSongsPath
-                            "Audio downloaded in iTune appears here from $pathName and can be played offline."
+                            stringResource(R.string.lib_no_dl_sub, pathName)
                         },
                         accent = LibraryIndigoAccent,
-                        actionLabel = if (selectedSection == CachedSongsSection.CACHE) "Explore Music" else null,
+                        actionLabel = if (selectedSection == CachedSongsSection.CACHE) stringResource(R.string.lib_explore_music) else null,
                         onAction = if (selectedSection == CachedSongsSection.CACHE) onExploreClick else null,
                     )
                 }
@@ -496,14 +496,14 @@ fun CachedSongsScreen(
                     Spacer(Modifier.height(14.dp))
                     LibraryGlassEmptyCard(
                         icon = ITubeIcons.Search,
-                        title = "No Matches",
+                        title = stringResource(R.string.lib_no_matches),
                         subtitle = if (selectedSection == CachedSongsSection.CACHE) {
-                            "No cached songs matched \"$query\"."
+                            stringResource(R.string.lib_no_cached_match, query)
                         } else {
-                            "No downloads matched \"$query\"."
+                            stringResource(R.string.lib_no_downloads_match, query)
                         },
                         accent = LibraryIndigoAccent,
-                        actionLabel = "Clear Filter",
+                        actionLabel = stringResource(R.string.lib_clear_filter),
                         onAction = { controller.searchQuery = "" },
                     )
                 }
@@ -518,8 +518,8 @@ fun CachedSongsScreen(
                     ) {
                         Text(
                             text = if (query.isBlank()) {
-                                if (selectedSection == CachedSongsSection.CACHE) "Cached Tracks" else "Downloaded Tracks"
-                            } else "Matches (${visibleSongs.size})",
+                                if (selectedSection == CachedSongsSection.CACHE) stringResource(R.string.lib_cached_tracks_hdr) else stringResource(R.string.lib_dl_tracks_hdr)
+                            } else stringResource(R.string.lib_matches_hdr, visibleSongs.size),
                             color = Color.White,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
@@ -545,7 +545,7 @@ fun CachedSongsScreen(
                         onMore = { controller.openSongMenu(song) },
                         onSwipeToQueue = {
                             MusicPlayerState.playNext(song.toMusicTrack())
-                            controller.showToast("Playing \"${song.title}\" next")
+                            controller.showToast(context.getString(R.string.lib_toast_playing_next, song.title))
                         },
                         rowBackground = Color.Transparent,
                         subtitleColor = Color.White.copy(alpha = 0.64f),
@@ -567,9 +567,9 @@ fun CachedSongsScreen(
 
     if (showClearDialog) {
         AppleConfirmDialog(
-            title = "Clear Cached Songs?",
-            message = "This will permanently remove all ${cachedTracks.size} offline audio songs (${MusicCacheManager.formatStorageSize(totalBytes)}) from your device storage.",
-            confirmLabel = "Clear All",
+            title = stringResource(R.string.lib_clear_cached_q),
+            message = stringResource(R.string.lib_clear_cached_msg, cachedTracks.size, MusicCacheManager.formatStorageSize(totalBytes)),
+            confirmLabel = stringResource(R.string.lib_clear_all),
             onDismiss = { showClearDialog = false },
             onConfirm = {
                 MusicCacheManager.clearAllCache()
@@ -669,11 +669,11 @@ private fun DownloadedPlaylistRow(
             )
             Spacer(Modifier.height(2.dp))
             val downloadedCount = playlist.songs.size
-            val countText = if (downloadedCount == 1) "1 downloaded song" else "$downloadedCount downloaded songs"
+            val countText = if (downloadedCount == 1) stringResource(R.string.lib_dl_song_one) else stringResource(R.string.lib_dl_song_many, downloadedCount)
             val sizeText = if (playlist.totalBytes > 0L) " • ${MusicCacheManager.formatStorageSize(playlist.totalBytes)}" else ""
             val metaText = when {
                 playlist.isAlbum && playlist.subtitle.isNotBlank() -> "${playlist.subtitle} • $countText$sizeText"
-                playlist.isWholePlaylistDownloaded -> "$countText$sizeText • Full Playlist"
+                playlist.isWholePlaylistDownloaded -> "$countText$sizeText" + stringResource(R.string.lib_full_playlist_suffix)
                 else -> "$countText$sizeText"
             }
             Text(

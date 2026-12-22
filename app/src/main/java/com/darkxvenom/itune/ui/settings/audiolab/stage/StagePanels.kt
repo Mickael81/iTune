@@ -42,11 +42,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.media3.common.util.UnstableApi
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.audio.AudioEngineManager
 import com.darkxvenom.itune.audio.stage.StageBox
 import com.darkxvenom.itune.audio.stage.StageListener
@@ -87,8 +89,8 @@ internal fun StageCard(
         },
         header = {
             LabToggleRow(
-                title = "3D Sims",
-                subtitle = if (stage.enabled) "MIT KEMAR HRTF · ${stage.objects.size} sources" else null,
+                title = stringResource(R.string.lab_3d_sims),
+                subtitle = if (stage.enabled) stringResource(R.string.stage_mit_sources, stage.objects.size) else null,
                 checked = stage.enabled,
                 onCheckedChange = { on -> AudioEngineManager.updateStage { it.copy(enabled = on) } },
             )
@@ -98,7 +100,7 @@ internal fun StageCard(
         footer = {
             Row(Modifier.fillMaxWidth()) {
                 Spacer(Modifier.weight(1f))
-                LabTextAction("Open the room", Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpen)
+                LabTextAction(stringResource(R.string.stage_open_room), Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpen)
             }
         },
     )
@@ -140,7 +142,7 @@ internal fun StageControlsCard(
     val enabled by remember { derivedStateOf { stage.value.enabled } }
     LabCard(padding = 14.dp) {
         LabToggleRow(
-            title = "3D Sims",
+            title = stringResource(R.string.lab_3d_sims),
             checked = enabled,
             onCheckedChange = { on -> AudioEngineManager.updateStage { it.copy(enabled = on) } },
         )
@@ -160,7 +162,7 @@ private fun SourceChips(stage: State<StageSettings>, selected: Int?, onSelect: (
     val objects by remember { derivedStateOf { stage.value.objects.map { it.id to it.source } } }
     val labels = remember(objects) { stageLabelsOf(objects) }
     val chips = objects.map { (id, source) -> LabChip(id.toString(), labels.getValue(id), stageSourceColor(source)) } +
-        LabChip(YouKey, "You", Color.White)
+        LabChip(YouKey, stringResource(R.string.stage_you_chip), Color.White)
     LabChips(
         chips = chips,
         selectedKey = when (selected) {
@@ -184,27 +186,27 @@ private fun ObjectControls(stage: State<StageSettings>, id: Int) {
     fun change(transform: (StageObject) -> StageObject) = AudioEngineManager.updateStageObject(id, transform)
 
     LabPanel {
-        LabSlider("Left to right", sideText(o.x, box), o.x, { v -> change { it.copy(x = v) } }, -1f..1f)
-        LabSlider("Height", heightText(o.y, box), o.y, { v -> change { it.copy(y = v) } }, 0f..1f)
-        LabSlider("Back to front", depthText(o.z, box), o.z, { v -> change { it.copy(z = v) } }, -1f..1f)
+        LabSlider(stringResource(R.string.stage_left_to_right), sideText(o.x, box), o.x, { v -> change { it.copy(x = v) } }, -1f..1f)
+        LabSlider(stringResource(R.string.stage_height), heightText(o.y, box), o.y, { v -> change { it.copy(y = v) } }, 0f..1f)
+        LabSlider(stringResource(R.string.stage_back_to_front), depthText(o.z, box), o.z, { v -> change { it.copy(z = v) } }, -1f..1f)
         LabSlider(
-            "Level",
+            stringResource(R.string.stage_level),
             dbText(o.levelDb),
             o.levelDb,
             { v -> change { it.copy(levelDb = (v * 2).roundToInt() / 2f) } },
             -24f..6f,
         )
         if (o.source == StageSource.Ambience) {
-            LabSlider("Width", "${(o.width * 100).roundToInt()}%", o.width, { v -> change { it.copy(width = v) } }, 0f..1f)
+            LabSlider(stringResource(R.string.stage_width), "${(o.width * 100).roundToInt()}%", o.width, { v -> change { it.copy(width = v) } }, 0f..1f)
         }
     }
     Spacer(Modifier.height(10.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StagePill("Mute", o.muted) { change { it.copy(muted = !it.muted) } }
-        StagePill("Solo", o.solo) { change { it.copy(solo = !it.solo) } }
+        StagePill(stringResource(R.string.stage_mute), o.muted) { change { it.copy(muted = !it.muted) } }
+        StagePill(stringResource(R.string.stage_solo), o.solo) { change { it.copy(solo = !it.solo) } }
         Spacer(Modifier.weight(1f))
         if (removable) {
-            LabTextAction("Remove", Icons.Rounded.Delete) { AudioEngineManager.removeStageObject(id) }
+            LabTextAction(stringResource(R.string.ui_remove), Icons.Rounded.Delete) { AudioEngineManager.removeStageObject(id) }
         }
     }
 }
@@ -217,11 +219,11 @@ private fun ListenerControls(stage: State<StageSettings>) {
     fun change(transform: (StageListener) -> StageListener) = AudioEngineManager.updateStageListener(transform)
 
     LabPanel {
-        LabSlider("Left to right", sideText(listener.x, box), listener.x, { v -> change { it.copy(x = v) } }, -1f..1f)
-        LabSlider("Height", heightText(listener.y, box), listener.y, { v -> change { it.copy(y = v) } }, 0f..1f)
-        LabSlider("Back to front", depthText(listener.z, box), listener.z, { v -> change { it.copy(z = v) } }, -1f..1f)
+        LabSlider(stringResource(R.string.stage_left_to_right), sideText(listener.x, box), listener.x, { v -> change { it.copy(x = v) } }, -1f..1f)
+        LabSlider(stringResource(R.string.stage_height), heightText(listener.y, box), listener.y, { v -> change { it.copy(y = v) } }, 0f..1f)
+        LabSlider(stringResource(R.string.stage_back_to_front), depthText(listener.z, box), listener.z, { v -> change { it.copy(z = v) } }, -1f..1f)
         LabSlider(
-            "Facing",
+            stringResource(R.string.stage_facing),
             facingText(listener.yaw),
             listener.yaw,
             { v -> change { it.copy(yaw = v.roundToInt().toFloat()) } },
@@ -270,7 +272,7 @@ internal fun StageAddDialog(
                 .border(0.8.dp, Color.White.copy(alpha = 0.14f), cardShape)
                 .padding(16.dp),
         ) {
-            LabSectionLabel("Add to the room")
+            LabSectionLabel(stringResource(R.string.stage_add_to_room))
             Spacer(Modifier.height(6.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (source in StageSource.entries) {
@@ -304,7 +306,7 @@ internal fun StageAddDialog(
                                 color = if (full) LabColors.Faint else LabColors.Primary,
                             )
                             Text(
-                                if (full) "All ${StageNative.Copies} in the room" else "$count of ${StageNative.Copies} in the room",
+                                if (full) stringResource(R.string.stage_all_in_room, StageNative.Copies) else stringResource(R.string.stage_some_in_room, count, StageNative.Copies),
                                 fontFamily = fontFamily,
                                 fontSize = 12.sp,
                                 color = LabColors.Secondary,
@@ -319,32 +321,36 @@ internal fun StageAddDialog(
 
 private fun meters(value: Float) = String.format("%.1f", value)
 
+@Composable
 private fun sideText(x: Float, box: StageBox): String {
     val m = x * box.width / 2f
     return when {
-        abs(m) < 0.05f -> "Middle"
-        m < 0 -> "${meters(-m)} m left"
-        else -> "${meters(m)} m right"
+        abs(m) < 0.05f -> stringResource(R.string.stage_middle)
+        m < 0 -> stringResource(R.string.stage_m_left, meters(-m))
+        else -> stringResource(R.string.stage_m_right, meters(m))
     }
 }
 
-private fun heightText(y: Float, box: StageBox): String = "${meters(y * box.height)} m up"
+@Composable
+private fun heightText(y: Float, box: StageBox): String = stringResource(R.string.stage_m_up, meters(y * box.height))
 
+@Composable
 private fun depthText(z: Float, box: StageBox): String {
     val m = z * box.depth / 2f
     return when {
-        abs(m) < 0.05f -> "Middle"
-        m < 0 -> "${meters(-m)} m to back"
-        else -> "${meters(m)} m to front"
+        abs(m) < 0.05f -> stringResource(R.string.stage_middle)
+        m < 0 -> stringResource(R.string.stage_m_back, meters(-m))
+        else -> stringResource(R.string.stage_m_front, meters(m))
     }
 }
 
+@Composable
 private fun facingText(yaw: Float): String {
     val deg = yaw.roundToInt()
     return when {
-        deg == 0 -> "Straight ahead"
-        deg < 0 -> "${-deg}° left"
-        else -> "$deg° right"
+        deg == 0 -> stringResource(R.string.stage_straight_ahead)
+        deg < 0 -> stringResource(R.string.stage_deg_left, -deg)
+        else -> stringResource(R.string.stage_deg_right, deg)
     }
 }
 

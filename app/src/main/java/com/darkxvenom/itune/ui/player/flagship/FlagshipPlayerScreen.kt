@@ -82,6 +82,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -892,7 +893,7 @@ fun FlagshipPlayerScreen(
                             .flagshipTrailingFade(0.14f),
                     ) {
                         Text(
-                            text = track.title.ifBlank { "No Title" },
+                            text = track.title.ifBlank { stringResource(R.string.player_no_title) },
                             color = Color.White,
                             fontFamily = SFProDisplay,
                             fontWeight = FontWeight.SemiBold,
@@ -1289,7 +1290,7 @@ fun FlagshipPlayerScreen(
                                 iconRes = R.drawable.flagship_expand_less,
                                 tint = Color.White,
                                 containerColor = if (expandMenuOpen) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.14f),
-                                contentDescription = "Track actions",
+                                contentDescription = stringResource(R.string.menu_track_actions),
                                 modifier = Modifier
                                     .onGloballyPositioned { chevronBounds = it.boundsInWindow() }
                                     .graphicsLayer { alpha = if (expandMenuOpen) 0f else 1f },
@@ -1303,7 +1304,7 @@ fun FlagshipPlayerScreen(
                                     iconRes = R.drawable.flagship_shuffle,
                                     tint = if (shuffleEnabled) Color.Black else Color.White,
                                     containerColor = if (shuffleEnabled) Color.White else Color.White.copy(alpha = 0.14f),
-                                    contentDescription = "Shuffle",
+                                    contentDescription = stringResource(R.string.shuffle),
                                     onClick = {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         MusicPlayerState.toggleShuffle()
@@ -1313,7 +1314,7 @@ fun FlagshipPlayerScreen(
                                     iconRes = R.drawable.flagship_all_inclusive,
                                     tint = if (endlessEnabled) Color.Black else Color.White,
                                     containerColor = if (endlessEnabled) Color.White else Color.White.copy(alpha = 0.14f),
-                                    contentDescription = "Autoplay",
+                                    contentDescription = stringResource(R.string.queue_autoplay),
                                     onClick = {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         MusicPlayerState.toggleEndlessQueue()
@@ -1324,7 +1325,7 @@ fun FlagshipPlayerScreen(
                                     iconRes = if (isFavorite) R.drawable.flagship_heart else R.drawable.flagship_heart_outline,
                                     tint = if (isFavorite) Color(0xFFFF375F) else Color.White,
                                     containerColor = Color.White.copy(alpha = 0.14f),
-                                    contentDescription = if (isFavorite) "Remove favorite" else "Favorite",
+                                    contentDescription = stringResource(if (isFavorite) R.string.menu_remove_favorite else R.string.menu_favorite),
                                     onClick = {
                                         view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                                         MusicPlayerState.toggleFavorite(track)
@@ -1586,7 +1587,7 @@ fun FlagshipSelectorPreviewCard(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = track?.title?.ifBlank { "No Title" } ?: "Not Playing",
+                            text = track?.title?.ifBlank { stringResource(R.string.player_no_title) } ?: stringResource(R.string.player_not_playing),
                             color = Color.White,
                             fontFamily = SFProDisplay,
                             fontWeight = FontWeight.Bold,
@@ -1889,7 +1890,7 @@ fun FlagshipSelectorPreviewCard(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
-                                            text = "Output",
+                                            text = stringResource(R.string.player_output_pill),
                                             color = Color.White.copy(alpha = 0.85f),
                                             fontFamily = SFProDisplay,
                                             fontSize = 9.sp,

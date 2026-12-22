@@ -314,7 +314,7 @@ fun LibraryPlaylistsScreen(
     LibraryFrostedScreenScaffold(
         controller = controller,
         artworkUrls = emptyList(),
-        scrolledTitle = "Playlists",
+        scrolledTitle = stringResource(R.string.ui_playlists),
         isScrolled = isScrolled,
         hasMiniPlayer = hasMiniPlayer,
         fallbackAccent = LibraryCrimsonAccent,
@@ -329,7 +329,7 @@ fun LibraryPlaylistsScreen(
                         LibraryTopMenuRequest(
                             destination = LibraryDestination.PLAYLISTS,
                             songs = likedSongsList,
-                            stationLabel = "Playlists",
+                            stationLabel = context.getString(R.string.ui_playlists),
                             showSort = false,
                         ),
                     )
@@ -471,9 +471,9 @@ fun LibraryPlaylistsScreen(
                     Spacer(Modifier.height(6.dp))
                     LibraryGlassEmptyCard(
                         icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                        title = "No Playlists Yet",
-                        subtitle = "Tap + New or the top-right ⋯ menu to create a custom playlist, or save playlists from Search.",
-                        actionLabel = "Create Playlist",
+                        title = stringResource(R.string.lib_no_playlists_yet),
+                        subtitle = stringResource(R.string.lib_no_playlists_sub),
+                        actionLabel = stringResource(R.string.lib_create_playlist),
                         actionModifier = Modifier.menuAnchor(),
                         onAction = { controller.openCreatePlaylistPopover() },
                     )
@@ -482,9 +482,9 @@ fun LibraryPlaylistsScreen(
                 item(span = { GridItemSpan(2) }, key = "playlists_no_match") {
                     LibraryGlassEmptyCard(
                         icon = ITubeIcons.Search,
-                        title = "No Playlists Found",
-                        subtitle = "No playlists matched \"$query\".",
-                        actionLabel = "Clear Filter",
+                        title = stringResource(R.string.lib_no_playlists_found),
+                        subtitle = stringResource(R.string.lib_no_playlists_match, query),
+                        actionLabel = stringResource(R.string.lib_clear_filter),
                         onAction = { controller.searchQuery = "" },
                     )
                 }
@@ -516,10 +516,12 @@ fun LibraryArtistsScreen(
         }
     }
 
+    val artistsLabel = stringResource(R.string.ui_artists)
+
     LibraryFrostedScreenScaffold(
         controller = controller,
         artworkUrls = emptyList(),
-        scrolledTitle = "Artists",
+        scrolledTitle = artistsLabel,
         isScrolled = isScrolled,
         hasMiniPlayer = hasMiniPlayer,
         fallbackAccent = Color(0xFF9C6BFF),
@@ -534,7 +536,7 @@ fun LibraryArtistsScreen(
                         LibraryTopMenuRequest(
                             destination = LibraryDestination.ARTISTS,
                             songs = emptyList(),
-                            stationLabel = "Artists",
+                            stationLabel = artistsLabel,
                             showSort = false,
                         ),
                     )
@@ -556,8 +558,8 @@ fun LibraryArtistsScreen(
             item(key = "artists_header") {
                 Column {
                     LibraryScreenTitleHeader(
-                        title = "Artists",
-                        countText = if (artists.size == 1) "1 Favorite Artist" else "${artists.size} Favorite Artists",
+                        title = artistsLabel,
+                        countText = if (artists.size == 1) stringResource(R.string.lib_fav_artist_one) else stringResource(R.string.lib_fav_artist_many, artists.size),
                     )
                     LibraryFilterBar(
                         visible = controller.searchOpen,
@@ -566,7 +568,7 @@ fun LibraryArtistsScreen(
                         onClose = controller::toggleSearch,
                         autoFocus = controller.focusSearchNext,
                         onFocused = { controller.focusSearchNext = false },
-                        placeholder = "Filter favorite artists...",
+                        placeholder = stringResource(R.string.lib_filter_artists_hint),
                     )
                 }
             }
@@ -576,10 +578,10 @@ fun LibraryArtistsScreen(
                     Spacer(Modifier.height(10.dp))
                     LibraryGlassEmptyCard(
                         icon = Icons.Rounded.Person,
-                        title = "No Favorite Artists Yet",
-                        subtitle = "Subscribe or star any artist from Search or an Artist page to build your frosted artist roster.",
+                        title = stringResource(R.string.lib_no_fav_artists),
+                        subtitle = stringResource(R.string.lib_no_fav_artists_sub),
                         accent = Color(0xFF9C6BFF),
-                        actionLabel = "Explore Artists",
+                        actionLabel = stringResource(R.string.lib_explore_artists),
                         onAction = onExploreClick,
                     )
                 }
@@ -587,10 +589,10 @@ fun LibraryArtistsScreen(
                 item(key = "artists_no_match") {
                     LibraryGlassEmptyCard(
                         icon = ITubeIcons.Search,
-                        title = "No Artists Found",
-                        subtitle = "No favorite artists matched \"$query\".",
+                        title = stringResource(R.string.lib_no_artists_found),
+                        subtitle = stringResource(R.string.lib_no_artists_match, query),
                         accent = Color(0xFF9C6BFF),
-                        actionLabel = "Clear Filter",
+                        actionLabel = stringResource(R.string.lib_clear_filter),
                         onAction = { controller.searchQuery = "" },
                     )
                 }
@@ -639,10 +641,12 @@ fun LibraryAlbumsScreen(
         }
     }
 
+    val albumsLabel = stringResource(R.string.ui_albums)
+
     LibraryFrostedScreenScaffold(
         controller = controller,
         artworkUrls = emptyList(),
-        scrolledTitle = "Albums",
+        scrolledTitle = albumsLabel,
         isScrolled = isScrolled,
         hasMiniPlayer = hasMiniPlayer,
         fallbackAccent = Color(0xFFFF6D42),
@@ -657,7 +661,7 @@ fun LibraryAlbumsScreen(
                         LibraryTopMenuRequest(
                             destination = LibraryDestination.ALBUMS,
                             songs = emptyList(),
-                            stationLabel = "Albums",
+                            stationLabel = albumsLabel,
                             showSort = false,
                         ),
                     )
@@ -698,7 +702,7 @@ fun LibraryAlbumsScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             LibraryGlassPillButton(
                                 icon = ITubeIcons.Play,
-                                label = "Play Top Album",
+                                label = stringResource(R.string.lib_play_top_album),
                                 onClick = {
                                     val first = filteredAlbums.first()
                                     controller.withCollectionSongs(first) { list ->
@@ -711,7 +715,7 @@ fun LibraryAlbumsScreen(
                             )
                             LibraryGlassPillButton(
                                 icon = ITubeIcons.Shuffle,
-                                label = "Shuffle Pick",
+                                label = stringResource(R.string.lib_shuffle_pick),
                                 onClick = {
                                     val pick = filteredAlbums.random()
                                     controller.withCollectionSongs(pick) { list ->
@@ -732,10 +736,10 @@ fun LibraryAlbumsScreen(
                     Spacer(Modifier.height(10.dp))
                     LibraryGlassEmptyCard(
                         icon = Icons.Rounded.Album,
-                        title = "No Added Albums Yet",
-                        subtitle = "Save any album from Search or an Artist page with Add to Library and browse them in blurred Liquid Glass.",
+                        title = stringResource(R.string.lib_no_albums_yet),
+                        subtitle = stringResource(R.string.lib_no_albums_sub),
                         accent = Color(0xFFFF6D42),
-                        actionLabel = "Browse Albums",
+                        actionLabel = stringResource(R.string.lib_browse_albums),
                         onAction = onExploreClick,
                     )
                 }
@@ -743,10 +747,10 @@ fun LibraryAlbumsScreen(
                 item(span = { GridItemSpan(2) }, key = "albums_no_match") {
                     LibraryGlassEmptyCard(
                         icon = ITubeIcons.Search,
-                        title = "No Albums Found",
-                        subtitle = "No added albums matched \"$query\".",
+                        title = stringResource(R.string.lib_no_albums_found),
+                        subtitle = stringResource(R.string.lib_no_albums_match, query),
                         accent = Color(0xFFFF6D42),
-                        actionLabel = "Clear Filter",
+                        actionLabel = stringResource(R.string.lib_clear_filter),
                         onAction = { controller.searchQuery = "" },
                     )
                 }
@@ -830,7 +834,7 @@ fun LibrarySongsScreen(
     LibraryFrostedScreenScaffold(
         controller = controller,
         artworkUrls = backdropArts,
-        scrolledTitle = "Songs",
+        scrolledTitle = stringResource(R.string.songs),
         isScrolled = isScrolled,
         hasMiniPlayer = hasMiniPlayer,
         fallbackAccent = LibraryCrimsonAccent,
@@ -844,7 +848,7 @@ fun LibrarySongsScreen(
                         LibraryTopMenuRequest(
                             destination = LibraryDestination.SONGS,
                             songs = visibleSongs.ifEmpty { allSongs },
-                            stationLabel = "Library Songs",
+                            stationLabel = context.getString(R.string.lib_library_songs_station),
                             showSort = allSongs.isNotEmpty(),
                         ),
                     )
@@ -863,11 +867,11 @@ fun LibrarySongsScreen(
             item(key = "songs_header") {
                 Column(Modifier.padding(horizontal = 16.dp)) {
                     LibraryScreenTitleHeader(
-                        title = "Songs",
+                        title = stringResource(R.string.songs),
                         countText = if (ytAccount.isSignedIn) {
-                            "${allSongs.size} Tracks • YouTube Music History"
+                            stringResource(R.string.lib_songs_tracks_ytm, allSongs.size)
                         } else {
-                            "${allSongs.size} Library Tracks"
+                            stringResource(R.string.lib_songs_tracks_local, allSongs.size)
                         },
                     )
                     LibraryFilterBar(
@@ -877,7 +881,7 @@ fun LibrarySongsScreen(
                         onClose = controller::toggleSearch,
                         autoFocus = controller.focusSearchNext,
                         onFocused = { controller.focusSearchNext = false },
-                        placeholder = "Filter library songs...",
+                        placeholder = stringResource(R.string.lib_filter_songs_hint),
                     )
                     if (visibleSongs.isNotEmpty()) {
                         Spacer(Modifier.height(10.dp))
@@ -903,8 +907,8 @@ fun LibrarySongsScreen(
                             )
                             LibraryGlassPillButton(
                                 icon = SfIcons.Radio,
-                                label = "Radio",
-                                onClick = { controller.startRadioFromSongs(visibleSongs, "Library Songs") },
+                                label = stringResource(R.string.radio),
+                                onClick = { controller.startRadioFromSongs(visibleSongs, context.getString(R.string.lib_library_songs_station)) },
                                 filled = false,
                                 accentTint = LibraryCrimsonAccent,
                                 height = 46.dp,
@@ -920,9 +924,9 @@ fun LibrarySongsScreen(
                 item(key = "songs_empty") {
                     LibraryGlassEmptyCard(
                         icon = SfIcons.MusicNote,
-                        title = "Your Library Is Quiet",
-                        subtitle = "Like tracks or play songs across iTube to build your frosted Liquid Glass song collection.",
-                        actionLabel = "Explore Music",
+                        title = stringResource(R.string.lib_quiet_title),
+                        subtitle = stringResource(R.string.lib_quiet_sub),
+                        actionLabel = stringResource(R.string.lib_explore_music),
                         onAction = onExploreClick,
                     )
                 }
@@ -930,9 +934,9 @@ fun LibrarySongsScreen(
                 item(key = "songs_no_match") {
                     LibraryGlassEmptyCard(
                         icon = ITubeIcons.Search,
-                        title = "No Songs Found",
-                        subtitle = "No library songs matched \"$query\".",
-                        actionLabel = "Clear Filter",
+                        title = stringResource(R.string.lib_no_songs_found),
+                        subtitle = stringResource(R.string.lib_no_songs_match, query),
+                        actionLabel = stringResource(R.string.lib_clear_filter),
                         onAction = { controller.searchQuery = "" },
                     )
                 }
@@ -949,7 +953,7 @@ fun LibrarySongsScreen(
                         onMore = { controller.openSongMenu(song) },
                         onSwipeToQueue = {
                             MusicPlayerState.playNext(song.toMusicTrack())
-                            controller.showToast("Playing \"${song.title}\" next")
+                            controller.showToast(context.getString(R.string.lib_toast_playing_next, song.title))
                         },
                         rowBackground = Color.Transparent,
                         subtitleColor = Color.White.copy(alpha = 0.64f),
@@ -1094,10 +1098,10 @@ private fun LibraryCollectionGlassCard(
                 )
             }
             val fallbackType = when (entry.type) {
-                BrowseType.PLAYLIST -> "Playlist"
-                BrowseType.ALBUM -> "Album"
-                BrowseType.ARTIST -> "Artist"
-                BrowseType.OTHER -> "Collection"
+                BrowseType.PLAYLIST -> stringResource(R.string.ui_playlist)
+                BrowseType.ALBUM -> stringResource(R.string.ui_album)
+                BrowseType.ARTIST -> stringResource(R.string.ui_artist)
+                BrowseType.OTHER -> stringResource(R.string.ui_collection)
             }
             Text(
                 text = entry.subtitle.ifBlank { fallbackType },
@@ -1169,7 +1173,7 @@ private fun LibraryArtistGlassRow(
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = entry.subtitle.ifBlank { "Favorite Artist" },
+                    text = entry.subtitle.ifBlank { stringResource(R.string.lib_fav_artist) },
                     color = Color.White.copy(alpha = 0.64f),
                     fontSize = 13.sp,
                     maxLines = 1,
@@ -1257,12 +1261,12 @@ fun UserPlaylistDetailScreen(
                     val countAfter = updatedPl?.songs?.size ?: countBefore
                     val newSongs = (countAfter - countBefore).coerceAtLeast(0)
                     if (newSongs > 0) {
-                        controller.showToast("$newSongs new ${if (newSongs == 1) "song" else "songs"} added")
+                        controller.showToast(context.getString(if (newSongs == 1) R.string.lib_new_songs_added_one else R.string.lib_new_songs_added_many, newSongs))
                     } else {
-                        controller.showToast("Playlist is up to date")
+                        controller.showToast(context.getString(R.string.lib_playlist_up_to_date))
                     }
                 } catch (e: Exception) {
-                    controller.showToast("Failed to refresh playlist")
+                    controller.showToast(context.getString(R.string.lib_playlist_refresh_fail))
                 } finally {
                     isRefreshing = false
                 }
@@ -1285,9 +1289,9 @@ fun UserPlaylistDetailScreen(
     val sort = controller.songSort
     val playlistSubtitle = when {
         playlist == null -> ""
-        playlist.isSpotifyAccount -> if (playlist.isPublic) "Spotify Playlist • Public" else "Spotify Playlist"
-        playlist.isGoogleAccount -> if (playlist.isPublic) "YouTube Music • Public" else "YouTube Music"
-        else -> "Local Playlist"
+        playlist.isSpotifyAccount -> stringResource(if (playlist.isPublic) R.string.lib_pl_spotify_pub else R.string.lib_pl_spotify)
+        playlist.isGoogleAccount -> stringResource(if (playlist.isPublic) R.string.lib_pl_ytm_pub else R.string.lib_pl_ytm)
+        else -> stringResource(R.string.lib_pl_local)
     }
     val sortedSongs = remember(playlist?.id, playlist?.name, playlist?.leadArtwork, playlistSubtitle, rawMeta, sort) {
         val origin = playlist?.let {
@@ -1319,7 +1323,7 @@ fun UserPlaylistDetailScreen(
         LibraryFrostedScreenScaffold(
             controller = controller,
             artworkUrls = emptyList(),
-            scrolledTitle = "Playlist",
+            scrolledTitle = stringResource(R.string.ui_playlist),
             isScrolled = false,
             hasMiniPlayer = hasMiniPlayer,
             amoledDark = true,
@@ -1335,7 +1339,7 @@ fun UserPlaylistDetailScreen(
                     icon = Icons.AutoMirrored.Rounded.QueueMusic,
                     title = stringResource(R.string.playlist_removed),
                     subtitle = stringResource(R.string.playlist_no_longer_available),
-                    actionLabel = "Back to Playlists",
+                    actionLabel = stringResource(R.string.lib_back_to_playlists),
                     onAction = onBack,
                 )
             }
@@ -1395,7 +1399,7 @@ fun UserPlaylistDetailScreen(
                             if (tapped != null && SpotifyLibrarySyncManager.isUnresolvedSpotifyTrackId(tapped.videoId)) {
                                 val meta = rawMeta.firstOrNull { it.id == tapped.videoId }
                                 if (meta != null) {
-                                    controller.showToast("Loading \"${meta.title}\"…")
+                                    controller.showToast(context.getString(R.string.lib_loading_track, meta.title))
                                     scope.launch {
                                         val resolved = SpotifyLibrarySyncManager.resolveSingleTrackOnDemand(meta)
                                         if (resolved != null) {
@@ -1412,7 +1416,7 @@ fun UserPlaylistDetailScreen(
                                             MusicPlayerState.play(resolved, playableQueue, expandPlayer = true)
                                             if (targetIdx < 0) Unit
                                         } else {
-                                            controller.showToast("Couldn't find \"${meta.title}\" to play")
+                                            controller.showToast(context.getString(R.string.lib_not_found_track, meta.title))
                                         }
                                     }
                                 }
@@ -1427,7 +1431,7 @@ fun UserPlaylistDetailScreen(
                         onSongLongPress = { song -> controller.openSongMenu(song) },
                         onSongSwipe = { song ->
                             MusicPlayerState.playNext(song.toMusicTrack())
-                            controller.showToast("Playing \"${song.title}\" next")
+                            controller.showToast(context.getString(R.string.lib_toast_playing_next, song.title))
                         },
                         onShuffle = { queue ->
                             controller.playSongs(
@@ -1449,7 +1453,7 @@ fun UserPlaylistDetailScreen(
                             controller.openDetail(
                                 browseId = artistId,
                                 title = artistName,
-                                subtitle = "Artist",
+                                subtitle = context.getString(R.string.ui_artist),
                                 thumbnailUrl = null,
                                 type = BrowseType.ARTIST,
                             )
@@ -1477,8 +1481,8 @@ fun UserPlaylistDetailScreen(
                                 LibraryGlassEmptyCard(
                                     icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
                                     title = stringResource(R.string.empty_playlist),
-                                    subtitle = "Open \u22EE on any song in Search, Artist pages, Album pages, or Library and tap Add to Playlist to populate this playlist.",
-                                    actionLabel = "Add Songs from Search",
+                                    subtitle = stringResource(R.string.lib_pl_empty_sub),
+                                    actionLabel = stringResource(R.string.lib_add_songs_search),
                                     onAction = onExploreClick,
                                 )
                             }
@@ -1619,19 +1623,25 @@ private fun UserPlaylistGlassCard(
                     modifier = Modifier.weight(1f, fill = false),
                 )
             }
+            val spotifyLabel = stringResource(R.string.ui_spotify)
+            val tagPublic = stringResource(R.string.lib_tag_public)
+            val tagGoogle = stringResource(R.string.lib_tag_google)
+            val tagSpotify = stringResource(R.string.lib_tag_spotify)
+            val tagLocal = stringResource(R.string.lib_tag_local)
+            val songsCountText = if (playlist.songs.size == 1) stringResource(R.string.lib_one_song) else stringResource(R.string.lib_many_songs, playlist.songs.size)
             val subText = buildString {
                 if (playlist.isSpotifyAccount && playlist.songs.isEmpty()) {
-                    append("Spotify")
-                    if (playlist.isPublic) append(" • Public")
+                    append(spotifyLabel)
+                    if (playlist.isPublic) append(tagPublic)
                 } else {
-                    append(if (playlist.songs.size == 1) "1 song" else "${playlist.songs.size} songs")
+                    append(songsCountText)
                     when {
-                        playlist.isGoogleAccount -> append(" • Google")
-                        playlist.isSpotifyAccount -> append(" • Spotify")
-                        else -> append(" • Local")
+                        playlist.isGoogleAccount -> append(tagGoogle)
+                        playlist.isSpotifyAccount -> append(tagSpotify)
+                        else -> append(tagLocal)
                     }
                     if (playlist.isPublic && (playlist.isGoogleAccount || playlist.isSpotifyAccount)) {
-                        append(" • Public")
+                        append(tagPublic)
                     }
                 }
             }
@@ -1681,7 +1691,7 @@ private fun DownloadedPlaylistDetailScreen(
         LibraryFrostedScreenScaffold(
             controller = controller,
             artworkUrls = emptyList(),
-            scrolledTitle = "Playlist",
+            scrolledTitle = stringResource(R.string.ui_playlist),
             isScrolled = false,
             hasMiniPlayer = hasMiniPlayer,
             amoledDark = true,
@@ -1697,7 +1707,7 @@ private fun DownloadedPlaylistDetailScreen(
                     icon = Icons.AutoMirrored.Rounded.QueueMusic,
                     title = stringResource(R.string.playlist_removed),
                     subtitle = stringResource(R.string.playlist_no_longer_available),
-                    actionLabel = "Back to Downloads",
+                    actionLabel = stringResource(R.string.lib_back_to_downloads),
                     onAction = onBack,
                 )
             }
@@ -1730,14 +1740,16 @@ private fun DownloadedPlaylistDetailScreen(
         bottom = (if (hasMiniPlayer) 180.dp else 110.dp) + navBottomDp,
     )
 
+    val dlTypeLabel = stringResource(if (activePlaylist.isAlbum) R.string.lib_dl_album else R.string.lib_dl_short)
+    val fullPlSuffix = stringResource(R.string.lib_full_playlist_suffix)
     val subtitleText = buildString {
         if (activePlaylist.subtitle.isNotBlank()) {
             append(activePlaylist.subtitle)
             append(" • ")
         }
-        append(if (activePlaylist.isAlbum) "Downloaded Album" else "Downloaded")
+        append(dlTypeLabel)
         if (!activePlaylist.isAlbum && activePlaylist.isWholePlaylistDownloaded) {
-            append(" • Full Playlist")
+            append(fullPlSuffix)
         }
     }
 
@@ -1784,7 +1796,7 @@ private fun DownloadedPlaylistDetailScreen(
                         onSongLongPress = { song -> controller.openSongMenu(song) },
                         onSongSwipe = { song ->
                             MusicPlayerState.playNext(song.toMusicTrack())
-                            controller.showToast("Playing \"${song.title}\" next")
+                            controller.showToast(context.getString(R.string.lib_toast_playing_next, song.title))
                         },
                         onShuffle = { queue -> controller.playSongs(queue, 0, shuffle = true) },
                         onSectionItemClick = {},
@@ -1792,7 +1804,7 @@ private fun DownloadedPlaylistDetailScreen(
                             controller.openDetail(
                                 browseId = artistId,
                                 title = artistName,
-                                subtitle = "Artist",
+                                subtitle = context.getString(R.string.ui_artist),
                                 thumbnailUrl = null,
                                 type = BrowseType.ARTIST,
                             )
@@ -1809,8 +1821,8 @@ private fun DownloadedPlaylistDetailScreen(
                             Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                                 LibraryGlassEmptyCard(
                                     icon = Icons.AutoMirrored.Rounded.QueueMusic,
-                                    title = "No Downloaded Songs Yet",
-                                    subtitle = "Songs downloaded in \"${activePlaylist.name}\" will appear here for offline playback.",
+                                    title = stringResource(R.string.lib_no_downloaded_yet),
+                                    subtitle = stringResource(R.string.lib_no_downloaded_in_sub, activePlaylist.name),
                                     actionLabel = null,
                                     onAction = null,
                                 )

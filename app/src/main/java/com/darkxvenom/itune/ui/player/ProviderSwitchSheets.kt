@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -88,6 +89,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.audio.StreamTraceStore
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.backend.MusicTrack
@@ -177,15 +179,15 @@ fun ForceProviderSheet(
                 Spacer(Modifier.height(12.dp))
                 AppleTrackPopupHeader(
                     artUrl = track.thumbnailUrl,
-                    title = "Switch Provider",
+                    title = stringResource(R.string.more_switch_provider),
                     subtitle = listOfNotNull(
                         track.title.takeIf { it.isNotBlank() },
                         track.artists.takeIf { it.isNotBlank() },
-                    ).joinToString(" • ").ifBlank { "Switch playback stream live" },
+                    ).joinToString(" • ").ifBlank { stringResource(R.string.provider_switch_live_sub) },
                     trailing = {
                         AppleHeaderCircleButton(
                             icon = Icons.Rounded.Search,
-                            contentDescription = "Search on provider",
+                            contentDescription = stringResource(R.string.provider_search_on_desc),
                             onClick = {
                                 haptics.play(Haptic.Tap)
                                 onOpenSearch()
@@ -194,7 +196,7 @@ fun ForceProviderSheet(
                         Spacer(Modifier.width(8.dp))
                         AppleHeaderCircleButton(
                             icon = Icons.Rounded.Close,
-                            contentDescription = "Close",
+                            contentDescription = stringResource(R.string.close),
                             onClick = {
                                 haptics.play(Haptic.SheetClose)
                                 onDismiss()
@@ -215,14 +217,14 @@ fun ForceProviderSheet(
                         horizontalArrangement = Arrangement.End,
                     ) {
                         TextButton(onClick = { ProviderSwitchManager.cancel() }) {
-                            Text("Cancel Switch", color = AppleRed, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.provider_cancel_switch), color = AppleRed, fontFamily = SFProDisplay, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
 
                 AppleSectionHeaderRow(
-                    title = "ACTIVE PROVIDERS",
-                    trailing = if (providers.isNotEmpty()) "${providers.size} ready" else null,
+                    title = stringResource(R.string.provider_active_hdr),
+                    trailing = if (providers.isNotEmpty()) stringResource(R.string.provider_ready_count, providers.size) else null,
                 )
 
                 if (providers.isEmpty()) {
@@ -235,7 +237,7 @@ fun ForceProviderSheet(
                             .padding(16.dp),
                     ) {
                         Text(
-                            text = "No enabled streaming providers found. Enable one in Sources or Modules.",
+                            text = stringResource(R.string.provider_none_enabled),
                             color = SheetMuted,
                             fontFamily = SFProDisplay,
                             fontSize = 13.5.sp,
@@ -286,7 +288,7 @@ fun ForceProviderSheet(
                     }
 
                     Spacer(Modifier.height(14.dp))
-                    AppleSectionHeaderRow(title = "MANUAL LOOKUP")
+                    AppleSectionHeaderRow(title = stringResource(R.string.provider_manual_lookup_hdr))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -312,14 +314,14 @@ fun ForceProviderSheet(
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = "Search Song on Provider",
+                                text = stringResource(R.string.more_search_song_provider),
                                 color = Color.White,
                                 fontFamily = SFProDisplay,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.5.sp,
                             )
                             Text(
-                                text = "Pick an exact match across active catalogs",
+                                text = stringResource(R.string.provider_pick_exact_sub),
                                 color = SheetMuted,
                                 fontFamily = SFProDisplay,
                                 fontSize = 12.sp,
@@ -431,12 +433,12 @@ fun ProviderSearchSheet(
                 Spacer(Modifier.height(12.dp))
                 AppleTrackPopupHeader(
                     artUrl = track.thumbnailUrl,
-                    title = "Search on Provider",
-                    subtitle = "Choose a matching track to switch live",
+                    title = stringResource(R.string.provider_search_header),
+                    subtitle = stringResource(R.string.provider_search_sub),
                     trailing = {
                         AppleHeaderCircleButton(
                             icon = Icons.Rounded.Close,
-                            contentDescription = "Close",
+                            contentDescription = stringResource(R.string.close),
                             onClick = {
                                 haptics.play(Haptic.SheetClose)
                                 onDismiss()
@@ -452,7 +454,7 @@ fun ProviderSearchSheet(
                 SwitchStatusBanner(switchState)
 
                 if (providers.isNotEmpty()) {
-                    AppleSectionHeaderRow(title = "PROVIDER")
+                    AppleSectionHeaderRow(title = stringResource(R.string.provider_hdr))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
@@ -515,7 +517,7 @@ fun ProviderSearchSheet(
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {
                             Text(
-                                text = "Search song, artist, or album",
+                                text = stringResource(R.string.provider_search_placeholder),
                                 color = SheetMuted,
                                 fontFamily = SFProDisplay,
                                 fontSize = 14.sp,
@@ -553,7 +555,7 @@ fun ProviderSearchSheet(
                         ) {
                             Icon(
                                 Icons.Rounded.Close,
-                                contentDescription = "Clear",
+                                contentDescription = stringResource(R.string.ui_clear),
                                 tint = Color.White,
                                 modifier = Modifier.size(13.dp),
                             )
@@ -564,10 +566,10 @@ fun ProviderSearchSheet(
                 Spacer(Modifier.height(14.dp))
 
                 AppleSectionHeaderRow(
-                    title = "RESULTS",
+                    title = stringResource(R.string.provider_results_hdr),
                     trailing = when {
-                        searching -> "Searching…"
-                        results.isNotEmpty() -> "${results.size} matches"
+                        searching -> stringResource(R.string.provider_searching)
+                        results.isNotEmpty() -> stringResource(R.string.provider_matches_count, results.size)
                         else -> null
                     },
                 )
@@ -601,7 +603,7 @@ fun ProviderSearchSheet(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "No matching songs found on this provider.",
+                                text = stringResource(R.string.provider_no_matches),
                                 color = SheetMuted,
                                 fontFamily = SFProDisplay,
                                 fontSize = 13.5.sp,
@@ -844,14 +846,14 @@ private fun SwitchStatusBanner(state: ProviderSwitchState) {
             when (state) {
                 is ProviderSwitchState.Working -> {
                     Text(
-                        text = "Switching to ${state.providerName}…",
+                        text = stringResource(R.string.provider_switching_to, state.providerName),
                         color = Color.White,
                         fontFamily = SFProDisplay,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.5.sp,
                     )
                     Text(
-                        text = "Attempt ${state.attempt} of ${state.totalAttempts}",
+                        text = stringResource(R.string.provider_attempt_of, state.attempt, state.totalAttempts),
                         color = SheetMuted,
                         fontFamily = SFProDisplay,
                         fontSize = 12.sp,
@@ -879,7 +881,7 @@ private fun SwitchStatusBanner(state: ProviderSwitchState) {
                 }
                 is ProviderSwitchState.Done -> {
                     Text(
-                        text = "Now playing from ${state.providerName}",
+                        text = stringResource(R.string.provider_now_playing_from, state.providerName),
                         color = AppleGreen,
                         fontFamily = SFProDisplay,
                         fontWeight = FontWeight.Bold,
@@ -894,7 +896,7 @@ private fun SwitchStatusBanner(state: ProviderSwitchState) {
                 }
                 is ProviderSwitchState.Failed -> {
                     Text(
-                        text = "Couldn't switch to ${state.providerName}",
+                        text = stringResource(R.string.provider_could_not_switch, state.providerName),
                         color = AppleRed,
                         fontFamily = SFProDisplay,
                         fontWeight = FontWeight.Bold,
@@ -963,7 +965,7 @@ private fun ProviderChoiceRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (isCurrent) "Active playback source" else "Tap to switch live",
+                    text = stringResource(if (isCurrent) R.string.provider_active_source else R.string.provider_tap_switch_live),
                     color = if (isCurrent) AppleGreen else SheetMuted,
                     fontFamily = SFProDisplay,
                     fontSize = 12.sp,
@@ -982,7 +984,7 @@ private fun ProviderChoiceRow(
                 ) {
                     Icon(Icons.Rounded.Check, contentDescription = null, tint = AppleGreen, modifier = Modifier.size(13.dp))
                     Text(
-                        text = "Active",
+                        text = stringResource(R.string.provider_active_badge),
                         color = AppleGreen,
                         fontFamily = SFProDisplay,
                         fontWeight = FontWeight.SemiBold,

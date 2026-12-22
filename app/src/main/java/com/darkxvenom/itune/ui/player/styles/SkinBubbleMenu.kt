@@ -216,7 +216,7 @@ private fun rememberBubbleEntries(
     }
     val tail = buildList {
         actions.onSwitchStyle?.let { sw ->
-            add(BubbleEntry("Switch style", Icons.Rounded.Tune) { onOpenChange(false); sw() })
+            add(BubbleEntry(stringResource(R.string.menu_switch_style), Icons.Rounded.Tune) { onOpenChange(false); sw() })
         }
         add(BubbleEntry(stringResource(R.string.ps_action_other_menu), Icons.Rounded.MoreHoriz) { onOpenChange(false); actions.onOtherMenu() })
         add(BubbleEntry(stringResource(R.string.menu_edit_player), Icons.Rounded.Tune) { onOpenChange(false); editAction() })

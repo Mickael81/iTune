@@ -35,11 +35,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.audio.mixer.FxKind
 import com.darkxvenom.itune.audio.mixer.KindOrigin
 import com.darkxvenom.itune.ui.settings.audiolab.LabColors
@@ -78,7 +80,7 @@ internal fun AddEffectDialog(
                 .padding(18.dp),
         ) {
             Text(
-                text = "Add effect",
+                text = stringResource(R.string.mixer_add_effect),
                 fontFamily = fontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 19.sp,
@@ -92,7 +94,7 @@ internal fun AddEffectDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 builtIn.entries.forEachIndexed { group, (category, list) ->
-                    LabSectionLabel(category.ifBlank { "Effects" }, Modifier.padding(start = 4.dp, top = 6.dp))
+                    LabSectionLabel(category.ifBlank { stringResource(R.string.mixer_effects_hdr) }, Modifier.padding(start = 4.dp, top = 6.dp))
                     for (kind in list) {
                         EffectPickerRow(kind.name, LabColors.node(group)) {
                             actions.onPick(kind)
@@ -100,12 +102,12 @@ internal fun AddEffectDialog(
                         }
                     }
                 }
-                LabSectionLabel("Scripts", Modifier.padding(start = 4.dp, top = 6.dp))
-                EffectPickerRow("New Liveprog script", LabColors.node(7)) {
+                LabSectionLabel(stringResource(R.string.mixer_scripts_hdr), Modifier.padding(start = 4.dp, top = 6.dp))
+                EffectPickerRow(stringResource(R.string.mixer_new_liveprog), LabColors.node(7)) {
                     actions.onNewScript()
                     onDismiss()
                 }
-                EffectPickerRow("Open .eel script file", LabColors.node(7)) {
+                EffectPickerRow(stringResource(R.string.mixer_open_eel), LabColors.node(7)) {
                     actions.onOpenScript()
                     onDismiss()
                 }

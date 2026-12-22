@@ -751,7 +751,7 @@ fun AppleMoreOptionsPopup(
                             "Listen to ${track.title} by ${track.artists}\n$link"
                         )
                     }
-                    context.startActivity(Intent.createChooser(shareIntent, "Share Song"))
+                    context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.more_share_song)))
                     onDismiss()
                 }
             )
@@ -762,14 +762,14 @@ fun AppleMoreOptionsPopup(
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     val link = "https://music.youtube.com/watch?v=${track.id}"
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    clipboard?.setPrimaryClip(ClipData.newPlainText("Track Link", link))
+                    clipboard?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.more_track_link_label), link))
                     Toast.makeText(context, context.getString(R.string.toast_link_copied), Toast.LENGTH_SHORT).show()
                     onDismiss()
                 }
             )
             HeaderCircleActionButton(
                 iconRes = if (isFavorite) R.drawable.ic_star_filled else R.drawable.ic_star_outline,
-                contentDescription = if (isFavorite) "Favorited" else "Favorite",
+                contentDescription = stringResource(if (isFavorite) R.string.ui_favorited else R.string.favorite),
                 highlighted = isFavorite,
                 onClick = {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -828,7 +828,7 @@ fun AppleMoreOptionsPopup(
 
                                         MorePopupVectorOptionRow(
                                             icon = Icons.Rounded.SwapHoriz,
-                                            title = "Switch Provider",
+                                            title = stringResource(R.string.more_switch_provider),
                                             onClick = {
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 val current = MusicPlayerState.currentTrack
@@ -842,7 +842,7 @@ fun AppleMoreOptionsPopup(
 
                                         MorePopupVectorOptionRow(
                                             icon = Icons.Rounded.Search,
-                                            title = "Search Song on Provider",
+                                            title = stringResource(R.string.more_search_song_provider),
                                             onClick = {
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 val current = MusicPlayerState.currentTrack
@@ -890,7 +890,7 @@ fun AppleMoreOptionsPopup(
 
                                         MorePopupVectorOptionRow(
                                             icon = Icons.AutoMirrored.Rounded.QueueMusic,
-                                            title = "Add to Playlist",
+                                            title = stringResource(R.string.more_add_to_playlist),
                                             onClick = {
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 activePage = MorePopupPage.ADD_TO_PLAYLIST
@@ -900,12 +900,12 @@ fun AppleMoreOptionsPopup(
 
                                         val lyricsBadge = when {
                                             MusicPlayerState.lyricsOffsetMs != 0L -> formatLyricsOffsetLabel(MusicPlayerState.lyricsOffsetMs)
-                                            MusicPlayerState.hasCustomLyricsOverride -> "Custom"
+                                            MusicPlayerState.hasCustomLyricsOverride -> stringResource(R.string.more_custom_badge)
                                             else -> null
                                         }
                                         MorePopupOptionRow(
                                             iconRes = R.drawable.ic_menu_lyrics,
-                                            title = "Lyrics",
+                                            title = stringResource(R.string.lyrics),
                                             trailingBadge = lyricsBadge,
                                             onClick = {
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -916,7 +916,7 @@ fun AppleMoreOptionsPopup(
 
                                         MorePopupOptionRow(
                                             iconRes = R.drawable.ic_menu_details,
-                                            title = "Details",
+                                            title = stringResource(R.string.ui_details),
                                             onClick = {
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 activePage = MorePopupPage.DETAILS
@@ -926,7 +926,7 @@ fun AppleMoreOptionsPopup(
 
                                         MorePopupOptionRow(
                                             iconRes = R.drawable.ic_menu_artist,
-                                            title = "Artists",
+                                            title = stringResource(R.string.ui_artists),
                                             onClick = {
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 activePage = MorePopupPage.ARTISTS
@@ -935,7 +935,7 @@ fun AppleMoreOptionsPopup(
                                         PopupMenuDivider()
 
                                         val timerBadge = when {
-                                            MusicPlayerState.sleepTimerEndOfTrack -> "End of song"
+                                            MusicPlayerState.sleepTimerEndOfTrack -> stringResource(R.string.more_end_of_song)
                                             MusicPlayerState.sleepTimerRemainingMs > 0L -> {
                                                 val mins = ((MusicPlayerState.sleepTimerRemainingMs + 59_999L) / 60_000L)
                                                 "${mins}m"
@@ -944,7 +944,7 @@ fun AppleMoreOptionsPopup(
                                         }
                                         MorePopupOptionRow(
                                             iconRes = R.drawable.ic_menu_sleep_timer,
-                                            title = "Sleep Timer",
+                                            title = stringResource(R.string.more_sleep_timer_title),
                                             trailingBadge = timerBadge,
                                             onClick = {
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -955,7 +955,7 @@ fun AppleMoreOptionsPopup(
 
                                         MorePopupOptionRow(
                                             iconRes = R.drawable.ic_player_tools,
-                                            title = "Tools",
+                                            title = stringResource(R.string.more_tools),
                                             onClick = {
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 activePage = MorePopupPage.TOOLS
@@ -965,7 +965,7 @@ fun AppleMoreOptionsPopup(
 
                                         MorePopupVectorOptionRow(
                                             icon = Icons.Rounded.Videocam,
-                                            title = "Capture Mode",
+                                            title = stringResource(R.string.more_capture_mode),
                                             onClick = {
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 onDismiss()
@@ -976,7 +976,7 @@ fun AppleMoreOptionsPopup(
 
                                         MorePopupOptionRow(
                                             iconRes = R.drawable.ic_menu_aod,
-                                            title = "Always On Display",
+                                            title = stringResource(R.string.more_always_on_display),
                                             onClick = {
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 onDismiss()
@@ -993,11 +993,11 @@ fun AppleMoreOptionsPopup(
 
                                 MorePopupPage.TOOLS -> {
                                     Column(modifier = Modifier.fillMaxWidth()) {
-                                        PopupSubPageHeader(title = "Tools", onBack = { activePage = MorePopupPage.MAIN })
+                                        PopupSubPageHeader(title = stringResource(R.string.more_tools), onBack = { activePage = MorePopupPage.MAIN })
                                         PopupMenuDivider()
                                         MorePopupOptionRow(
                                             iconRes = R.drawable.ic_settings_notifications,
-                                            title = "Set Ringtone",
+                                            title = stringResource(R.string.more_set_ringtone),
                                             onClick = {
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 playerToolMode = PlayerToolMode.RINGTONE
@@ -1007,7 +1007,7 @@ fun AppleMoreOptionsPopup(
                                         PopupMenuDivider()
                                         MorePopupOptionRow(
                                             iconRes = R.drawable.ic_itune_waves,
-                                            title = "Snippet Studio",
+                                            title = stringResource(R.string.more_snippet_studio),
                                             onClick = {
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 playerToolMode = PlayerToolMode.SNIPPET
@@ -1017,7 +1017,7 @@ fun AppleMoreOptionsPopup(
                                         PopupMenuDivider()
                                         MorePopupVectorOptionRow(
                                             icon = Icons.Rounded.Videocam,
-                                            title = "Capture Mode",
+                                            title = stringResource(R.string.more_capture_mode),
                                             onClick = {
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 onDismiss()
@@ -1028,7 +1028,7 @@ fun AppleMoreOptionsPopup(
 
                                         MorePopupOptionRow(
                                             iconRes = R.drawable.ic_menu_aod,
-                                            title = "Always On Display",
+                                            title = stringResource(R.string.more_always_on_display),
                                             onClick = {
                                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 onDismiss()
@@ -1042,7 +1042,7 @@ fun AppleMoreOptionsPopup(
                                     val names = track.artists.split(Regex("\\s*,\\s*|\\s*&\\s*|\\s+feat\\.?\\s+|\\s+ft\\.?\\s+|\\s+x\\s+", RegexOption.IGNORE_CASE))
                                         .map(String::trim).filter(String::isNotBlank).distinct()
                                     Column(modifier = Modifier.fillMaxWidth()) {
-                                        PopupSubPageHeader(title = "Artists", onBack = { activePage = MorePopupPage.MAIN })
+                                        PopupSubPageHeader(title = stringResource(R.string.ui_artists), onBack = { activePage = MorePopupPage.MAIN })
                                         if (names.isEmpty()) {
                                             Text(stringResource(R.string.ui_no_artist_information_available), color = Color.White.copy(alpha = 0.65f), modifier = Modifier.padding(18.dp))
                                         }
@@ -1151,7 +1151,7 @@ fun AppleMoreOptionsPopup(
                                 MorePopupPage.ADD_TO_PLAYLIST -> {
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         PopupSubPageHeader(
-                                            title = "Add to Playlist",
+                                            title = stringResource(R.string.more_add_to_playlist),
                                             onBack = { activePage = MorePopupPage.MAIN }
                                         )
                                         PopupMenuDivider()
@@ -1174,7 +1174,7 @@ fun AppleMoreOptionsPopup(
                                 MorePopupPage.CREATE_PLAYLIST -> {
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         PopupSubPageHeader(
-                                            title = "New Playlist",
+                                            title = stringResource(R.string.more_new_playlist),
                                             onBack = { activePage = MorePopupPage.ADD_TO_PLAYLIST }
                                         )
                                         PopupMenuDivider()
@@ -1276,7 +1276,7 @@ private fun MorePopupRowFrame(
  */
 @Composable
 private fun UpgradeQualityRow(onClick: () -> Unit) {
-    MorePopupRowFrame(title = "Upgrade Quality", onClick = onClick) {
+    MorePopupRowFrame(title = stringResource(R.string.ui_upgrade_quality), onClick = onClick) {
         Image(
             painter = painterResource(id = R.drawable.ic_lossless),
             contentDescription = stringResource(R.string.ui_upgrade_quality),
@@ -1445,8 +1445,8 @@ private fun MorePopupDownloadSection(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         PopupSubPageHeader(
-            title = "Download Audio",
-            trailingBadge = "Audio Only",
+            title = stringResource(R.string.more_download_audio),
+            trailingBadge = stringResource(R.string.more_audio_only),
             onBack = onBack
         )
         PopupMenuDivider()
@@ -1487,7 +1487,7 @@ private fun MorePopupDownloadSection(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = loadError ?: "No audio qualities found",
+                        text = loadError ?: stringResource(R.string.more_no_audio_qualities),
                         fontFamily = SFProDisplay,
                         fontSize = 13.5.sp,
                         color = Color.White.copy(alpha = 0.72f)
@@ -1601,12 +1601,12 @@ private fun MorePopupDetailsSection(
 ) {
     val durText = formatMusicDuration(
         if (MusicPlayerState.durationMs > 0) MusicPlayerState.durationMs / 1000L else track.durationSec
-    ).ifBlank { "Live / Unknown" }
+    ).ifBlank { stringResource(R.string.more_detail_live_unknown) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        PopupSubPageHeader(title = "Track Details", onBack = onBack)
+        PopupSubPageHeader(title = stringResource(R.string.more_track_details), onBack = onBack)
         PopupMenuDivider()
-        DetailInfoRow(label = "Title", value = track.title)
+        DetailInfoRow(label = stringResource(R.string.more_detail_title), value = track.title)
         PopupMenuDivider()
         DetailInfoRow(label = stringResource(R.string.detail_artist), value = track.artists)
         if (!track.album.isNullOrBlank()) {
@@ -1614,11 +1614,11 @@ private fun MorePopupDetailsSection(
             DetailInfoRow(label = stringResource(R.string.detail_album), value = track.album)
         }
         PopupMenuDivider()
-        DetailInfoRow(label = "Duration", value = durText)
+        DetailInfoRow(label = stringResource(R.string.more_detail_duration), value = durText)
         PopupMenuDivider()
-        DetailInfoRow(label = "Quality", value = "iMusic · 128k AAC")
+        DetailInfoRow(label = stringResource(R.string.more_detail_quality), value = "iMusic · 128k AAC")
         PopupMenuDivider()
-        DetailInfoRow(label = "Track ID", value = track.id)
+        DetailInfoRow(label = stringResource(R.string.more_detail_track_id), value = track.id)
     }
 }
 
@@ -1660,7 +1660,7 @@ private fun MorePopupSleepTimerSection(
     val isActive = MusicPlayerState.sleepTimerRemainingMs > 0L || MusicPlayerState.sleepTimerEndOfTrack
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        PopupSubPageHeader(title = "Sleep Timer", onBack = onBack)
+        PopupSubPageHeader(title = stringResource(R.string.more_sleep_timer_title), onBack = onBack)
         PopupMenuDivider()
 
         durations.forEach { mins ->
@@ -1680,7 +1680,7 @@ private fun MorePopupSleepTimerSection(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (mins == 60) "1 hour" else "$mins minutes",
+                    text = if (mins == 60) stringResource(R.string.more_sleep_timer_1h) else stringResource(R.string.more_sleep_timer_mins, mins),
                     fontFamily = SFProDisplay,
                     fontSize = 15.sp,
                     color = Color.White.copy(alpha = 0.92f)

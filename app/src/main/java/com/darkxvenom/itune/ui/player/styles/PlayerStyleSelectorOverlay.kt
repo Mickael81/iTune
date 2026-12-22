@@ -8,6 +8,7 @@ import android.os.VibratorManager
 import android.util.SparseArray
 import androidx.activity.compose.BackHandler
 import androidx.annotation.RequiresApi
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -106,6 +107,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -153,35 +155,43 @@ data class StyleCatalogItem(
     val column: Int,
     val row: Int,
     val customizable: Boolean = true,
+    @param:StringRes val titleRes: Int? = null,
+    @param:StringRes val subtitleRes: Int? = null,
 )
+
+@Composable
+private fun StyleCatalogItem.displayTitle(): String = titleRes?.let { stringResource(it) } ?: title
+
+@Composable
+private fun StyleCatalogItem.displaySubtitle(): String = subtitleRes?.let { stringResource(it) } ?: subtitle
 
 private val BuiltinStyleColumns: List<List<StyleCatalogItem>> = listOf(
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_PRIMARY, "Current", "iTune Original Player", 0, 0, customizable = true),
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_SECONDARY, "Secondary", "Album-Led Layout", 0, 1, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_PRIMARY, "Current", "iTune Original Player", 0, 0, customizable = true, R.string.player_style_current, R.string.player_style_current_sub),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_SECONDARY, "Secondary", "Album-Led Layout", 0, 1, customizable = true, R.string.player_style_secondary, R.string.player_style_secondary_sub),
     ),
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_FLAGSHIP, "Flagship", "Ambient Frost & Own Lyrics/Queue", 1, 0, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_FLAGSHIP, "Flagship", "Ambient Frost & Own Lyrics/Queue", 1, 0, customizable = true, R.string.player_style_flagship, R.string.player_style_flagship_sub),
     ),
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_TURNTABLE, "Turntable", "Vinyl Platter & Tonearm", 2, 0, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_TURNTABLE, "Turntable", "Vinyl Platter & Tonearm", 2, 0, customizable = true, R.string.player_style_turntable, R.string.player_style_turntable_sub),
     ),
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_VIDEO, "Video", "Full-Screen Canvas & Lyrics Pane", 3, 0, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_VIDEO, "Video", "Full-Screen Canvas & Lyrics Pane", 3, 0, customizable = true, R.string.player_style_video, R.string.player_style_video_sub),
     ),
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_IPOD, "iPod", "Classic Click Wheel", 4, 0, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_IPOD, "iPod", "Classic Click Wheel", 4, 0, customizable = true, R.string.player_style_ipod, R.string.player_style_ipod_sub),
     ),
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_STANDBY, "Standby", "Split Clocks & Live Lyrics", 5, 0, customizable = true),
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_STANDBY_CLOCK, "Big Clock", "Full-Screen StandBy Clocks", 5, 1, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_STANDBY, "Standby", "Split Clocks & Live Lyrics", 5, 0, customizable = true, R.string.player_style_standby, R.string.player_style_standby_sub),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_STANDBY_CLOCK, "Big Clock", "Full-Screen StandBy Clocks", 5, 1, customizable = true, R.string.player_style_big_clock, R.string.player_style_big_clock_sub),
     ),
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_POSTER, "Poster", "Editorial Circle & Stage", 6, 0, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_POSTER, "Poster", "Editorial Circle & Stage", 6, 0, customizable = true, R.string.player_style_poster, R.string.player_style_poster_sub),
     ),
     listOf(
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_TIMELINE, "Timeline", "Playhead Split Screen", 7, 0, customizable = true),
-        StyleCatalogItem(SettingsStore.PLAYER_STYLE_LYRICS_STAGE, "Lyrics Stage", "Oversized Live Lyrics", 7, 1, customizable = true),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_TIMELINE, "Timeline", "Playhead Split Screen", 7, 0, customizable = true, R.string.player_style_timeline, R.string.player_style_timeline_sub),
+        StyleCatalogItem(SettingsStore.PLAYER_STYLE_LYRICS_STAGE, "Lyrics Stage", "Oversized Live Lyrics", 7, 1, customizable = true, R.string.player_style_lyrics_stage, R.string.player_style_lyrics_stage_sub),
     ),
 )
 
@@ -578,7 +588,7 @@ fun FlagshipPreviewCard(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = track?.title?.ifBlank { "No Track" } ?: "Not Playing",
+                            text = track?.title?.ifBlank { stringResource(R.string.player_no_track) } ?: stringResource(R.string.player_not_playing),
                             color = Color.White,
                             fontFamily = SFProDisplay,
                             fontWeight = FontWeight.Bold,
@@ -1005,7 +1015,7 @@ fun PlayerStyleSelectorOverlay(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                        contentDescription = "Back",
+                        contentDescription = stringResource(R.string.back),
                         tint = Color.White,
                         modifier = Modifier.size(20.dp),
                     )
@@ -1015,14 +1025,14 @@ fun PlayerStyleSelectorOverlay(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "Styles",
+                        text = stringResource(R.string.player_styles_header),
                         color = Color.White,
                         fontFamily = SFProDisplay,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     AnimatedContent(
-                        targetState = focusedItem.title,
+                        targetState = focusedItem.displayTitle(),
                         transitionSpec = {
                             (slideInVertically(tween(300)) { it } + fadeIn(tween(220))) togetherWith
                                 (slideOutVertically(tween(260)) { -it } + fadeOut(tween(180)))
@@ -1080,14 +1090,14 @@ fun PlayerStyleSelectorOverlay(
                 ) {
                     val canCustomize = focusedItem.customizable
                     SelectorActionButton(
-                        label = "Edit",
+                        label = stringResource(R.string.player_style_edit_btn),
                         enabled = active && canCustomize,
                         dimmed = !canCustomize,
                         onClick = { controller.customizeStyleId = focusedItem.id },
                         modifier = Modifier.weight(1f),
                     )
                     SelectorActionButton(
-                        label = "Set",
+                        label = stringResource(R.string.player_style_set_btn),
                         enabled = active,
                         onClick = { controller.selectAndClose(focusedItem.id, 0f) },
                         modifier = Modifier.weight(1f),
@@ -1186,7 +1196,7 @@ private fun PlayerStyleCustomizeSheet(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "${item.title} Style",
+                        text = stringResource(R.string.player_style_sheet_title, item.displayTitle()),
                         color = Color.White,
                         fontFamily = SFProDisplay,
                         fontWeight = FontWeight.Bold,
@@ -1194,7 +1204,7 @@ private fun PlayerStyleCustomizeSheet(
                         letterSpacing = (-0.3).sp,
                     )
                     Text(
-                        text = item.subtitle,
+                        text = item.displaySubtitle(),
                         color = Color(0xFF98989F),
                         fontFamily = SFProDisplay,
                         fontSize = 13.sp,
@@ -1230,7 +1240,7 @@ private fun PlayerStyleCustomizeSheet(
                             entry.fields
                         }
                     } else emptyList()
-                    CustomizeGroupedCard(title = "MODULE OPTIONS") {
+                    CustomizeGroupedCard(title = stringResource(R.string.player_module_options_hdr)) {
                         if (entry != null && fields.isNotEmpty()) {
                             ModuleOptions(
                                 entry = entry.copy(fields = fields),
@@ -1239,7 +1249,7 @@ private fun PlayerStyleCustomizeSheet(
                             )
                         } else {
                             Text(
-                                text = "No module customise options declared by this style.",
+                                text = stringResource(R.string.player_module_no_customise),
                                 color = Color(0xFF98989F),
                                 fontFamily = SFProDisplay,
                                 fontSize = 13.5.sp,
@@ -1249,7 +1259,7 @@ private fun PlayerStyleCustomizeSheet(
                 }
                 styleId == SettingsStore.PLAYER_STYLE_FLAGSHIP -> {
                     var flagshipTab by remember { mutableStateOf("cover") }
-                    CustomizeGroupedCard(title = "CUSTOMIZE PART") {
+                    CustomizeGroupedCard(title = stringResource(R.string.player_customize_part_hdr)) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1272,10 +1282,10 @@ private fun PlayerStyleCustomizeSheet(
                                 modifier = Modifier.weight(1f),
                             ) {
                                 listOf(
-                                    "cover" to "Background & Cover",
-                                    "controls" to "Icons & Seek Bar",
-                                    "menu" to "Menu & Side Button",
-                                    "bar" to "Bottom Bar & Card",
+                                    "cover" to stringResource(R.string.player_part_cover),
+                                    "controls" to stringResource(R.string.player_part_controls),
+                                    "menu" to stringResource(R.string.player_part_menu),
+                                    "bar" to stringResource(R.string.player_part_bar),
                                 ).forEach { (partKey, partLabel) ->
                                     val active = flagshipTab == partKey
                                     Box(
@@ -1308,14 +1318,21 @@ private fun PlayerStyleCustomizeSheet(
 
                     when (flagshipTab) {
                         "cover" -> {
-                            CustomizeGroupedCard(title = "APPEARANCE") {
+                            CustomizeGroupedCard(title = stringResource(R.string.player_appearance_hdr)) {
                                 CustomizeChipsRow(
-                                    label = "Background",
+                                    label = stringResource(R.string.player_background_lbl),
                                     options = listOf(
                                         SettingsStore.FLAGSHIP_BACKDROP_AMBIENT,
                                         SettingsStore.FLAGSHIP_BACKDROP_GRADIENT,
                                         SettingsStore.FLAGSHIP_BACKDROP_BLACK,
                                     ),
+                                    displayOf = {
+                                        when (it) {
+                                            SettingsStore.FLAGSHIP_BACKDROP_AMBIENT -> context.getString(R.string.player_opt_backdrop_ambient)
+                                            SettingsStore.FLAGSHIP_BACKDROP_GRADIENT -> context.getString(R.string.player_opt_backdrop_gradient)
+                                            else -> context.getString(R.string.player_opt_backdrop_black)
+                                        }
+                                    },
                                     selected = state.flagshipBackdrop,
                                     onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_BACKDROP, it) },
                                 )
@@ -1323,47 +1340,58 @@ private fun PlayerStyleCustomizeSheet(
                                 CustomizeInsetDivider()
                                 Spacer(Modifier.height(10.dp))
                                 CustomizeChipsRow(
-                                    label = "Cover Artwork",
+                                    label = stringResource(R.string.player_cover_artwork_lbl),
                                     options = listOf(
                                         SettingsStore.FLAGSHIP_COVER_EDGE,
                                         SettingsStore.FLAGSHIP_COVER_SQUARED,
                                     ),
+                                    displayOf = {
+                                        if (it == SettingsStore.FLAGSHIP_COVER_EDGE) context.getString(R.string.player_opt_cover_edge)
+                                        else context.getString(R.string.player_opt_cover_squared)
+                                    },
                                     selected = state.flagshipCoverStyle,
                                     onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_COVER_STYLE, it) },
                                 )
                             }
                             Spacer(Modifier.height(14.dp))
-                            CustomizeGroupedCard(title = "ARTWORK MOTION") {
+                            CustomizeGroupedCard(title = stringResource(R.string.player_artwork_motion_hdr)) {
                                 CustomizeToggleRow(
-                                    label = "Animated Artwork",
-                                    subtitle = "Play animated covers and Canvas artwork on player",
+                                    label = stringResource(R.string.player_animated_artwork_lbl),
+                                    subtitle = stringResource(R.string.player_animated_artwork_sub),
                                     checked = state.animatedArtwork,
                                     onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_ANIMATED_ARTWORK, it) },
                                 )
                                 CustomizeInsetDivider()
                                 CustomizeToggleRow(
-                                    label = "Prioritize Spotify Canvas",
-                                    subtitle = "Prefer vertical Canvas loop when available",
+                                    label = stringResource(R.string.settings_prioritize_spotify_canvas),
+                                    subtitle = stringResource(R.string.player_prioritize_spotify_sub),
                                     checked = state.prioritizeSpotifyCanvas,
                                     onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_PRIORITIZE_SPOTIFY_CANVAS, it) },
                                 )
                             }
                         }
                         "controls" -> {
-                            CustomizeGroupedCard(title = "CONTROL ICONS") {
+                            CustomizeGroupedCard(title = stringResource(R.string.player_control_icons_hdr)) {
                                 CustomizeChipsRow(
-                                    label = "Layout",
+                                    label = stringResource(R.string.player_layout_lbl),
                                     options = listOf(
                                         SettingsStore.FLAGSHIP_TRANSPORT_THREE,
                                         SettingsStore.FLAGSHIP_TRANSPORT_TEN_SEC,
                                         SettingsStore.FLAGSHIP_TRANSPORT_QUEUE_REPEAT,
                                     ),
+                                    displayOf = {
+                                        when (it) {
+                                            SettingsStore.FLAGSHIP_TRANSPORT_THREE -> context.getString(R.string.player_opt_transport_three)
+                                            SettingsStore.FLAGSHIP_TRANSPORT_TEN_SEC -> context.getString(R.string.player_opt_transport_tensec)
+                                            else -> context.getString(R.string.player_opt_transport_queue_repeat)
+                                        }
+                                    },
                                     selected = state.flagshipTransportLayout,
                                     onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_TRANSPORT, it) },
                                 )
                             }
                             Spacer(Modifier.height(14.dp))
-                            CustomizeGroupedCard(title = "SEEK BAR & TIMING") {
+                            CustomizeGroupedCard(title = stringResource(R.string.player_seek_timing_hdr)) {
                                 val currentSeekStyle = SeekBarStyle.fromPref(state.flagshipSeekBarStyle)
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     SeekBarStyle.entries.forEach { seekOption ->
@@ -1394,7 +1422,7 @@ private fun PlayerStyleCustomizeSheet(
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 Text(
-                                                    text = seekOption.displayName,
+                                                    text = stringResource(seekOption.displayNameRes),
                                                     color = Color.White,
                                                     fontFamily = SFProDisplay,
                                                     fontWeight = FontWeight.SemiBold,
@@ -1424,15 +1452,15 @@ private fun PlayerStyleCustomizeSheet(
                                 Spacer(Modifier.height(10.dp))
                                 CustomizeInsetDivider()
                                 CustomizeToggleRow(
-                                    label = "Show End Timestamp",
-                                    subtitle = "Show total song duration instead of remaining time",
+                                    label = stringResource(R.string.player_show_end_time_lbl),
+                                    subtitle = stringResource(R.string.player_show_end_time_sub),
                                     checked = state.flagshipEndTimestamp,
                                     onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_END_TIMESTAMP, it) },
                                 )
                                 CustomizeInsetDivider()
                                 CustomizeToggleRow(
-                                    label = "Dynamic Artwork Colors",
-                                    subtitle = "Match accent highlights to the cover palette",
+                                    label = stringResource(R.string.player_dynamic_colors_lbl),
+                                    subtitle = stringResource(R.string.player_dynamic_colors_sub),
                                     checked = state.playerDynamicColoring,
                                     onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_PLAYER_DYNAMIC_COLORING, it) },
                                 )
@@ -1442,7 +1470,7 @@ private fun PlayerStyleCustomizeSheet(
                             val currentSide = remember(state.flagshipSideButton) {
                                 FlagshipStudioMenuAction.parseSide(state.flagshipSideButton)
                             }
-                            CustomizeGroupedCard(title = "SIDE BUTTON") {
+                            CustomizeGroupedCard(title = stringResource(R.string.player_side_button_hdr)) {
                                 FlagshipStudioMenuAction.entries.chunked(3).forEach { rowItems ->
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1474,7 +1502,7 @@ private fun PlayerStyleCustomizeSheet(
                                                     modifier = Modifier.size(13.dp),
                                                 )
                                                 Text(
-                                                    text = action.label,
+                                                    text = stringResource(action.labelRes),
                                                     color = if (selected) Color.Black else Color.White,
                                                     fontFamily = SFProDisplay,
                                                     fontWeight = FontWeight.SemiBold,
@@ -1495,8 +1523,8 @@ private fun PlayerStyleCustomizeSheet(
                             val activeSlots = remember(state.flagshipMenuSlots) {
                                 state.flagshipMenuSlots.split(',').map { it.trim().uppercase() }.filter { it.isNotEmpty() }.toSet()
                             }
-                            CustomizeGroupedCard(title = "CHEVRON POPUP ACTIONS") {
-                                val menuChoices = FlagshipStudioMenuAction.entries.map { it.id to it.label }
+                            CustomizeGroupedCard(title = stringResource(R.string.player_chevron_actions_hdr)) {
+                                val menuChoices = FlagshipStudioMenuAction.entries.map { it.id to stringResource(it.labelRes) }
                                 menuChoices.chunked(3).forEach { rowItems ->
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1545,35 +1573,39 @@ private fun PlayerStyleCustomizeSheet(
                             }
                         }
                         else -> {
-                            CustomizeGroupedCard(title = "BOTTOM BAR & DECK") {
+                            CustomizeGroupedCard(title = stringResource(R.string.player_bottom_deck_hdr)) {
                                 CustomizeChipsRow(
-                                    label = "Bottom Bar Mode",
+                                    label = stringResource(R.string.player_bottom_bar_mode_lbl),
                                     options = listOf(
                                         SettingsStore.FLAGSHIP_BAR_STACK,
                                         SettingsStore.FLAGSHIP_BAR_VOLUME,
                                     ),
+                                    displayOf = {
+                                        if (it == SettingsStore.FLAGSHIP_BAR_STACK) context.getString(R.string.player_opt_bar_stack)
+                                        else context.getString(R.string.player_opt_bar_volume)
+                                    },
                                     selected = state.flagshipBarStyle,
                                     onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_BAR_STYLE, it) },
                                 )
                                 Spacer(Modifier.height(10.dp))
                                 CustomizeInsetDivider()
                                 CustomizeToggleRow(
-                                    label = "Expanded Lyrics Card",
-                                    subtitle = "Taller Lyrics & Queue deck revealing dual-line translations",
+                                    label = stringResource(R.string.player_expanded_lyrics_lbl),
+                                    subtitle = stringResource(R.string.player_expanded_lyrics_sub),
                                     checked = state.flagshipBarExpanded,
                                     onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_BAR_EXPANDED, it) },
                                 )
                                 CustomizeInsetDivider()
                                 CustomizeToggleRow(
-                                    label = "Show Audio Output Pill",
-                                    subtitle = "Show device output switcher in Volume bottom bar",
+                                    label = stringResource(R.string.player_show_output_pill_lbl),
+                                    subtitle = stringResource(R.string.player_show_output_pill_sub),
                                     checked = state.flagshipShowOutputPill,
                                     onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_FLAGSHIP_SHOW_OUTPUT_PILL, it) },
                                 )
                                 CustomizeInsetDivider()
                                 CustomizeToggleRow(
-                                    label = "Hide Volume Slider",
-                                    subtitle = "Hide volume slider when in Volume bottom bar",
+                                    label = stringResource(R.string.player_hide_vol_slider_lbl),
+                                    subtitle = stringResource(R.string.player_hide_vol_slider_sub),
                                     checked = state.hideVolumeBar,
                                     onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_HIDE_VOLUME_BAR, it) },
                                 )
@@ -1582,15 +1614,23 @@ private fun PlayerStyleCustomizeSheet(
                     }
                 }
                 styleId == SettingsStore.PLAYER_STYLE_IPOD -> {
-                    CustomizeGroupedCard(title = "IPOD HARDWARE") {
+                    CustomizeGroupedCard(title = stringResource(R.string.player_ipod_hardware_hdr)) {
                         CustomizeChipsRow(
-                            label = "Body Finish",
+                            label = stringResource(R.string.player_ipod_body_finish_lbl),
                             options = listOf(
                                 SettingsStore.IPOD_THEME_SILVER,
                                 SettingsStore.IPOD_THEME_BLACK,
                                 SettingsStore.IPOD_THEME_U2,
                                 SettingsStore.IPOD_THEME_DARK,
                             ),
+                            displayOf = {
+                                when (it) {
+                                    SettingsStore.IPOD_THEME_SILVER -> context.getString(R.string.player_opt_color_silver)
+                                    SettingsStore.IPOD_THEME_BLACK -> context.getString(R.string.player_opt_color_black)
+                                    SettingsStore.IPOD_THEME_DARK -> context.getString(R.string.player_opt_color_dark)
+                                    else -> it
+                                }
+                            },
                             selected = state.ipodTheme,
                             onSelect = { SettingsStore.setString(context, SettingsStore.KEY_IPOD_THEME, it) },
                         )
@@ -1598,36 +1638,52 @@ private fun PlayerStyleCustomizeSheet(
                         CustomizeInsetDivider()
                         Spacer(Modifier.height(10.dp))
                         CustomizeChipsRow(
-                            label = "Click Wheel",
+                            label = stringResource(R.string.player_ipod_click_wheel_lbl),
                             options = listOf(
                                 SettingsStore.IPOD_WHEEL_MATCH,
                                 SettingsStore.IPOD_WHEEL_WHITE,
                                 SettingsStore.IPOD_WHEEL_BLACK,
                                 SettingsStore.IPOD_WHEEL_RED,
                             ),
+                            displayOf = {
+                                when (it) {
+                                    SettingsStore.IPOD_WHEEL_MATCH -> context.getString(R.string.player_opt_color_match)
+                                    SettingsStore.IPOD_WHEEL_WHITE -> context.getString(R.string.player_opt_color_white)
+                                    SettingsStore.IPOD_WHEEL_BLACK -> context.getString(R.string.player_opt_color_black)
+                                    else -> context.getString(R.string.player_opt_color_red)
+                                }
+                            },
                             selected = state.ipodWheelColor,
                             onSelect = { SettingsStore.setString(context, SettingsStore.KEY_IPOD_WHEEL_COLOR, it) },
                         )
                         Spacer(Modifier.height(10.dp))
                         CustomizeInsetDivider()
                         CustomizeToggleRow(
-                            label = "Tall Glass Display",
-                            subtitle = "Expands the LCD screen height near the edge",
+                            label = stringResource(R.string.player_ipod_tall_glass_lbl),
+                            subtitle = stringResource(R.string.player_ipod_tall_glass_sub),
                             checked = state.ipodTallScreen,
                             onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_IPOD_TALL_SCREEN, it) },
                         )
                     }
                 }
                 styleId == SettingsStore.PLAYER_STYLE_STANDBY || styleId == SettingsStore.PLAYER_STYLE_STANDBY_CLOCK -> {
-                    CustomizeGroupedCard(title = "STANDBY DISPLAY") {
+                    CustomizeGroupedCard(title = stringResource(R.string.player_standby_display_hdr)) {
                         CustomizeChipsRow(
-                            label = "Clock Design",
+                            label = stringResource(R.string.player_standby_clock_design_lbl),
                             options = listOf(
                                 SettingsStore.STANDBY_CLOCK_BIG,
                                 SettingsStore.STANDBY_CLOCK_STACKED,
                                 SettingsStore.STANDBY_CLOCK_ANALOG,
                                 SettingsStore.STANDBY_CLOCK_COVER,
                             ),
+                            displayOf = {
+                                when (it) {
+                                    SettingsStore.STANDBY_CLOCK_BIG -> context.getString(R.string.player_opt_clock_big)
+                                    SettingsStore.STANDBY_CLOCK_STACKED -> context.getString(R.string.player_opt_clock_stacked)
+                                    SettingsStore.STANDBY_CLOCK_ANALOG -> context.getString(R.string.player_opt_clock_analog)
+                                    else -> context.getString(R.string.player_opt_clock_cover)
+                                }
+                            },
                             selected = state.standbyClockFace,
                             onSelect = { SettingsStore.setString(context, SettingsStore.KEY_STANDBY_CLOCK_FACE, it) },
                         )
@@ -1635,40 +1691,47 @@ private fun PlayerStyleCustomizeSheet(
                         CustomizeInsetDivider()
                         Spacer(Modifier.height(10.dp))
                         CustomizeChipsRow(
-                            label = "Night Tint",
+                            label = stringResource(R.string.player_standby_night_tint_lbl),
                             options = listOf(SettingsStore.STANDBY_TINT_OFF, SettingsStore.STANDBY_TINT_ORANGE, SettingsStore.STANDBY_TINT_COVER),
+                            displayOf = {
+                                when (it) {
+                                    SettingsStore.STANDBY_TINT_OFF -> context.getString(R.string.settings_off_state)
+                                    SettingsStore.STANDBY_TINT_ORANGE -> context.getString(R.string.player_opt_color_orange)
+                                    else -> context.getString(R.string.player_opt_clock_cover)
+                                }
+                            },
                             selected = state.standbyNightTint,
                             onSelect = { SettingsStore.setString(context, SettingsStore.KEY_STANDBY_NIGHT_TINT, it) },
                         )
                         Spacer(Modifier.height(10.dp))
                         CustomizeInsetDivider()
                         CustomizeToggleRow(
-                            label = "OLED Burn-in Guard",
-                            subtitle = "Dim & gently drift pixels after 15s idle",
+                            label = stringResource(R.string.player_standby_burnin_lbl),
+                            subtitle = stringResource(R.string.player_standby_burnin_sub),
                             checked = state.standbyScreenSaver,
                             onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_STANDBY_SCREEN_SAVER, it) },
                         )
                         CustomizeInsetDivider()
                         CustomizeToggleRow(
-                            label = "Keep Screen Awake",
-                            subtitle = "Prevent sleep while in StandBy mode",
+                            label = stringResource(R.string.player_standby_keep_awake_lbl),
+                            subtitle = stringResource(R.string.player_standby_keep_awake_sub),
                             checked = state.standbyKeepAwake,
                             onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_STANDBY_KEEP_AWAKE, it) },
                         )
                     }
                 }
                 styleId == SettingsStore.PLAYER_STYLE_POSTER -> {
-                    CustomizeGroupedCard(title = "POSTER EFFECTS") {
+                    CustomizeGroupedCard(title = stringResource(R.string.player_poster_effects_hdr)) {
                         CustomizeToggleRow(
-                            label = "Rim Equalizer Visualizer",
-                            subtitle = "Show animated rhythm bars along the cover edge",
+                            label = stringResource(R.string.player_rim_visualizer_lbl),
+                            subtitle = stringResource(R.string.player_rim_visualizer_sub),
                             checked = state.posterVisualizer,
                             onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_POSTER_VISUALIZER, it) },
                         )
                         CustomizeInsetDivider()
                         CustomizeToggleRow(
-                            label = "Canvas Artwork",
-                            subtitle = "Play looping video covers in compatible styles",
+                            label = stringResource(R.string.player_canvas_artwork_lbl),
+                            subtitle = stringResource(R.string.player_canvas_artwork_sub),
                             checked = state.canvasInAllPlayers && state.animatedArtwork,
                             onToggle = {
                                 SettingsStore.setBoolean(context, SettingsStore.KEY_ANIMATED_ARTWORK, it)
@@ -1678,17 +1741,17 @@ private fun PlayerStyleCustomizeSheet(
                     }
                 }
                 styleId == SettingsStore.PLAYER_STYLE_VIDEO -> {
-                    CustomizeGroupedCard(title = "VIDEO PLAYER") {
+                    CustomizeGroupedCard(title = stringResource(R.string.player_video_player_hdr)) {
                         CustomizeToggleRow(
-                            label = "Show Whole Video",
-                            subtitle = "Fit video with ambient glow instead of cropping",
+                            label = stringResource(R.string.player_show_whole_video_lbl),
+                            subtitle = stringResource(R.string.player_show_whole_video_sub),
                             checked = state.videoModeWholeVideo,
                             onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_VIDEO_MODE_WHOLE_VIDEO, it) },
                         )
                         CustomizeInsetDivider()
                         CustomizeToggleRow(
-                            label = "Animated Artwork & Canvas",
-                            subtitle = "Play looping Canvas video when available",
+                            label = stringResource(R.string.player_animated_canvas_lbl),
+                            subtitle = stringResource(R.string.player_animated_canvas_video_sub),
                             checked = state.animatedArtwork && state.canvasInAllPlayers,
                             onToggle = {
                                 SettingsStore.setBoolean(context, SettingsStore.KEY_ANIMATED_ARTWORK, it)
@@ -1699,55 +1762,59 @@ private fun PlayerStyleCustomizeSheet(
                         CustomizeInsetDivider()
                         Spacer(Modifier.height(10.dp))
                         CustomizeChipsRow(
-                            label = "Seek Bar Style",
+                            label = stringResource(R.string.player_seek_bar_style_lbl),
                             options = SeekBarStyle.entries.map { it.prefValue },
-                            displayOf = { SeekBarStyle.fromPref(it).displayName },
+                            displayOf = { context.getString(SeekBarStyle.fromPref(it).displayNameRes) },
                             selected = state.flagshipSeekBarStyle,
                             onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_SEEK_BAR_STYLE, it) },
                         )
                     }
                 }
                 else -> {
-                    CustomizeGroupedCard(title = "PLAYER LAYOUT") {
+                    CustomizeGroupedCard(title = stringResource(R.string.player_layout_hdr)) {
                         CustomizeChipsRow(
-                            label = "Player Mode",
+                            label = stringResource(R.string.player_mode_lbl),
                             options = listOf("Dynamic", "Static"),
+                            displayOf = {
+                                if (it == "Dynamic") context.getString(R.string.player_type_dynamic)
+                                else context.getString(R.string.player_type_static)
+                            },
                             selected = state.playerType,
                             onSelect = { SettingsStore.setString(context, SettingsStore.KEY_PLAYER_TYPE, it) },
                         )
                         Spacer(Modifier.height(10.dp))
                         CustomizeInsetDivider()
                         CustomizeToggleRow(
-                            label = "Dynamic Artwork Colors",
-                            subtitle = "Extract vibrant cover hues for controls",
+                            label = stringResource(R.string.player_dynamic_colors_lbl),
+                            subtitle = stringResource(R.string.player_dynamic_colors_opt_sub),
                             checked = state.playerDynamicColoring,
                             onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_PLAYER_DYNAMIC_COLORING, it) },
                         )
                         CustomizeInsetDivider()
                         CustomizeToggleRow(
-                            label = "Full Screen Cover Art",
-                            subtitle = "Blend artwork seamlessly into backdrop",
+                            label = stringResource(R.string.settings_full_screen_cover_art),
+                            subtitle = stringResource(R.string.player_full_cover_opt_sub),
                             checked = state.fullScreenCoverArt,
                             onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_FULL_SCREEN_COVER_ART, it) },
                         )
                         CustomizeInsetDivider()
                         CustomizeToggleRow(
-                            label = "Hide Quality Badge",
-                            subtitle = "Hide bitrate/lossless pill below seek bar",
+                            label = stringResource(R.string.player_hide_quality_lbl),
+                            subtitle = stringResource(R.string.player_hide_quality_sub),
                             checked = state.hideQualityTag,
                             onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_HIDE_QUALITY_TAG, it) },
                         )
                         CustomizeInsetDivider()
                         CustomizeToggleRow(
-                            label = "Hide Volume Slider",
-                            subtitle = "Hide the bottom volume bar",
+                            label = stringResource(R.string.player_hide_vol_slider_lbl),
+                            subtitle = stringResource(R.string.player_hide_vol_slider_alt_sub),
                             checked = state.hideVolumeBar,
                             onToggle = { SettingsStore.setBoolean(context, SettingsStore.KEY_HIDE_VOLUME_BAR, it) },
                         )
                         CustomizeInsetDivider()
                         CustomizeToggleRow(
-                            label = "Animated Artwork & Canvas",
-                            subtitle = "Play Canvas video loops in every compatible player",
+                            label = stringResource(R.string.player_animated_canvas_lbl),
+                            subtitle = stringResource(R.string.player_animated_canvas_all_sub),
                             checked = state.animatedArtwork && state.canvasInAllPlayers,
                             onToggle = {
                                 SettingsStore.setBoolean(context, SettingsStore.KEY_ANIMATED_ARTWORK, it)
@@ -1758,9 +1825,9 @@ private fun PlayerStyleCustomizeSheet(
                         CustomizeInsetDivider()
                         Spacer(Modifier.height(10.dp))
                         CustomizeChipsRow(
-                            label = "Seek Bar Style",
+                            label = stringResource(R.string.player_seek_bar_style_lbl),
                             options = SeekBarStyle.entries.map { it.prefValue },
-                            displayOf = { SeekBarStyle.fromPref(it).displayName },
+                            displayOf = { context.getString(SeekBarStyle.fromPref(it).displayNameRes) },
                             selected = state.flagshipSeekBarStyle,
                             onSelect = { SettingsStore.setString(context, SettingsStore.KEY_FLAGSHIP_SEEK_BAR_STYLE, it) },
                         )
@@ -1769,9 +1836,9 @@ private fun PlayerStyleCustomizeSheet(
             }
 
             Spacer(Modifier.height(14.dp))
-            CustomizeGroupedCard(title = "LYRICS ANIMATION") {
+            CustomizeGroupedCard(title = stringResource(R.string.player_lyrics_anim_hdr)) {
                 CustomizeChipsRow(
-                    label = "Word & Line Style",
+                    label = stringResource(R.string.player_word_line_style_lbl),
                     options = listOf(
                         SettingsStore.LYRICS_ANIM_APPLE,
                         SettingsStore.LYRICS_ANIM_WAVE,
@@ -1780,7 +1847,7 @@ private fun PlayerStyleCustomizeSheet(
                         SettingsStore.LYRICS_ANIM_CLASSIC,
                     ),
                     selected = state.lyricsAnimationStyle,
-                    displayOf = { SettingsStore.lyricsAnimationLabel(it) },
+                    displayOf = { SettingsStore.lyricsAnimationLabel(context, it) },
                     onSelect = { SettingsStore.setString(context, SettingsStore.KEY_LYRICS_ANIMATION_STYLE, it) },
                 )
             }
@@ -1798,7 +1865,7 @@ private fun PlayerStyleCustomizeSheet(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Rounded.Check, null, tint = Color.Black, modifier = Modifier.size(18.dp))
                     Text(
-                        text = "Use ${item.title}",
+                        text = stringResource(R.string.player_style_use_cta, item.displayTitle()),
                         color = Color.Black,
                         fontFamily = SFProDisplay,
                         fontWeight = FontWeight.Bold,

@@ -142,13 +142,14 @@ private val SourcesIconContainerBg = Color(0xFF262628)
 private val SourcesPillBg = Color(0xFF2C2C2E)
 private val SourcesInputBg = Color(0xFF2C2C2E)
 
+@Composable
 private fun getSourceSubtitle(config: SourceConfig): String = when (config.kind) {
-    SourceKind.TIDAL -> "Lossless FLAC & Hi-Res · Up to 24-bit / 192 kHz"
-    SourceKind.HIRES -> "Direct Hi-Res FLAC · tracks.monochrome.st"
-    SourceKind.JIOSAAVN -> "High Quality AAC · Up to 320 kbps"
-    SourceKind.YOUTUBE -> "Required · Full music catalogue"
-    SourceKind.ADDON -> if (config.baseUrl.isNotBlank()) config.baseUrl else "HTTP Addon Server"
-    SourceKind.CUSTOM_MODULE, SourceKind.MODULE -> if (config.baseUrl.isNotBlank()) config.baseUrl else "QuickJS Extension Plugin"
+    SourceKind.TIDAL -> stringResource(R.string.sources_tidal_sub)
+    SourceKind.HIRES -> stringResource(R.string.sources_hires_sub)
+    SourceKind.JIOSAAVN -> stringResource(R.string.sources_jiosaavn_sub)
+    SourceKind.YOUTUBE -> stringResource(R.string.sources_youtube_sub)
+    SourceKind.ADDON -> if (config.baseUrl.isNotBlank()) config.baseUrl else stringResource(R.string.sources_http_addon)
+    SourceKind.CUSTOM_MODULE, SourceKind.MODULE -> if (config.baseUrl.isNotBlank()) config.baseUrl else stringResource(R.string.sources_quickjs_ext)
 }
 
 private fun getSourceIcon(config: SourceConfig): ImageVector = when (config.kind) {
@@ -268,13 +269,13 @@ fun SourcesScreen(
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = "Modules & Store",
+                                text = stringResource(R.string.sources_modules_store),
                                 color = Color.White,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = "Open store, look skins, custom players & local imports",
+                                text = stringResource(R.string.sources_modules_store_sub),
                                 color = AppleTextSecondary,
                                 fontSize = 12.sp,
                             )
@@ -360,7 +361,7 @@ fun SourcesScreen(
 
                 // Add Source or Extension Section
                 item(key = "add_source_header") {
-                    SourcesSectionHeader(title = "ADD SOURCE OR EXTENSION")
+                    SourcesSectionHeader(title = stringResource(R.string.sources_hdr_add))
                 }
 
                 item(key = "add_source_card") {
@@ -368,9 +369,9 @@ fun SourcesScreen(
                         SourcesActionRow(
                             icon = Icons.Rounded.Add,
                             iconTint = Color.White,
-                            title = "Add Addon or Source…",
-                            subtitle = "Connect an HTTP addon server, manifest, or endpoint",
-                            trailingValue = "Add",
+                            title = stringResource(R.string.sources_add_addon),
+                            subtitle = stringResource(R.string.sources_add_addon_sub),
+                            trailingValue = stringResource(R.string.ui_add),
                             onClick = {
                                 haptics.play(Haptic.Select)
                                 addSourceDialog = true
@@ -386,9 +387,9 @@ fun SourcesScreen(
                         SourcesActionRow(
                             icon = Icons.Rounded.Extension,
                             iconTint = Color.White,
-                            title = "Browse Extensions…",
-                            subtitle = "Install QuickJS modules from an extension index",
-                            trailingValue = "Browse",
+                            title = stringResource(R.string.sources_browse_ext),
+                            subtitle = stringResource(R.string.sources_browse_ext_sub),
+                            trailingValue = stringResource(R.string.ui_browse),
                             onClick = {
                                 haptics.play(Haptic.Select)
                                 browseExtensionsDialog = true
@@ -407,7 +408,7 @@ fun SourcesScreen(
 
                 // Network Libraries Section
                 item(key = "network_header") {
-                    SourcesSectionHeader(title = "NETWORK LIBRARIES")
+                    SourcesSectionHeader(title = stringResource(R.string.sources_hdr_network))
                 }
 
                 item(key = "network_card") {
@@ -416,13 +417,13 @@ fun SourcesScreen(
                         SourcesActionRow(
                             icon = Icons.Rounded.Cloud,
                             iconTint = Color.White,
-                            title = "WebDAV",
+                            title = stringResource(R.string.sources_webdav),
                             subtitle = if (remoteSettings.webDavUrl.isBlank()) {
-                                "Connect a WebDAV or Nextcloud music folder"
+                                stringResource(R.string.sources_webdav_sub)
                             } else {
                                 remoteSettings.webDavUrl
                             },
-                            trailingValue = if (remoteSettings.webDavUrl.isNotBlank()) "Connected" else "Configure",
+                            trailingValue = if (remoteSettings.webDavUrl.isNotBlank()) stringResource(R.string.settings_connected_badge) else stringResource(R.string.settings_configure),
                             onClick = {
                                 haptics.play(Haptic.Select)
                                 remoteEditor = "webdav"
@@ -439,13 +440,13 @@ fun SourcesScreen(
                         SourcesActionRow(
                             icon = Icons.Rounded.Storage,
                             iconTint = Color.White,
-                            title = "SMB Share",
+                            title = stringResource(R.string.sources_smb_share),
                             subtitle = if (remoteSettings.smbHost.isBlank()) {
-                                "Connect a NAS or Windows network share"
+                                stringResource(R.string.sources_smb_sub)
                             } else {
                                 "${remoteSettings.smbHost} · ${remoteSettings.smbShare}"
                             },
-                            trailingValue = if (remoteSettings.smbHost.isNotBlank()) "Connected" else "Configure",
+                            trailingValue = if (remoteSettings.smbHost.isNotBlank()) stringResource(R.string.settings_connected_badge) else stringResource(R.string.settings_configure),
                             onClick = {
                                 haptics.play(Haptic.Select)
                                 remoteEditor = "smb"
@@ -464,7 +465,7 @@ fun SourcesScreen(
 
                 // Preferences Section
                 item(key = "privacy_header") {
-                    SourcesSectionHeader(title = "PREFERENCES & VERIFICATION")
+                    SourcesSectionHeader(title = stringResource(R.string.sources_hdr_prefs))
                 }
 
                 item(key = "privacy_card") {
@@ -712,14 +713,14 @@ fun SourcesScreen(
                                         MusicTrack(
                                             id = "webdav:${entry.url}",
                                             title = entry.displayName,
-                                            artists = "WebDAV Library",
-                                            album = "Cloud Storage",
+                                            artists = context.getString(R.string.sources_webdav_library),
+                                            album = context.getString(R.string.sources_cloud_storage),
                                         )
                                     }
                                     remoteLoading = false
                                 },
                                 onFailure = { err ->
-                                    remoteError = err.message ?: "Failed to list WebDAV tracks"
+                                    remoteError = err.message ?: context.getString(R.string.sources_failed_webdav)
                                     remoteLoading = false
                                 },
                             )
@@ -737,14 +738,14 @@ fun SourcesScreen(
                                         MusicTrack(
                                             id = "smb://${entry.path}",
                                             title = entry.path.substringAfterLast('/'),
-                                            artists = "SMB Share",
+                                            artists = context.getString(R.string.sources_smb_share),
                                             album = form.smbShare,
                                         )
                                     }
                                     remoteLoading = false
                                 },
                                 onFailure = { err ->
-                                    remoteError = err.message ?: "Failed to list SMB tracks"
+                                    remoteError = err.message ?: context.getString(R.string.sources_failed_smb)
                                     remoteLoading = false
                                 },
                             )
@@ -853,7 +854,7 @@ private fun SourceConfigRowView(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = if (config.enabled) getSourceSubtitle(config) else "Disabled",
+                text = if (config.enabled) getSourceSubtitle(config) else stringResource(R.string.sources_disabled),
                 color = AppleTextSecondary,
                 fontSize = 12.sp,
                 lineHeight = 15.sp,
@@ -1125,17 +1126,17 @@ private fun SourceConfigDialog(
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
                                     text = when (config.kind) {
-                                        SourceKind.TIDAL -> "Endpoint: ${config.baseUrl.ifBlank { TidalInstances.BUNDLED.first().url }} (Failover pool: ${TidalInstances.BUNDLED.size} instances)"
-                                        SourceKind.HIRES -> "Backend: Community Hi-Res FLAC (tracks.monochrome.st)"
-                                        SourceKind.JIOSAAVN -> "Format: 320 kbps AAC (JioSaavn catalog)"
-                                        SourceKind.YOUTUBE -> "Extractor: Built-in YouTube Music audio pipeline"
-                                        else -> "Standard Source"
+                                        SourceKind.TIDAL -> stringResource(R.string.sources_endpoint_tidal, config.baseUrl.ifBlank { TidalInstances.BUNDLED.first().url }, TidalInstances.BUNDLED.size)
+                                        SourceKind.HIRES -> stringResource(R.string.sources_backend_hires)
+                                        SourceKind.JIOSAAVN -> stringResource(R.string.sources_format_jiosaavn)
+                                        SourceKind.YOUTUBE -> stringResource(R.string.sources_extractor_yt)
+                                        else -> stringResource(R.string.sources_standard_source)
                                     },
                                     color = AppleTextSecondary,
                                     fontSize = 12.sp,
                                 )
                                 Text(
-                                    text = "Lossless capability: ${if (config.kind.canServeLossless) "Yes (Bit-Perfect FLAC)" else "Lossy High-Bitrate"}",
+                                    text = stringResource(R.string.sources_lossless_cap, if (config.kind.canServeLossless) stringResource(R.string.sources_lossless_yes) else stringResource(R.string.sources_lossless_no)),
                                     color = AppleTextSecondary,
                                     fontSize = 11.5.sp,
                                 )
@@ -1175,7 +1176,7 @@ private fun SourceConfigDialog(
                             )
                         } else {
                             Text(
-                                text = if (testing) "Probing…" else "Test",
+                                text = if (testing) stringResource(R.string.sources_probing) else stringResource(R.string.ui_test),
                                 color = AppleMusicRed,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 15.sp,
@@ -1186,9 +1187,9 @@ private fun SourceConfigDialog(
                                         scope.launch {
                                             val health = SourceRegistry.probeCandidate(config)
                                             testStatus = when (health) {
-                                                is SourceHealth.Ok -> "Online · ${health.detail ?: "Operational"}"
-                                                is SourceHealth.Unreachable -> "Offline · ${health.reason}"
-                                                is SourceHealth.Rejected -> "Rejected · ${health.reason}"
+                                                is SourceHealth.Ok -> context.getString(R.string.sources_online_status, health.detail ?: context.getString(R.string.sources_operational))
+                                                is SourceHealth.Unreachable -> context.getString(R.string.sources_offline_status, health.reason)
+                                                is SourceHealth.Rejected -> context.getString(R.string.sources_rejected_status, health.reason)
                                             }
                                             testing = false
                                         }
@@ -1378,13 +1379,13 @@ private fun AddSourceDialog(
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
-                                    text = "Detected: ${detectedConfig?.displayName}",
+                                    text = stringResource(R.string.sources_detected_fmt, detectedConfig?.displayName.orEmpty()),
                                     color = Color.White,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    text = if (detectedConfig?.kind?.canServeLossless == true) "Lossless Supported" else "Standard Stream",
+                                    text = if (detectedConfig?.kind?.canServeLossless == true) stringResource(R.string.sources_lossless_supported) else stringResource(R.string.sources_standard_stream),
                                     color = AppleTextSecondary,
                                     fontSize = 12.sp,
                                 )
@@ -1433,7 +1434,7 @@ private fun AddSourceDialog(
                                                     testing = false
                                                 },
                                                 onFailure = { err ->
-                                                    error = err.message ?: "Could not recognize source at this address."
+                                                    error = err.message ?: context.getString(R.string.sources_not_recognized)
                                                     testing = false
                                                 },
                                             )
@@ -1458,9 +1459,9 @@ private fun AddSourceDialog(
                                 }
                                 Text(
                                     text = when {
-                                        testing -> "Identifying…"
-                                        detectedConfig == null -> "Identify"
-                                        else -> "Add Source"
+                                        testing -> stringResource(R.string.sources_identifying)
+                                        detectedConfig == null -> stringResource(R.string.sources_identify)
+                                        else -> stringResource(R.string.sources_add_source)
                                     },
                                     color = Color.White,
                                     fontSize = 14.sp,
@@ -1482,6 +1483,8 @@ private data class PredefinedExtension(
     val author: String,
     val version: String,
     val description: String,
+    @param:androidx.annotation.StringRes val nameRes: Int,
+    @param:androidx.annotation.StringRes val descriptionRes: Int,
 )
 
 private val PRESET_EXTENSIONS = listOf(
@@ -1492,6 +1495,8 @@ private val PRESET_EXTENSIONS = listOf(
         author = "Mornye / Zarz",
         version = "2.4.0",
         description = "Lossless FLAC 16-bit / 44.1 kHz stream extraction & metadata matching.",
+        nameRes = R.string.sources_preset_deezer_name,
+        descriptionRes = R.string.sources_preset_deezer_desc,
     ),
     PredefinedExtension(
         id = "preset_qobuz_studio",
@@ -1500,6 +1505,8 @@ private val PRESET_EXTENSIONS = listOf(
         author = "Monochrome",
         version = "2.1.0",
         description = "Studio Master Ultra Hi-Res Lossless 24-bit audio stream provider.",
+        nameRes = R.string.sources_preset_qobuz_name,
+        descriptionRes = R.string.sources_preset_qobuz_desc,
     ),
     PredefinedExtension(
         id = "preset_tidal_mirror",
@@ -1508,6 +1515,8 @@ private val PRESET_EXTENSIONS = listOf(
         author = "Monochrome TF",
         version = "3.2.0",
         description = "High-availability community mirror for lossless FLAC master playback.",
+        nameRes = R.string.sources_preset_tidal_name,
+        descriptionRes = R.string.sources_preset_tidal_desc,
     ),
     PredefinedExtension(
         id = "preset_soundcloud_hq",
@@ -1516,6 +1525,8 @@ private val PRESET_EXTENSIONS = listOf(
         author = "Mornye / Zarz",
         version = "1.5.0",
         description = "High-bitrate audio streaming provider with instant catalog lookup.",
+        nameRes = R.string.sources_preset_sc_name,
+        descriptionRes = R.string.sources_preset_sc_desc,
     ),
     PredefinedExtension(
         id = "preset_apple_spatial",
@@ -1524,6 +1535,8 @@ private val PRESET_EXTENSIONS = listOf(
         author = "Mornye Extension",
         version = "1.2.0",
         description = "Direct ALAC Lossless 16-bit / 24-bit audio stream substitution.",
+        nameRes = R.string.sources_preset_apple_name,
+        descriptionRes = R.string.sources_preset_apple_desc,
     ),
     PredefinedExtension(
         id = "preset_amazon_hd",
@@ -1532,6 +1545,8 @@ private val PRESET_EXTENSIONS = listOf(
         author = "Mornye Extension",
         version = "1.8.0",
         description = "Lossless FLAC 24-bit / 192 kHz Ultra HD and 16-bit HD stream provider.",
+        nameRes = R.string.sources_preset_amazon_name,
+        descriptionRes = R.string.sources_preset_amazon_desc,
     ),
     PredefinedExtension(
         id = "preset_spotify_provider",
@@ -1540,6 +1555,8 @@ private val PRESET_EXTENSIONS = listOf(
         author = "Mornye Extension",
         version = "2.0.0",
         description = "Catalog metadata, Canvas video loops, and high-bitrate audio streams.",
+        nameRes = R.string.sources_preset_spotify_name,
+        descriptionRes = R.string.sources_preset_spotify_desc,
     ),
     PredefinedExtension(
         id = "preset_monochrome_hires",
@@ -1548,6 +1565,8 @@ private val PRESET_EXTENSIONS = listOf(
         author = "Monochrome",
         version = "3.0.0",
         description = "Direct extraction engine for verified master FLAC streams.",
+        nameRes = R.string.sources_preset_mono_name,
+        descriptionRes = R.string.sources_preset_mono_desc,
     ),
 )
 
@@ -1720,7 +1739,7 @@ private fun BrowseExtensionsDialog(
 
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = preset.name,
+                                        text = stringResource(preset.nameRes),
                                         color = Color.White,
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 13.5.sp,
@@ -1729,7 +1748,7 @@ private fun BrowseExtensionsDialog(
                                     )
                                     Spacer(modifier = Modifier.height(1.dp))
                                     Text(
-                                        text = preset.description,
+                                        text = stringResource(preset.descriptionRes),
                                         color = AppleTextSecondary,
                                         fontSize = 11.sp,
                                         lineHeight = 14.sp,
@@ -1936,11 +1955,11 @@ private fun BrowseExtensionsDialog(
                                                     found = list
                                                     selectedCustom = if (list.size == 1) setOf(list.first().id) else emptySet()
                                                     if (list.isEmpty()) {
-                                                        error = "No compatible extensions were found at this index."
+                                                        error = context.getString(R.string.sources_no_compat_ext)
                                                     }
                                                 },
                                                 onFailure = {
-                                                    error = it.message ?: "Could not read the module index."
+                                                    error = it.message ?: context.getString(R.string.sources_cant_read_index)
                                                 },
                                             )
                                             scanning = false
@@ -1963,11 +1982,11 @@ private fun BrowseExtensionsDialog(
                                 }
                                 Text(
                                     text = when {
-                                        scanning -> "Checking…"
-                                        installing -> "Installing…"
-                                        totalSelected > 0 -> "Install ($totalSelected)"
-                                        url.isNotBlank() -> "Scan Index"
-                                        else -> "Install"
+                                        scanning -> stringResource(R.string.sources_checking)
+                                        installing -> stringResource(R.string.sources_installing)
+                                        totalSelected > 0 -> stringResource(R.string.sources_install_count, totalSelected)
+                                        url.isNotBlank() -> stringResource(R.string.sources_scan_index)
+                                        else -> stringResource(R.string.sources_install)
                                     },
                                     color = Color.White,
                                     fontSize = 14.sp,
@@ -2085,7 +2104,7 @@ private fun RemoteLibraryDialog(
                             )
                         }
                         Text(
-                            text = if (webDav) "WebDAV Library" else "SMB Share Library",
+                            text = if (webDav) stringResource(R.string.sources_webdav_library) else stringResource(R.string.sources_smb_library),
                             color = Color.White,
                             fontSize = 19.sp,
                             fontWeight = FontWeight.Bold,
@@ -2095,9 +2114,9 @@ private fun RemoteLibraryDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = if (webDav) {
-                            "Connect a WebDAV music folder or Nextcloud instance."
+                            stringResource(R.string.sources_webdav_desc)
                         } else {
-                            "Connect a shared network folder on your NAS or Windows computer."
+                            stringResource(R.string.sources_smb_desc)
                         },
                         color = AppleTextSecondary,
                         fontSize = 13.sp,
@@ -2107,14 +2126,14 @@ private fun RemoteLibraryDialog(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     if (webDav) {
-                        RemoteInputField("Server URL", url, { url = it; status = "" }, "https://cloud.example.com/remote.php/dav/files/user/Music", KeyboardType.Uri)
+                        RemoteInputField(stringResource(R.string.sources_server_url), url, { url = it; status = "" }, "https://cloud.example.com/remote.php/dav/files/user/Music", KeyboardType.Uri)
                     } else {
-                        RemoteInputField("Server Host / IP", host, { host = it; status = "" }, "nas.local or 192.168.1.100")
-                        RemoteInputField("Share Name", share, { share = it; status = "" }, "Music")
-                        RemoteInputField("Folder Path (optional)", folder, { folder = it; status = "" }, "Music/Lossless")
+                        RemoteInputField(stringResource(R.string.sources_server_host), host, { host = it; status = "" }, "nas.local or 192.168.1.100")
+                        RemoteInputField(stringResource(R.string.sources_share_name), share, { share = it; status = "" }, "Music")
+                        RemoteInputField(stringResource(R.string.sources_folder_opt), folder, { folder = it; status = "" }, "Music/Lossless")
                     }
-                    RemoteInputField("Username (optional)", user, { user = it; status = "" }, "username")
-                    RemoteInputField("Password (optional)", password, { password = it; status = "" }, "password", isPassword = true)
+                    RemoteInputField(stringResource(R.string.sources_username_opt), user, { user = it; status = "" }, "username")
+                    RemoteInputField(stringResource(R.string.sources_password_opt), password, { password = it; status = "" }, "password", isPassword = true)
 
                     if (status.isNotBlank()) {
                         Spacer(modifier = Modifier.height(10.dp))
@@ -2158,8 +2177,8 @@ private fun RemoteLibraryDialog(
                                             com.darkxvenom.itune.data.remote.smb.SmbClient.testConnection(host, share, folder, user, password)
                                         }
                                         status = result.fold(
-                                            onSuccess = { "Connected successfully!" },
-                                            onFailure = { "Connection failed: ${it.message ?: "unknown error"}" },
+                                            onSuccess = { context.getString(R.string.sources_connected_ok) },
+                                            onFailure = { context.getString(R.string.sources_conn_failed, it.message ?: context.getString(R.string.sources_unknown_err)) },
                                         )
                                         busy = false
                                     }
@@ -2321,10 +2340,10 @@ private fun RemoteTracksDialog(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = when {
-                            loading -> "Searching the connected library…"
+                            loading -> stringResource(R.string.sources_searching_lib)
                             error.isNotBlank() -> error
-                            tracks.isEmpty() -> "No audio files found."
-                            else -> "${tracks.size} tracks found · Tap a track to play"
+                            tracks.isEmpty() -> stringResource(R.string.sources_no_audio_files)
+                            else -> stringResource(R.string.sources_tracks_found, tracks.size)
                         },
                         color = if (error.isNotBlank()) Color(0xFFFF453A) else AppleTextSecondary,
                         fontSize = 12.sp,

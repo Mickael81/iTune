@@ -16,7 +16,9 @@ import android.os.Build
 import com.darkxvenom.itune.diagnostics.LiveLogs
 import com.darkxvenom.itune.diagnostics.CrashReports
 import android.content.SharedPreferences
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.backend.MusicBackend
 import com.darkxvenom.itune.data.auth.EncryptedAuthPrefs
 import com.darkxvenom.itune.data.canvas.SpotifyToken
@@ -29,13 +31,15 @@ enum class SongSwipeAction(
     val title: String,
     val pillLabel: String,
     val colorHex: Long,
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val pillLabelRes: Int,
 ) {
-    PLAY_NEXT("play_next", "Play Next", "Play Next", 0xFFFF9F0AL),
-    ADD_TO_QUEUE("add_to_queue", "Add to Queue", "Queue", 0xFF34C759L),
-    TOGGLE_LIKE("toggle_like", "Save to Liked", "Like", 0xFF9B72F2L),
-    DOWNLOAD("download", "Download Offline", "Download", 0xFF0A84FFL),
-    DETAILS("details", "Song Options", "Options", 0xFF5AC8FAL),
-    OFF("off", "Off", "Off", 0xFF636366L);
+    PLAY_NEXT("play_next", "Play Next", "Play Next", 0xFFFF9F0AL, R.string.cust_swipe_play_next, R.string.cust_swipe_play_next_pill),
+    ADD_TO_QUEUE("add_to_queue", "Add to Queue", "Queue", 0xFF34C759L, R.string.cust_swipe_add_queue, R.string.cust_swipe_add_queue_pill),
+    TOGGLE_LIKE("toggle_like", "Save to Liked", "Like", 0xFF9B72F2L, R.string.cust_swipe_like, R.string.cust_swipe_like_pill),
+    DOWNLOAD("download", "Download Offline", "Download", 0xFF0A84FFL, R.string.cust_swipe_download, R.string.cust_swipe_download_pill),
+    DETAILS("details", "Song Options", "Options", 0xFF5AC8FAL, R.string.cust_swipe_options, R.string.cust_swipe_options_pill),
+    OFF("off", "Off", "Off", 0xFF636366L, R.string.cust_swipe_off, R.string.cust_swipe_off);
 
     companion object {
         fun fromKey(raw: String?): SongSwipeAction =
@@ -279,15 +283,33 @@ object SettingsStore {
         else -> SWITCH_STYLE_APPLE
     }
 
+    @StringRes
+    fun switchStyleLabelRes(style: String): Int = when (normalizeSwitchStyle(style)) {
+        SWITCH_STYLE_DYNAMIC -> R.string.switch_style_dynamic_label
+        else -> R.string.switch_style_apple_label
+    }
+
+    @StringRes
+    fun switchStyleSummaryRes(style: String): Int = when (normalizeSwitchStyle(style)) {
+        SWITCH_STYLE_DYNAMIC -> R.string.switch_style_dynamic_summary
+        else -> R.string.switch_style_apple_summary
+    }
+
     fun switchStyleLabel(style: String): String = when (normalizeSwitchStyle(style)) {
         SWITCH_STYLE_DYNAMIC -> "Dynamic On/Off"
         else -> "Apple Styled"
     }
 
+    fun switchStyleLabel(context: Context, style: String): String =
+        context.getString(switchStyleLabelRes(style))
+
     fun switchStyleSummary(style: String): String = when (normalizeSwitchStyle(style)) {
         SWITCH_STYLE_DYNAMIC -> "Sliding capsule thumb with crisp On / Off text"
         else -> "Classic Apple-styled green toggle switch"
     }
+
+    fun switchStyleSummary(context: Context, style: String): String =
+        context.getString(switchStyleSummaryRes(style))
     const val KEY_APP_FONT = "app_font"
     const val TOP_CARD_TYPE_PORTRAIT = "Portrait"
     const val TOP_CARD_TYPE_LANDSCAPE = "Landscape"
@@ -373,6 +395,24 @@ object SettingsStore {
         )
     }
 
+    @StringRes
+    fun lyricsAnimationLabelRes(style: String): Int = when (normalizeLyricsAnimationStyle(style)) {
+        LYRICS_ANIM_APPLE -> R.string.lyrics_anim_apple_label
+        LYRICS_ANIM_WAVE -> R.string.lyrics_anim_wave_label
+        LYRICS_ANIM_RISE -> R.string.lyrics_anim_rise_label
+        LYRICS_ANIM_PLAIN -> R.string.lyrics_anim_plain_label
+        else -> R.string.lyrics_anim_classic_label
+    }
+
+    @StringRes
+    fun lyricsAnimationSummaryRes(style: String): Int = when (normalizeLyricsAnimationStyle(style)) {
+        LYRICS_ANIM_APPLE -> R.string.lyrics_anim_apple_summary
+        LYRICS_ANIM_WAVE -> R.string.lyrics_anim_wave_summary
+        LYRICS_ANIM_RISE -> R.string.lyrics_anim_rise_summary
+        LYRICS_ANIM_PLAIN -> R.string.lyrics_anim_plain_summary
+        else -> R.string.lyrics_anim_classic_summary
+    }
+
     fun lyricsAnimationLabel(style: String): String = when (normalizeLyricsAnimationStyle(style)) {
         LYRICS_ANIM_APPLE -> "Word Glow"
         LYRICS_ANIM_WAVE -> "Fluid Wave"
@@ -381,6 +421,9 @@ object SettingsStore {
         else -> "Classic Flow"
     }
 
+    fun lyricsAnimationLabel(context: Context, style: String): String =
+        context.getString(lyricsAnimationLabelRes(style))
+
     fun lyricsAnimationSummary(style: String): String = when (normalizeLyricsAnimationStyle(style)) {
         LYRICS_ANIM_APPLE -> "Words rise as sung, held notes swell & glow, lines cascade"
         LYRICS_ANIM_WAVE -> "Traveling wave & bloom glide across sung letters"
@@ -388,6 +431,9 @@ object SettingsStore {
         LYRICS_ANIM_PLAIN -> "Clean word-by-word karaoke color sweep without glow or wave"
         else -> "Classic line-by-line highlight and gentle scaling"
     }
+
+    fun lyricsAnimationSummary(context: Context, style: String): String =
+        context.getString(lyricsAnimationSummaryRes(style))
     const val KEY_STANDBY_CLOCK_FACE = "standby_clock_face"
     const val STANDBY_CLOCK_BIG = "Big"
     const val STANDBY_CLOCK_STACKED = "Stacked"

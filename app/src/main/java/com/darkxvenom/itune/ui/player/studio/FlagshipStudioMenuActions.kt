@@ -12,6 +12,7 @@
 package com.darkxvenom.itune.ui.player.studio
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -25,21 +26,21 @@ import com.darkxvenom.itune.data.library.SettingsStore
  */
 enum class FlagshipStudioMenuAction(
     val id: String,
-    val label: String,
+    @param:StringRes val labelRes: Int,
     @param:DrawableRes val icon: Int,
 ) {
-    FAVORITE("FAVORITE", "Favorite", R.drawable.flagship_heart_outline),
-    OTHER_MENU("OTHER_MENU", "More options", R.drawable.more_horiz),
-    SLEEP_TIMER("SLEEP_TIMER", "Sleep timer", R.drawable.ic_menu_sleep_timer),
-    REPEAT("REPEAT", "Repeat", R.drawable.flagship_repeat),
-    SHUFFLE("SHUFFLE", "Shuffle", R.drawable.flagship_shuffle),
-    LYRICS("LYRICS", "Lyrics", R.drawable.flagship_lyrics),
-    QUEUE("QUEUE", "Queue", R.drawable.flagship_queue),
-    OUTPUT("OUTPUT", "Device output", R.drawable.ic_cast),
-    EQUALIZER("EQUALIZER", "Audio Engine", R.drawable.ic_settings_equalizer),
-    DOWNLOAD("DOWNLOAD", "Download", R.drawable.ic_menu_download),
-    TRANSLATE_LYRICS("TRANSLATE_LYRICS", "Translate lyrics", R.drawable.ic_sparkles),
-    CUSTOMIZE("CUSTOMIZE", "Customize", R.drawable.ic_itune_waves);
+    FAVORITE("FAVORITE", R.string.menu_favorite, R.drawable.flagship_heart_outline),
+    OTHER_MENU("OTHER_MENU", R.string.ps_action_other_menu, R.drawable.more_horiz),
+    SLEEP_TIMER("SLEEP_TIMER", R.string.menu_sleep_timer, R.drawable.ic_menu_sleep_timer),
+    REPEAT("REPEAT", R.string.repeat, R.drawable.flagship_repeat),
+    SHUFFLE("SHUFFLE", R.string.shuffle, R.drawable.flagship_shuffle),
+    LYRICS("LYRICS", R.string.lyrics, R.drawable.flagship_lyrics),
+    QUEUE("QUEUE", R.string.queue, R.drawable.flagship_queue),
+    OUTPUT("OUTPUT", R.string.menu_device_output, R.drawable.ic_cast),
+    EQUALIZER("EQUALIZER", R.string.menu_audio_engine, R.drawable.ic_settings_equalizer),
+    DOWNLOAD("DOWNLOAD", R.string.menu_download, R.drawable.ic_menu_download),
+    TRANSLATE_LYRICS("TRANSLATE_LYRICS", R.string.menu_translate_lyrics, R.drawable.ic_sparkles),
+    CUSTOMIZE("CUSTOMIZE", R.string.menu_customize, R.drawable.ic_itune_waves);
 
     companion object {
         val DefaultSlots = listOf(OTHER_MENU, SLEEP_TIMER, LYRICS, REPEAT)

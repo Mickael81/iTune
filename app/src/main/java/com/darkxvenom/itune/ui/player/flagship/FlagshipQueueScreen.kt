@@ -76,6 +76,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -292,8 +293,8 @@ internal fun FlagshipQueueScreen(
                 if (historyTracks.isNotEmpty()) {
                     item(key = "hdr_history") {
                         FlagshipQueueSectionHeader(
-                            title = "History",
-                            actionLabel = "Clear",
+                            title = stringResource(R.string.ui_history),
+                            actionLabel = stringResource(R.string.ui_clear),
                             onAction = {
                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                 for (i in historyTracks.lastIndex downTo 0) {
@@ -330,7 +331,7 @@ internal fun FlagshipQueueScreen(
                 }
 
                 item(key = "hdr_now") {
-                    FlagshipQueueSectionHeader(title = "Now Playing")
+                    FlagshipQueueSectionHeader(title = stringResource(R.string.ui_now_playing))
                 }
                 item(key = "now_${currentTrack.id}") {
                     FlagshipQueueTrackRow(
@@ -354,8 +355,8 @@ internal fun FlagshipQueueScreen(
                 item(key = "hdr_next") {
                     Spacer(Modifier.height(10.dp))
                     FlagshipQueueSectionHeader(
-                        title = "Playing Next",
-                        subtitle = if (endlessEnabled) "Autoplay" else "${upcomingTracks.size} songs",
+                        title = stringResource(R.string.queue_playing_next),
+                        subtitle = if (endlessEnabled) stringResource(R.string.queue_autoplay) else stringResource(R.string.queue_songs_count, upcomingTracks.size),
                     )
                 }
 
@@ -368,11 +369,9 @@ internal fun FlagshipQueueScreen(
                                 .padding(vertical = 36.dp, horizontal = QueueHorizontalMargin),
                         ) {
                             Text(
-                                text = if (endlessEnabled) {
-                                    "Autoplay will add similar tracks shortly"
-                                } else {
-                                    "End of queue — add songs from library or search"
-                                },
+                                text = stringResource(
+                                    if (endlessEnabled) R.string.queue_autoplay_soon else R.string.queue_end_hint,
+                                ),
                                 color = Color.White.copy(alpha = 0.56f),
                                 fontFamily = SFProDisplay,
                                 fontSize = 14.sp,
@@ -544,7 +543,7 @@ private fun FlagshipQueueTrackRow(
                     painter = painterResource(
                         if (isPlayNext) R.drawable.flagship_playlist_play else R.drawable.flagship_remove,
                     ),
-                    contentDescription = if (isPlayNext) "Play Next" else "Remove",
+                    contentDescription = stringResource(if (isPlayNext) R.string.ui_play_next else R.string.ui_remove),
                     tint = Color.White,
                     modifier = Modifier.size(22.dp),
                 )
@@ -644,7 +643,7 @@ private fun FlagshipQueueTrackRow(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = track.title.ifBlank { "Unknown Track" },
+                    text = track.title.ifBlank { stringResource(R.string.player_unknown_track) },
                     color = Color.White,
                     fontFamily = SFProDisplay,
                     fontWeight = FontWeight.SemiBold,
@@ -684,7 +683,7 @@ private fun FlagshipQueueTrackRow(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.flagship_drag_handle),
-                        contentDescription = "Reorder",
+                        contentDescription = stringResource(R.string.queue_reorder),
                         tint = Color.White.copy(alpha = 0.45f),
                         modifier = Modifier.size(18.dp),
                     )

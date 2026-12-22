@@ -51,6 +51,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -181,21 +182,21 @@ fun MiddleEditor(
                     .graphicsLayer { alpha = mainLabelAlpha },
             ) {
                 MiddleActionLabelRow(
-                    title = "Edit menus",
+                    title = stringResource(R.string.menu_edit_menus),
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         studio.middleMenu.animateTo(1f)
                     },
                 )
                 MiddleActionLabelRow(
-                    title = "Edit Seekbar",
+                    title = stringResource(R.string.menu_edit_seekbar),
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         studio.openSheet(StudioSheet.SEEKBAR)
                     },
                 )
                 MiddleActionLabelRow(
-                    title = "Edit end\ntimestamp",
+                    title = stringResource(R.string.menu_edit_end_timestamp),
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         studio.openSheet(StudioSheet.END_TIME)
@@ -256,7 +257,7 @@ fun MiddleEditor(
                     .graphicsLayer { alpha = menuT },
             ) {
                 Text(
-                    text = "Tap any slot to swap its button",
+                    text = stringResource(R.string.menu_tap_slot_swap),
                     color = Color.White.copy(alpha = 0.65f),
                     fontFamily = SFProDisplay,
                     fontSize = 13.sp,
@@ -264,7 +265,7 @@ fun MiddleEditor(
                     modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
                 )
                 MenuSlotEditRow(
-                    title = "Button by the chevron",
+                    title = stringResource(R.string.menu_button_by_chevron),
                     action = menuLayout.side,
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -273,7 +274,7 @@ fun MiddleEditor(
                 )
                 menuLayout.slots.forEachIndexed { idx, action ->
                     MenuSlotEditRow(
-                        title = "Menu button ${idx + 1}",
+                        title = stringResource(R.string.menu_button_slot_n, idx + 1),
                         action = action,
                         onClick = {
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -363,6 +364,7 @@ private fun MenuSlotEditRow(
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
+        val actionLabel = stringResource(action.labelRes)
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -372,7 +374,7 @@ private fun MenuSlotEditRow(
         ) {
             Icon(
                 painter = painterResource(action.icon),
-                contentDescription = action.label,
+                contentDescription = actionLabel,
                 tint = Color.White,
                 modifier = Modifier.size(18.dp),
             )
@@ -386,7 +388,7 @@ private fun MenuSlotEditRow(
                 fontWeight = FontWeight.Medium,
             )
             Text(
-                text = action.label,
+                text = actionLabel,
                 color = Color.White,
                 fontFamily = SFProDisplay,
                 fontSize = 15.sp,

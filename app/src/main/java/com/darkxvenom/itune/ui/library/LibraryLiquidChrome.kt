@@ -18,6 +18,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -186,11 +187,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class LibrarySongSort(val label: String) {
-    DEFAULT("Default"),
-    RECENT("Recently Added"),
-    TITLE_ASC("Title (A–Z)"),
-    ARTIST_ASC("Artist (A–Z)"),
+enum class LibrarySongSort(@param:StringRes val labelRes: Int) {
+    DEFAULT(R.string.lib_sort_default),
+    RECENT(R.string.lib_sort_recent),
+    TITLE_ASC(R.string.lib_sort_title_az),
+    ARTIST_ASC(R.string.lib_sort_artist_az),
 }
 
 @Immutable
@@ -1825,7 +1826,7 @@ fun LibraryScreenOverlayPopups(
                         )
                         if (req.showSort) {
                             IosMenuRow(
-                                label = "Sort: ${controller.songSort.label}",
+                                label = stringResource(R.string.lib_sort_prefix, stringResource(controller.songSort.labelRes)),
                                 icon = Icons.AutoMirrored.Rounded.Sort,
                                 onClick = {
                                     val next = when (controller.songSort) {
@@ -1844,7 +1845,7 @@ fun LibraryScreenOverlayPopups(
                             pl.shareUrl?.let { url ->
                                 IosMenuRow(
                                     label = stringResource(R.string.share_playlist_link),
-                                    description = if (pl.isSpotifyAccount) "Spotify link" else "YouTube Music link",
+                                    description = stringResource(if (pl.isSpotifyAccount) R.string.lib_spotify_link_desc else R.string.lib_ytm_link_desc),
                                     icon = SfIcons.Share,
                                     onClick = {
                                         controller.clearMenus()
@@ -1906,7 +1907,7 @@ fun LibraryScreenOverlayPopups(
                 Column(Modifier.fillMaxWidth()) {
                     LibrarySongSort.entries.forEach { option ->
                         IosMenuRow(
-                            label = option.label,
+                            label = stringResource(option.labelRes),
                             icon = if (option == req.currentSort) SfIcons.Check else null,
                             onClick = {
                                 controller.songSort = option

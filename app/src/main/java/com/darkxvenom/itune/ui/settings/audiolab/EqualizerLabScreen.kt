@@ -88,6 +88,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -97,6 +98,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.util.UnstableApi
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.audio.AudioEngineManager
 import com.darkxvenom.itune.audio.AudioEngineUiState
 import com.darkxvenom.itune.audio.AutoEqCorrection
@@ -150,12 +152,13 @@ private fun freqLabel(hz: Double): String = if (hz >= 1000) {
 
 private fun gainLabel(db: Double): String = (if (db > 0.05) "+" else "") + String.format("%.1f dB", db)
 
+@Composable
 private fun filterLabel(type: FilterType): String = when (type) {
-    FilterType.PK -> "Peak"
-    FilterType.LSC -> "Low Shelf"
-    FilterType.HSC -> "High Shelf"
-    FilterType.LPQ -> "Low Pass"
-    FilterType.HPQ -> "High Pass"
+    FilterType.PK -> stringResource(R.string.eq_flt_peak)
+    FilterType.LSC -> stringResource(R.string.eq_flt_low_shelf)
+    FilterType.HSC -> stringResource(R.string.eq_flt_high_shelf)
+    FilterType.LPQ -> stringResource(R.string.eq_flt_low_pass)
+    FilterType.HPQ -> stringResource(R.string.eq_flt_high_pass)
 }
 
 private fun ParametricEQBand.nodeGain(): Double = when (filterType) {
@@ -179,34 +182,40 @@ internal fun EqualizerLabScreen(
     ListenToAudio()
 
     // Tabs: 0 = Dotted (iTune signature Dot Curve + Faders), 1 = Graph (Parametric), 2 = Bands (Sweepable Sliders), 3 = AutoEQ
-    val tabs = listOf("Dotted", "Graph", "Bands", "AutoEQ")
+    val tabs = listOf(
+        stringResource(R.string.eq_tab_dotted),
+        stringResource(R.string.eq_tab_graph),
+        stringResource(R.string.eq_tab_bands),
+        stringResource(R.string.eq_tab_autoeq),
+    )
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var selectedNode by rememberSaveable { mutableIntStateOf(0) }
 
     var showCreatePreset by remember { mutableStateOf(false) }
     var editingPreset by remember { mutableStateOf<CustomEqPreset?>(null) }
 
-    val statusText = remember(engineState) {
-        if (!engineState.eqEnabled) "Disabled (Flat)"
-        else {
-            val auto = engineState.autoEqCorrection?.takeIf { engineState.autoEqCorrectionEnabled }?.model
-            if (auto != null) "${engineState.eqPreset} · $auto" else "Active · ${engineState.eqPreset}"
-        }
+    val statusText = if (!engineState.eqEnabled) {
+        stringResource(R.string.eq_disabled_flat)
+    } else {
+        val auto = engineState.autoEqCorrection?.takeIf { engineState.autoEqCorrectionEnabled }?.model
+        if (auto != null) "${engineState.eqPreset} · $auto" else stringResource(R.string.eq_active_preset_fmt, engineState.eqPreset)
     }
 
-    val takenNames = remember(engineState.customEqPresets) {
-        engineState.customEqPresets.map { it.name } + "Custom" + StudioEqPresets.BuiltIn.map { it.name }
+    val customLabel = stringResource(R.string.fx_custom)
+    val takenNames = remember(engineState.customEqPresets, customLabel) {
+        engineState.customEqPresets.map { it.name } + listOf(customLabel, "Custom").distinct() + StudioEqPresets.BuiltIn.map { it.name }
     }
 
+    val eqTitle = stringResource(R.string.lab_tile_eq)
     LabSubSettingsScaffold(
-        title = "Equalizer",
+        title = eqTitle,
         backLabel = backLabel,
         hasMiniPlayer = hasMiniPlayer,
         onBack = onBack,
     ) {
         LabCard(padding = 10.dp) {
             LabToggleRow(
-                title = "Equalizer",
+                title = eqTitle,
                 subtitle = statusText,
                 checked = engineState.eqEnabled,
                 onCheckedChange = AudioEngineManager::setEqualizerEnabled,
@@ -274,10 +283,10 @@ internal fun EqualizerLabScreen(
 
     if (showCreatePreset) {
         PresetNameDialog(
-            title = "Save EQ Preset",
-            subtitle = "Saves current curve & preamp",
+            title = stringResource(R.string.eq_save_title),
+            subtitle = stringResource(R.string.eq_save_sub),
             initialName = "",
-            placeholder = "e.g. Airy Vocals",
+            placeholder = stringResource(R.string.eq_save_hint),
             takenNames = takenNames,
             onConfirm = { name ->
                 AudioEngineManager.saveCustomEqPreset(name)
@@ -289,10 +298,10 @@ internal fun EqualizerLabScreen(
 
     editingPreset?.let { preset ->
         PresetNameDialog(
-            title = "Edit EQ Preset",
-            subtitle = "Rename or delete preset",
+            title = stringResource(R.string.eq_edit_title),
+            subtitle = stringResource(R.string.eq_edit_sub),
             initialName = preset.name,
-            placeholder = "Preset name",
+            placeholder = stringResource(R.string.fx_preset_name_hint),
             takenNames = takenNames,
             onConfirm = { name ->
                 AudioEngineManager.renameCustomEqPreset(preset.id, name)
@@ -316,13 +325,14 @@ private fun PresetsBar(
     onEdit: (String) -> Unit,
 ) {
     val ownPicked = state.eqPresetId?.takeIf { id -> state.customEqPresets.any { it.id == id } }
-    LabSectionLabel("Presets") {
-        LabTextAction("Reset", Icons.Rounded.Refresh, onClick = onReset)
-        if (ownPicked != null) LabTextAction("Edit", Icons.Rounded.Edit) { onEdit(ownPicked) }
-        LabTextAction("Save", Icons.Rounded.Add, onClick = onSave)
+    LabSectionLabel(stringResource(R.string.fx_presets_hdr)) {
+        LabTextAction(stringResource(R.string.ui_reset), Icons.Rounded.Refresh, onClick = onReset)
+        if (ownPicked != null) LabTextAction(stringResource(R.string.player_style_edit_btn), Icons.Rounded.Edit) { onEdit(ownPicked) }
+        LabTextAction(stringResource(R.string.save), Icons.Rounded.Add, onClick = onSave)
     }
+    val customLabel = stringResource(R.string.fx_custom)
     val chips = buildList {
-        if (state.eqPresetId == null) add(LabChip("custom", "Custom"))
+        if (state.eqPresetId == null) add(LabChip("custom", customLabel))
         state.customEqPresets.forEach { add(LabChip(it.id, it.name, dot = Color.White)) }
         StudioEqPresets.BuiltIn.forEach { add(LabChip(it.id, it.name)) }
     }
@@ -354,14 +364,14 @@ private fun DottedEqSection(state: AudioEngineUiState) {
     val time = rememberLabTime(paused) { LabAudioTap.isLive || analyzer.levels.any { it > -89f } }
     val lastSpectrumTime = remember { floatArrayOf(-1f) }
 
-    LabSectionLabel("Interactive Dot Curve")
+    LabSectionLabel(stringResource(R.string.eq_dot_curve_hdr))
     LabCard(padding = 14.dp) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("5-Band Dotted Spline", fontFamily = fontFamily, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.eq_5band_spline), fontFamily = fontFamily, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
             val statusText = if (activeBandIdx in bandsMb.indices) {
                 "%+.1f dB".format(bandsMb[activeBandIdx] / 100f)
             } else {
-                "Drag any dot"
+                stringResource(R.string.eq_drag_any_dot)
             }
             Text(
                 text = statusText,
@@ -537,7 +547,7 @@ private fun DottedEqSection(state: AudioEngineUiState) {
     Spacer(Modifier.height(14.dp))
     LabPanel {
         Text(
-            "FREQUENCY BAND FADERS",
+            stringResource(R.string.eq_band_faders_hdr),
             fontFamily = fontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 11.sp,
@@ -604,12 +614,12 @@ private fun EqGraphSection(
 ) {
     val fontFamily = LocalAppFontFamily.current
     val index = selected.coerceIn(0, (nodes.size - 1).coerceAtLeast(0))
-    LabSectionLabel("Graph Editor")
+    LabSectionLabel(stringResource(R.string.eq_graph_editor_hdr))
     LabCard(padding = 12.dp) {
         val node = nodes.getOrNull(index)
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "FREQUENCY RESPONSE",
+                stringResource(R.string.eq_freq_response_hdr),
                 fontFamily = fontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.5.sp,
@@ -631,7 +641,7 @@ private fun EqGraphSection(
         EqParametricGraph(nodes = nodes, selected = index, onSelect = onSelect, onMove = onMove, onAdd = onAdd)
         Spacer(Modifier.height(10.dp))
         Text(
-            "Drag any dot to shape frequency & gain · Double-tap graph to add a band",
+            stringResource(R.string.eq_graph_hint),
             fontFamily = fontFamily,
             fontSize = 12.sp,
             color = LabColors.Faint,
@@ -655,7 +665,7 @@ private fun EqGraphSection(
                         .clickable { onAdd(freeFrequency(nodes), 0.0) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Add band", tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.eq_add_band_cd), tint = Color.White, modifier = Modifier.size(18.dp))
                 }
             }
         },
@@ -910,7 +920,7 @@ private fun NodeDetailCard(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    "${freqLabel(node.frequency)} Band",
+                    stringResource(R.string.eq_band_freq_title, freqLabel(node.frequency)),
                     fontFamily = fontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 19.sp,
@@ -955,21 +965,21 @@ private fun NodeDetailCard(
         }
         Spacer(Modifier.height(14.dp))
         LabSlider(
-            label = "Gain",
+            label = stringResource(R.string.eq_slider_gain),
             valueText = gainLabel(node.gain),
             value = node.gain.toFloat(),
             onValueChange = { v -> onUpdate { it.copy(gain = snapGain(v.toDouble())) } },
             valueRange = -GraphRangeDb.toFloat()..GraphRangeDb.toFloat(),
         )
         LabSlider(
-            label = "Frequency",
+            label = stringResource(R.string.eq_slider_freq),
             valueText = if (node.frequency >= 1000) String.format("%.2f kHz", node.frequency / 1000) else "${node.frequency.roundToInt()} Hz",
             value = log10(node.frequency.coerceIn(20.0, 20_000.0)).toFloat(),
             onValueChange = { v -> onUpdate { it.copy(frequency = 10.0.pow(v.toDouble()).roundToInt().toDouble()) } },
             valueRange = MinLog.toFloat()..MaxLog.toFloat(),
         )
         LabSlider(
-            label = "Q Factor",
+            label = stringResource(R.string.eq_slider_q),
             valueText = String.format("%.2f", node.q),
             value = log10(node.q.coerceIn(0.1, 10.0)).toFloat(),
             onValueChange = { v -> onUpdate { it.copy(q = (10.0.pow(v.toDouble()) * 100).roundToInt() / 100.0) } },
@@ -986,7 +996,7 @@ private fun NodeDetailCard(
                     .clickable(onClick = onRemove),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Remove Band", fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = Color(0xFFFF8A80))
+                Text(stringResource(R.string.eq_remove_band), fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = Color(0xFFFF8A80))
             }
         }
     }
@@ -1014,7 +1024,7 @@ private fun EqBandsSection(
     val valueStyle = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, color = LabColors.Secondary)
     val freqStyle = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, color = LabColors.Faint)
 
-    LabSectionLabel("Sweep Band Sliders")
+    LabSectionLabel(stringResource(R.string.eq_sweep_sliders_hdr))
     LabCard(padding = 12.dp) {
         Canvas(
             modifier = Modifier
@@ -1140,7 +1150,7 @@ private fun EqBandsSection(
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            "Slide across columns in one sweep to sculpt the response curve",
+            "Slide across columns in one sweep to sculpt the response curve" -> stringResource(R.string.eq_sweep_hint),
             fontFamily = fontFamily,
             fontSize = 12.sp,
             color = LabColors.Faint,
@@ -1176,7 +1186,7 @@ private fun AutoEqLabTab(state: AudioEngineUiState) {
         errorMessage = null
         runCatching { AutoEqRepository.models(context) }
             .onSuccess { models = it }
-            .onFailure { errorMessage = it.message ?: "Failed to load AutoEQ database" }
+            .onFailure { errorMessage = it.message ?: context.getString(R.string.eq_autoeq_fail_db) }
         loadingIndex = false
     }
 
@@ -1210,7 +1220,7 @@ private fun AutoEqLabTab(state: AudioEngineUiState) {
                     ),
                 )
             }.onFailure {
-                errorMessage = it.message ?: "Could not fetch headphone profile"
+                errorMessage = it.message ?: context.getString(R.string.eq_autoeq_fail_fetch)
             }
             busyMessage = null
         }
@@ -1231,11 +1241,11 @@ private fun AutoEqLabTab(state: AudioEngineUiState) {
         }
     }
 
-    LabSectionLabel("Headphone Correction")
+    LabSectionLabel(stringResource(R.string.eq_headphone_corr_hdr))
     LabCard(padding = 12.dp) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "RESPONSE",
+                stringResource(R.string.eq_response_hdr),
                 fontFamily = fontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.5.sp,
@@ -1243,11 +1253,11 @@ private fun AutoEqLabTab(state: AudioEngineUiState) {
                 color = LabColors.Secondary,
                 modifier = Modifier.weight(1f),
             )
-            LegendDot(OriginalColor, "Raw")
+            LegendDot(OriginalColor, stringResource(R.string.eq_legend_raw))
             Spacer(Modifier.width(10.dp))
-            LegendDot(TargetColor, "Target")
+            LegendDot(TargetColor, stringResource(R.string.eq_legend_target))
             Spacer(Modifier.width(10.dp))
-            LegendDot(CorrectedColor, "Fitted")
+            LegendDot(CorrectedColor, stringResource(R.string.eq_legend_fitted))
         }
         Spacer(Modifier.height(8.dp))
         AutoEqResponseGraph(
@@ -1269,7 +1279,11 @@ private fun AutoEqLabTab(state: AudioEngineUiState) {
                 Column(Modifier.weight(1f)) {
                     Text(correction.model, fontFamily = fontFamily, fontWeight = FontWeight.Bold, fontSize = 16.5.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        listOfNotNull("by ${correction.source}", correction.rig, "${correction.filters.size} filters").joinToString(" · "),
+                        listOfNotNull(
+                            stringResource(R.string.eq_by_source, correction.source),
+                            correction.rig,
+                            stringResource(R.string.eq_filters_cnt, correction.filters.size),
+                        ).joinToString(" · "),
                         fontFamily = fontFamily,
                         fontSize = 12.sp,
                         color = LabColors.Secondary,
@@ -1283,28 +1297,28 @@ private fun AutoEqLabTab(state: AudioEngineUiState) {
             }
             Spacer(Modifier.height(8.dp))
             LabToggleRow(
-                title = "Apply Correction",
+                title = stringResource(R.string.eq_apply_correction),
                 checked = state.autoEqCorrectionEnabled,
                 onCheckedChange = AudioEngineManager::setAutoEqCorrectionEnabled,
             )
             Spacer(Modifier.height(10.dp))
             Column(Modifier.graphicsLayer { alpha = if (canTune) 1f else 0.45f }) {
-                LabSectionLabel("Filter Bands")
+                LabSectionLabel(stringResource(R.string.eq_filter_bands_hdr))
                 LabChips(
-                    chips = AutoEqTuning.BandChoices.map { LabChip(it.toString(), "$it bands") },
+                    chips = AutoEqTuning.BandChoices.map { LabChip(it.toString(), stringResource(R.string.eq_bands_cnt, it)) },
                     selectedKey = tuning.bands.toString(),
                     onSelect = { key -> if (canTune) updateTuning { it.copy(bands = key.toInt()) } },
                 )
                 Spacer(Modifier.height(10.dp))
-                LabSectionLabel("Correct Up To")
+                LabSectionLabel(stringResource(R.string.eq_correct_up_to_hdr))
                 LabChips(
-                    chips = AutoEqTuning.MaxHzChoices.map { LabChip(it.toString(), "${it / 1000} kHz") },
+                    chips = AutoEqTuning.MaxHzChoices.map { LabChip(it.toString(), stringResource(R.string.eq_khz_cnt, it / 1000)) },
                     selectedKey = tuning.maxHz.toString(),
                     onSelect = { key -> if (canTune) updateTuning { it.copy(maxHz = key.toInt()) } },
                 )
                 Spacer(Modifier.height(10.dp))
                 LabSlider(
-                    label = "Bass Shelf",
+                    label = stringResource(R.string.eq_bass_shelf),
                     valueText = (if (tuning.bassDb > 0) "+" else "") + String.format("%.0f dB", tuning.bassDb),
                     value = tuning.bassDb.toFloat(),
                     onValueChange = { v -> if (canTune) updateTuning { it.copy(bassDb = Math.round(v).toDouble()) } },
@@ -1312,7 +1326,7 @@ private fun AutoEqLabTab(state: AudioEngineUiState) {
                     enabled = canTune,
                 )
                 LabSlider(
-                    label = "Treble Tilt",
+                    label = stringResource(R.string.eq_treble_tilt),
                     valueText = (if (tuning.tiltDbPerOctave > 0) "+" else "") + String.format("%.1f dB/oct", tuning.tiltDbPerOctave),
                     value = tuning.tiltDbPerOctave.toFloat(),
                     onValueChange = { v -> if (canTune) updateTuning { it.copy(tiltDbPerOctave = Math.round(v * 10) / 10.0) } },
@@ -1323,10 +1337,10 @@ private fun AutoEqLabTab(state: AudioEngineUiState) {
             Spacer(Modifier.height(8.dp))
             Row {
                 if (!tuning.isDefault) {
-                    LabTextAction("Use AutoEQ Fit", Icons.Rounded.Refresh, enabled = canTune) { updateTuning { AutoEqTuning() } }
+                    LabTextAction(stringResource(R.string.eq_use_autoeq_fit), Icons.Rounded.Refresh, enabled = canTune) { updateTuning { AutoEqTuning() } }
                 }
                 Spacer(Modifier.weight(1f))
-                LabTextAction("Remove", Icons.Rounded.Close) { AudioEngineManager.setAutoEqCorrection(null) }
+                LabTextAction(stringResource(R.string.ui_remove), Icons.Rounded.Close) { AudioEngineManager.setAutoEqCorrection(null) }
             }
         }
     }
@@ -1336,14 +1350,14 @@ private fun AutoEqLabTab(state: AudioEngineUiState) {
     }
 
     Spacer(Modifier.height(14.dp))
-    LabSectionLabel("Headphone Database") {
-        LabTextAction("Refresh", Icons.Rounded.Refresh, busy = loadingIndex) {
+    LabSectionLabel(stringResource(R.string.eq_headphone_db_hdr)) {
+        LabTextAction(stringResource(R.string.ui_refresh), Icons.Rounded.Refresh, busy = loadingIndex) {
             scope.launch {
                 loadingIndex = true
                 errorMessage = null
                 runCatching { AutoEqRepository.models(context, refresh = true) }
                     .onSuccess { models = it }
-                    .onFailure { errorMessage = it.message ?: "Refresh failed" }
+                    .onFailure { errorMessage = it.message ?: context.getString(R.string.eq_refresh_failed) }
                 loadingIndex = false
             }
         }
@@ -1362,7 +1376,7 @@ private fun AutoEqLabTab(state: AudioEngineUiState) {
             Spacer(Modifier.width(8.dp))
             Box(Modifier.weight(1f)) {
                 if (query.isEmpty()) {
-                    Text("Search Sony, Sennheiser, AirPods, Moondrop...", fontFamily = fontFamily, fontSize = 13.5.sp, color = LabColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.eq_search_hp_hint), fontFamily = fontFamily, fontSize = 13.5.sp, color = LabColors.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 BasicTextField(
                     value = query,
@@ -1374,7 +1388,7 @@ private fun AutoEqLabTab(state: AudioEngineUiState) {
                 )
             }
             if (query.isNotEmpty()) {
-                Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = LabColors.Secondary, modifier = Modifier.size(18.dp).clickable { query = "" })
+                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.ui_clear), tint = LabColors.Secondary, modifier = Modifier.size(18.dp).clickable { query = "" })
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -1384,7 +1398,7 @@ private fun AutoEqLabTab(state: AudioEngineUiState) {
                 CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
             }
         } else if (results.isEmpty()) {
-            Text("No headphones matched.", fontFamily = fontFamily, fontSize = 13.sp, color = LabColors.Secondary, modifier = Modifier.padding(10.dp))
+            Text(stringResource(R.string.eq_no_hp_matched), fontFamily = fontFamily, fontSize = 13.sp, color = LabColors.Secondary, modifier = Modifier.padding(10.dp))
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 results.forEach { model ->
@@ -1477,7 +1491,7 @@ private fun AutoEqResponseGraph(measurement: AutoEqMeasurement?, correction: Aut
     }
     if (measurement == null) {
         Text(
-            text = if (correction == null) "Pick your headphones below to load response curve" else "Loading ${correction.model}...",
+            text = if (correction == null) stringResource(R.string.eq_pick_hp_hint) else stringResource(R.string.eq_loading_model_fmt, correction.model),
             fontFamily = fontFamily,
             fontSize = 12.sp,
             color = LabColors.Faint,
@@ -1490,10 +1504,10 @@ private fun AutoEqResponseGraph(measurement: AutoEqMeasurement?, correction: Aut
 @Composable
 private fun OutputPreampSection(state: AudioEngineUiState) {
     val headroom = remember(state) { AudioEngineManager.autoHeadroomDb(state) }
-    LabSectionLabel("Output & Headroom")
+    LabSectionLabel(stringResource(R.string.eq_output_headroom_hdr))
     LabCard(padding = 16.dp) {
         LabSlider(
-            label = "Preamp",
+            label = stringResource(R.string.eq_preamp),
             valueText = (if (state.eqPreampDb > 0) "+" else "") + String.format("%.1f dB", state.eqPreampDb),
             value = state.eqPreampDb.toFloat(),
             onValueChange = { AudioEngineManager.setEqPreampDb((it * 2).roundToInt() / 2.0) },
@@ -1501,12 +1515,12 @@ private fun OutputPreampSection(state: AudioEngineUiState) {
         )
         Spacer(Modifier.height(6.dp))
         LabToggleRow(
-            title = "Auto-Preamp Protection",
+            title = stringResource(R.string.eq_auto_preamp),
             subtitle = if (state.eqAutoPreamp) {
-                if (headroom < -0.05) "Trimming %.1f dB to prevent clipping".format(-headroom)
-                else "No headroom trim needed"
+                if (headroom < -0.05) stringResource(R.string.eq_trimming_clip, -headroom)
+                else stringResource(R.string.eq_no_trim_needed)
             } else {
-                "Disabled · Lookahead limiter still active"
+                stringResource(R.string.eq_limiter_still_active)
             },
             checked = state.eqAutoPreamp,
             onCheckedChange = AudioEngineManager::setEqAutoPreamp,

@@ -82,11 +82,11 @@ import com.darkxvenom.itune.ui.artist.icons.ITubeIcons
 import com.darkxvenom.itune.ui.components.TopSpringLoadingBar
 import com.darkxvenom.itune.ui.theme.AppleTextSecondary
 
-private enum class NewReleaseFilter(val label: String) {
-    ALL("All"),
-    ALBUMS("Albums"),
-    SINGLES("Singles"),
-    EPS("EPs"),
+private enum class NewReleaseFilter(@param:androidx.annotation.StringRes val labelRes: Int) {
+    ALL(R.string.ui_all),
+    ALBUMS(R.string.ui_albums),
+    SINGLES(R.string.lib_singles),
+    EPS(R.string.lib_eps),
 }
 
 /**
@@ -159,7 +159,7 @@ fun AppleNewReleasesScreen(
         LibraryFrostedScreenScaffold(
             controller = controller,
             artworkUrls = emptyList(),
-            scrolledTitle = "New Releases",
+            scrolledTitle = stringResource(R.string.ui_new_releases),
             isScrolled = isScrolled,
             hasMiniPlayer = hasMiniPlayer,
             fallbackAccent = LibraryCrimsonAccent,
@@ -204,15 +204,15 @@ fun AppleNewReleasesScreen(
                             storedLanguage = settingsState.contentLanguage,
                             hideExplicit = settingsState.hideExplicitContent,
                         )
+                        val counts = buildList {
+                            if (albumsList.isNotEmpty()) add(stringResource(R.string.lib_new_rel_albums_cnt, albumsList.size))
+                            if (singlesList.isNotEmpty()) add(stringResource(R.string.lib_new_rel_singles_cnt, singlesList.size))
+                            if (epsList.isNotEmpty()) add(stringResource(R.string.lib_new_rel_eps_cnt, epsList.size))
+                        }.joinToString(" • ").ifBlank { stringResource(R.string.lib_new_rel_cnt, filteredReleases.size) }
                         val summaryLine = if (filteredReleases.isEmpty()) {
                             regionLabel
                         } else {
-                            val counts = buildList {
-                                if (albumsList.isNotEmpty()) add("${albumsList.size} Albums")
-                                if (singlesList.isNotEmpty()) add("${singlesList.size} Singles")
-                                if (epsList.isNotEmpty()) add("${epsList.size} EPs")
-                            }.joinToString(" • ").ifBlank { "${filteredReleases.size} Releases" }
-                            "$regionLabel • $counts"
+                            stringResource(R.string.lib_new_rel_region_counts, regionLabel, counts)
                         }
 
                         Column(
@@ -242,7 +242,7 @@ fun AppleNewReleasesScreen(
                             onClose = controller::toggleSearch,
                             autoFocus = controller.focusSearchNext,
                             onFocused = { controller.focusSearchNext = false },
-                            placeholder = "Filter albums, singles & EPs...",
+                            placeholder = stringResource(R.string.lib_new_rel_filter_hint),
                         )
                     }
                 }
@@ -256,10 +256,10 @@ fun AppleNewReleasesScreen(
                         Spacer(Modifier.height(8.dp))
                         LibraryGlassEmptyCard(
                             icon = Icons.Rounded.Album,
-                            title = "Couldn't Load New Releases",
-                            subtitle = errorMessage ?: "Check your internet connection and tap Retry to fetch the latest albums and singles.",
+                            title = stringResource(R.string.lib_new_rel_fail),
+                            subtitle = errorMessage ?: stringResource(R.string.lib_new_rel_fail_sub),
                             accent = LibraryCrimsonAccent,
-                            actionLabel = "Retry",
+                            actionLabel = stringResource(R.string.retry),
                             onAction = { NewReleasesRepository.refresh() },
                         )
                     }
@@ -267,7 +267,7 @@ fun AppleNewReleasesScreen(
                     if (selectedFilter == NewReleaseFilter.ALL && searchQuery.isEmpty() && spotlightList.isNotEmpty()) {
                         item(span = { GridItemSpan(2) }, key = "nr_spotlight_header") {
                             NewReleaseSectionHeaderRow(
-                                title = "Featured Releases",
+                                title = stringResource(R.string.lib_featured_releases),
                                 count = spotlightList.size,
                             )
                         }
@@ -298,10 +298,10 @@ fun AppleNewReleasesScreen(
                         item(span = { GridItemSpan(2) }, key = "nr_search_empty") {
                             LibraryGlassEmptyCard(
                                 icon = ITubeIcons.Search,
-                                title = "No Matching Releases",
-                                subtitle = "No new releases matched \"$searchQuery\".",
+                                title = stringResource(R.string.lib_no_matching_releases),
+                                subtitle = stringResource(R.string.lib_no_new_rel_match, searchQuery),
                                 accent = LibraryCrimsonAccent,
-                                actionLabel = "Clear Filter",
+                                actionLabel = stringResource(R.string.lib_clear_filter),
                                 onAction = { controller.searchQuery = "" },
                             )
                         }
@@ -312,7 +312,7 @@ fun AppleNewReleasesScreen(
 
                         if (showAlbums && albumsList.isNotEmpty()) {
                             item(span = { GridItemSpan(2) }, key = "nr_hdr_albums") {
-                                NewReleaseSectionHeaderRow(title = "Albums", count = albumsList.size)
+                                NewReleaseSectionHeaderRow(title = stringResource(R.string.ui_albums), count = albumsList.size)
                             }
                             items(albumsList, key = { "alb_${it.browseId}" }) { item ->
                                 AppleReleaseGridCard(
@@ -322,13 +322,13 @@ fun AppleNewReleasesScreen(
                             }
                         } else if (selectedFilter == NewReleaseFilter.ALBUMS) {
                             item(span = { GridItemSpan(2) }, key = "nr_empty_albums") {
-                                FilterCategoryEmptyNotice(label = "albums")
+                                FilterCategoryEmptyNotice(label = stringResource(R.string.lib_cat_albums_lower))
                             }
                         }
 
                         if (showSingles && singlesList.isNotEmpty()) {
                             item(span = { GridItemSpan(2) }, key = "nr_hdr_singles") {
-                                NewReleaseSectionHeaderRow(title = "Singles", count = singlesList.size)
+                                NewReleaseSectionHeaderRow(title = stringResource(R.string.lib_singles), count = singlesList.size)
                             }
                             items(singlesList, key = { "sng_${it.browseId}" }) { item ->
                                 AppleReleaseGridCard(
@@ -338,13 +338,13 @@ fun AppleNewReleasesScreen(
                             }
                         } else if (selectedFilter == NewReleaseFilter.SINGLES) {
                             item(span = { GridItemSpan(2) }, key = "nr_empty_singles") {
-                                FilterCategoryEmptyNotice(label = "singles")
+                                FilterCategoryEmptyNotice(label = stringResource(R.string.lib_cat_singles_lower))
                             }
                         }
 
                         if (showEps && epsList.isNotEmpty()) {
                             item(span = { GridItemSpan(2) }, key = "nr_hdr_eps") {
-                                NewReleaseSectionHeaderRow(title = "EPs", count = epsList.size)
+                                NewReleaseSectionHeaderRow(title = stringResource(R.string.lib_eps), count = epsList.size)
                             }
                             items(epsList, key = { "ep_${it.browseId}" }) { item ->
                                 AppleReleaseGridCard(
@@ -354,7 +354,7 @@ fun AppleNewReleasesScreen(
                             }
                         } else if (selectedFilter == NewReleaseFilter.EPS) {
                             item(span = { GridItemSpan(2) }, key = "nr_empty_eps") {
-                                FilterCategoryEmptyNotice(label = "EPs")
+                                FilterCategoryEmptyNotice(label = stringResource(R.string.lib_eps))
                             }
                         }
                     }
@@ -415,7 +415,7 @@ private fun AppleNewReleaseSegmentedBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = option.label,
+                        text = stringResource(option.labelRes),
                         color = textColor,
                         fontSize = 13.sp,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,

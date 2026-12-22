@@ -51,10 +51,12 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.darkxvenom.itune.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.darkxvenom.itune.R
@@ -109,7 +111,7 @@ fun WrapArchiveScreen(
             item(key = "wrappers_header") {
                 Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
                     Text(
-                        text = "Wrappers",
+                        text = stringResource(R.string.library_wrappers),
                         color = AppleTextPrimary,
                         fontSize = 32.sp,
                         fontWeight = FontWeight.Bold,
@@ -118,7 +120,7 @@ fun WrapArchiveScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Every year you've unwrapped on this profile, ready to replay.",
+                        text = stringResource(R.string.library_wrappers_subtitle),
                         color = AppleTextSecondary,
                         fontSize = 14.sp,
                     )
@@ -147,7 +149,7 @@ fun WrapArchiveScreen(
             centerContent = {
                 FrostedTopBarTitlePill(hazeState = controller.hazeState) {
                     Text(
-                        text = "Wrappers",
+                        text = stringResource(R.string.library_wrappers),
                         color = Color.White,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -287,7 +289,7 @@ private fun ArchivedWrapCard(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = "Play ${wrap.year} Wrap",
+                    contentDescription = stringResource(R.string.library_wrap_play_year, wrap.year),
                     tint = Color(0xFF131315),
                     modifier = Modifier.size(22.dp),
                 )

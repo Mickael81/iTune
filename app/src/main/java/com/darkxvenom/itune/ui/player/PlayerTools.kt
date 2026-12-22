@@ -12,6 +12,7 @@
 package com.darkxvenom.itune.ui.player
 
 
+import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import android.content.ContentValues
 import android.content.Context
@@ -114,15 +115,15 @@ import java.util.concurrent.TimeUnit
 
 internal enum class PlayerToolMode { RINGTONE, SNIPPET }
 
-internal enum class RingtoneTarget(val label: String, val systemType: Int, val directory: String) {
-    PHONE("Phone", RingtoneManager.TYPE_RINGTONE, Environment.DIRECTORY_RINGTONES),
-    NOTIFICATION("Notification", RingtoneManager.TYPE_NOTIFICATION, Environment.DIRECTORY_NOTIFICATIONS),
-    ALARM("Alarm", RingtoneManager.TYPE_ALARM, Environment.DIRECTORY_ALARMS)
+internal enum class RingtoneTarget(@param:StringRes val labelRes: Int, val systemType: Int, val directory: String) {
+    PHONE(R.string.ptool_phone, RingtoneManager.TYPE_RINGTONE, Environment.DIRECTORY_RINGTONES),
+    NOTIFICATION(R.string.ptool_notification, RingtoneManager.TYPE_NOTIFICATION, Environment.DIRECTORY_NOTIFICATIONS),
+    ALARM(R.string.ptool_alarm, RingtoneManager.TYPE_ALARM, Environment.DIRECTORY_ALARMS)
 }
 
-internal enum class SnippetAction(val label: String) {
-    SAVE("Save to Library"),
-    SHARE("Share Audio Clip")
+internal enum class SnippetAction(@param:StringRes val labelRes: Int) {
+    SAVE(R.string.ptool_save_lib),
+    SHARE(R.string.ptool_share_clip)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -194,7 +195,7 @@ internal fun PlayerToolsDialog(
             player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
             player.prepare()
         } catch (e: Exception) {
-            error = e.message ?: "Unable to load audio"
+            error = e.message ?: context.getString(R.string.ptool_unable_load)
         } finally {
             loading = false
         }
@@ -294,7 +295,7 @@ internal fun PlayerToolsDialog(
 
                 // Modal Title
                 Text(
-                    text = if (mode == PlayerToolMode.RINGTONE) "Set Ringtone" else "Audio Snippet",
+                    text = stringResource(if (mode == PlayerToolMode.RINGTONE) R.string.ptool_set_ringtone else R.string.ptool_audio_snippet),
                     color = AppleTextPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -359,7 +360,7 @@ internal fun PlayerToolsDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = target.label,
+                                    text = stringResource(target.labelRes),
                                     color = if (isSelected) AppleTextPrimary else AppleTextSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
@@ -386,7 +387,7 @@ internal fun PlayerToolsDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = action.label,
+                                    text = stringResource(action.labelRes),
                                     color = if (isSelected) AppleTextPrimary else AppleTextSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
@@ -439,7 +440,7 @@ internal fun PlayerToolsDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = error ?: "Audio unavailable",
+                                    text = error ?: stringResource(R.string.ptool_audio_unavail),
                                     color = AppleMusicRed,
                                     fontSize = 12.sp,
                                     textAlign = TextAlign.Center
@@ -483,7 +484,7 @@ internal fun PlayerToolsDialog(
                                 ) {
                                     Icon(
                                         imageVector = if (isPreviewPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        contentDescription = if (isPreviewPlaying) "Pause" else "Play",
+                                        contentDescription = stringResource(if (isPreviewPlaying) R.string.ui_pause else R.string.play),
                                         tint = Color.White,
                                         modifier = Modifier.size(22.dp)
                                     )
@@ -496,7 +497,7 @@ internal fun PlayerToolsDialog(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = if (isPreviewPlaying) "Playing Preview" else "Tap to Preview",
+                                            text = stringResource(if (isPreviewPlaying) R.string.ptool_playing_preview else R.string.ptool_tap_preview),
                                             color = AppleTextPrimary,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold
@@ -573,11 +574,10 @@ internal fun PlayerToolsDialog(
 
                 // Primary Action Button (Set Ringtone / Save / Share)
                 val primaryLabel = when (mode) {
-                    PlayerToolMode.RINGTONE -> "Set as ${selectedRingtoneTarget.label}"
-                    PlayerToolMode.SNIPPET -> {
-                        if (selectedSnippetAction == SnippetAction.SAVE) "Save Snippet"
-                        else "Share Snippet"
-                    }
+                    PlayerToolMode.RINGTONE -> stringResource(R.string.ptool_set_as, stringResource(selectedRingtoneTarget.labelRes))
+                    PlayerToolMode.SNIPPET -> stringResource(
+                        if (selectedSnippetAction == SnippetAction.SAVE) R.string.ptool_save_snippet else R.string.ptool_share_snippet,
+                    )
                 }
 
                 Box(
@@ -629,13 +629,13 @@ internal fun PlayerToolsDialog(
                                     if (applied) {
                                         Toast.makeText(
                                             context,
-                                            context.getString(R.string.set_default_ringtone_target, selectedRingtoneTarget.label.lowercase()),
+                                            context.getString(R.string.set_default_ringtone_target, context.getString(selectedRingtoneTarget.labelRes).lowercase()),
                                             Toast.LENGTH_LONG
                                         ).show()
                                     } else {
                                         Toast.makeText(
                                             context,
-                                            context.getString(R.string.added_ringtone_target, selectedRingtoneTarget.label.lowercase() + "s"),
+                                            context.getString(R.string.added_ringtone_target, context.getString(selectedRingtoneTarget.labelRes).lowercase()),
                                             Toast.LENGTH_LONG
                                         ).show()
                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.System.canWrite(context)) {
@@ -656,7 +656,7 @@ internal fun PlayerToolsDialog(
                                                     )
                                                     putExtra(
                                                         RingtoneManager.EXTRA_RINGTONE_TITLE,
-                                                        "Select ${selectedRingtoneTarget.label}"
+                                                        context.getString(R.string.ptool_select_target, context.getString(selectedRingtoneTarget.labelRes))
                                                     )
                                                     putExtra(
                                                         RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
@@ -684,7 +684,7 @@ internal fun PlayerToolsDialog(
                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                         }
                                         runCatching {
-                                            context.startActivity(Intent.createChooser(share, "Share Snippet"))
+                                            context.startActivity(Intent.createChooser(share, context.getString(R.string.ptool_share_snippet)))
                                         }
                                     }
                                     onDismiss()

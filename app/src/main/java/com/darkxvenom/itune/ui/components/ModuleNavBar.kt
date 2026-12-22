@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -236,10 +237,11 @@ fun ModuleNavBar(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
+                            val displayLabel = localizedModuleTabLabel(tab)
                             if (resolvedIcon != null && loadableIcon && !iconFailed) {
                                 AsyncImage(
                                     model = resolvedIcon,
-                                    contentDescription = tab.label,
+                                    contentDescription = displayLabel,
                                     contentScale = ContentScale.Fit,
                                     colorFilter = ColorFilter.tint(tint),
                                     onError = { iconFailed = true },
@@ -250,14 +252,14 @@ fun ModuleNavBar(
                                 if (resId != 0) {
                                     Icon(
                                         painter = painterResource(resId),
-                                        contentDescription = tab.label,
+                                        contentDescription = displayLabel,
                                         tint = tint,
                                         modifier = Modifier.size(bar.iconSize),
                                     )
                                 } else {
                                     Icon(
                                         imageVector = vectorForTarget(tab.target),
-                                        contentDescription = tab.label,
+                                        contentDescription = displayLabel,
                                         tint = tint,
                                         modifier = Modifier.size(bar.iconSize),
                                     )
@@ -266,7 +268,7 @@ fun ModuleNavBar(
                             if (showLabel) {
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = tab.label.orEmpty(),
+                                    text = displayLabel,
                                     color = tint,
                                     fontFamily = SFProDisplay,
                                     fontSize = 10.sp,
@@ -320,6 +322,22 @@ private fun builtinResForTarget(target: BarTarget): Int = when (target) {
         else -> 0
     }
     else -> 0
+}
+
+@Composable
+private fun localizedModuleTabLabel(tab: SkinBarTab): String {
+    val raw = tab.label.orEmpty().trim()
+    val t = tab.target
+    if (t is BarTarget.Tab) {
+        when (t.route.lowercase()) {
+            "home" -> if (raw.isEmpty() || raw.equals("Home", true)) return stringResource(R.string.nav_home)
+            "explore", "browse", "new" -> if (raw.isEmpty() || raw.equals("Explore", true) || raw.equals("New", true) || raw.equals("Browse", true)) return stringResource(R.string.ui_new)
+            "radio" -> if (raw.isEmpty() || raw.equals("Radio", true)) return stringResource(R.string.ui_radio)
+            "library" -> if (raw.isEmpty() || raw.equals("Library", true)) return stringResource(R.string.ui_library)
+            "search", "search_input" -> if (raw.isEmpty() || raw.equals("Search", true)) return stringResource(R.string.ui_search)
+        }
+    }
+    return raw
 }
 
 private fun defaultModuleNavTabs(): List<SkinBarTab> = listOf(

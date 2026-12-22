@@ -153,14 +153,14 @@ fun AppleISharePopup(
 
     val isCurrentlyOnline = connectionMode == IShareConnectionMode.ONLINE
     val subtitleText = when {
-        activeSession != null && !isCurrentlyOnline -> "Wi-Fi LAN • ${activeSession!!.code}"
-        activeSession != null -> "Online Code • ${activeSession!!.code}"
-        else -> "Listen together with ${track.title}"
+        activeSession != null && !isCurrentlyOnline -> stringResource(R.string.ishare_popup_lan_sub, activeSession!!.code)
+        activeSession != null -> stringResource(R.string.ishare_popup_online_sub, activeSession!!.code)
+        else -> stringResource(R.string.ishare_popup_idle_sub, track.title)
     }
 
     AppleFrostedPopupOverlay(
         visible = visible,
-        title = "iShare • Listen Together",
+        title = stringResource(R.string.ishare_popup_title),
         subtitle = subtitleText,
         artUrl = artUrl,
         anchorCenterXPx = anchorCenterXPx,
@@ -192,15 +192,15 @@ fun AppleISharePopup(
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         val msg = if (isCurrentlyOnline) {
-                            "Listen together on iShare / AirBeats! Pairing code: ${room.code}\n${room.joinUrl}"
+                            context.getString(R.string.ishare_popup_share_online_msg, room.code, room.joinUrl)
                         } else {
-                            "Join my iShare Wi-Fi session: http://${room.code} (or enter ${room.code} in iShare / AirBeats)"
+                            context.getString(R.string.ishare_popup_share_lan_msg, room.code, room.code)
                         }
                         val intent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, msg)
                         }
-                        context.startActivity(Intent.createChooser(intent, "Share iShare Session"))
+                        context.startActivity(Intent.createChooser(intent, context.getString(R.string.ishare_share_session_chooser)))
                     },
                 )
             } else {
@@ -358,7 +358,7 @@ private fun IShareModeSegmentedSwitch(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ModeSegmentButton(
-                label = "Online",
+                label = stringResource(R.string.ui_online),
                 icon = Icons.Rounded.Public,
                 selected = selectedOnline,
                 enabled = enabled,
@@ -366,7 +366,7 @@ private fun IShareModeSegmentedSwitch(
                 modifier = Modifier.weight(1f),
             )
             ModeSegmentButton(
-                label = "LAN",
+                label = stringResource(R.string.ui_lan),
                 icon = Icons.Rounded.Wifi,
                 selected = !selectedOnline,
                 enabled = enabled,
@@ -466,8 +466,8 @@ private fun ISharePopupActiveBody(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = buildString {
-                            append(if (isHost) "HOSTING • " else "JOINED • ")
-                            append(if (isOnline) "ONLINE PAIR CODE" else "WI-FI LAN")
+                            append(if (isHost) stringResource(R.string.ishare_popup_hosting_prefix) else stringResource(R.string.ishare_popup_joined_prefix))
+                            append(if (isOnline) stringResource(R.string.ishare_online_pair_caps) else stringResource(R.string.ishare_local_wifi_caps))
                         },
                         color = accent,
                         fontSize = 11.sp,
@@ -509,9 +509,9 @@ private fun ISharePopupActiveBody(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = if (isOnline) {
-                            session.joinUrl.ifBlank { "Tap to copy AirBeats / iShare pairing code" }
+                            session.joinUrl.ifBlank { stringResource(R.string.ishare_popup_tap_copy_code) }
                         } else {
-                            "Web Player: http://${session.code}"
+                            stringResource(R.string.ishare_popup_web_player_addr, session.code)
                         },
                         color = Color.White.copy(alpha = 0.58f),
                         fontSize = 11.5.sp,
@@ -560,12 +560,12 @@ private fun ISharePopupActiveBody(
         if (isHost) {
             PopupMenuDivider()
             PopupPermissionRow(
-                title = "Guest Playback Controls",
+                title = stringResource(R.string.ishare_guest_playback),
                 checked = session.settings.allowGuestsToControlPlayback,
                 onCheckedChange = onToggleControl,
             )
             PopupPermissionRow(
-                title = "Guest Queue Edits",
+                title = stringResource(R.string.ishare_guest_queue),
                 checked = session.settings.allowGuestsToAddTracks,
                 onCheckedChange = onToggleQueue,
             )
@@ -614,7 +614,7 @@ private fun ISharePopupActiveBody(
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = p.name + if (isSelf) " (You)" else "",
+                            text = p.name + if (isSelf) stringResource(R.string.ishare_you_suffix) else "",
                             color = Color.White,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Medium,
@@ -622,7 +622,7 @@ private fun ISharePopupActiveBody(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = if (p.isHost) "Session Host" else "Synced Listener",
+                            text = if (p.isHost) stringResource(R.string.ishare_session_host) else stringResource(R.string.ishare_synced_listener),
                             color = Color.White.copy(alpha = 0.54f),
                             fontSize = 11.sp,
                         )
@@ -697,7 +697,7 @@ private fun ISharePopupActiveBody(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (isHost) "End Session" else "Leave",
+                    text = if (isHost) stringResource(R.string.ishare_end_short) else stringResource(R.string.ishare_leave_short),
                     color = Color(0xFFFF697D),
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -761,10 +761,10 @@ private fun ISharePopupIdleBody(
         ) {
             Text(
                 text = if (onlineSelected) {
-                    "Generate a 6-character pairing code compatible with iTune & AirBeats friends anywhere."
+                    stringResource(R.string.ishare_popup_online_desc)
                 } else {
-                    val hostLabel = localIp?.let { "$it:8765" } ?: "Wi-Fi / Hotspot required"
-                    "Zero-latency LAN hosting + Apple Liquid Glass Web Player at $hostLabel"
+                    val hostLabel = localIp?.let { "$it:8765" } ?: stringResource(R.string.ishare_wifi_hotspot_req)
+                    stringResource(R.string.ishare_popup_lan_desc, hostLabel)
                 },
                 color = Color.White.copy(alpha = 0.72f),
                 fontSize = 12.5.sp,
@@ -797,7 +797,7 @@ private fun ISharePopupIdleBody(
                     )
                 } else {
                     Text(
-                        text = if (onlineSelected) "Get Pairing Code" else "Start Wi-Fi LAN Host",
+                        text = if (onlineSelected) stringResource(R.string.ishare_get_pairing_code) else stringResource(R.string.ishare_start_lan_host),
                         color = ctaTextColor,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
@@ -848,7 +848,7 @@ private fun ISharePopupIdleBody(
                         ) {
                             if (joinInput.isEmpty()) {
                                 Text(
-                                    text = if (onlineSelected) "Enter 6-char code" else "Host IP (e.g. 192.168.1.5:8765)",
+                                    text = if (onlineSelected) stringResource(R.string.ishare_enter_6char_code) else stringResource(R.string.ishare_host_ip_hint),
                                     color = Color.White.copy(alpha = 0.40f),
                                     fontSize = 12.5.sp,
                                     maxLines = 1,
@@ -899,7 +899,7 @@ private fun ISharePopupIdleBody(
                         letterSpacing = 0.5.sp,
                     )
                     Text(
-                        text = if (isScanningLan) "Scanning..." else "Scan",
+                        text = if (isScanningLan) stringResource(R.string.ishare_scanning_short) else stringResource(R.string.ishare_scan_short),
                         color = Color.White.copy(alpha = 0.85f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -950,7 +950,7 @@ private fun ISharePopupIdleBody(
 
         MorePopupVectorOptionRow(
             icon = SfIcons.Radio,
-            title = "Open Full iShare View",
+            title = stringResource(R.string.ishare_open_full_view),
             onClick = onOpenFullIShare,
         )
     }

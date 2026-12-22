@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameMillis
+import androidx.annotation.StringRes
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -35,14 +36,19 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.data.library.SettingsStore
 import kotlin.math.sin
 
-enum class SeekBarStyle(val prefValue: String, val displayName: String) {
-    DEFAULT(SettingsStore.SEEK_BAR_DEFAULT, "Default"),
-    M3_EXPRESSIVE(SettingsStore.SEEK_BAR_M3_EXPRESSIVE_1, "Material 3 Expressive 1"),
-    M3_EXPRESSIVE_LINE(SettingsStore.SEEK_BAR_M3_EXPRESSIVE_2, "Material 3 Expressive slider 2"),
-    PLAIN(SettingsStore.SEEK_BAR_PLAIN, "Plain");
+enum class SeekBarStyle(
+    val prefValue: String,
+    val displayName: String,
+    @param:StringRes val displayNameRes: Int,
+) {
+    DEFAULT(SettingsStore.SEEK_BAR_DEFAULT, "Default", R.string.seek_style_default),
+    M3_EXPRESSIVE(SettingsStore.SEEK_BAR_M3_EXPRESSIVE_1, "Material 3 Expressive 1", R.string.seek_style_m3_expr1),
+    M3_EXPRESSIVE_LINE(SettingsStore.SEEK_BAR_M3_EXPRESSIVE_2, "Material 3 Expressive slider 2", R.string.seek_style_m3_expr2),
+    PLAIN(SettingsStore.SEEK_BAR_PLAIN, "Plain", R.string.seek_style_plain);
 
     companion object {
         fun fromPref(value: String): SeekBarStyle =

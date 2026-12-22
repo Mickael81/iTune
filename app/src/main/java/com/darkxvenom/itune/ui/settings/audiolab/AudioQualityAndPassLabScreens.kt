@@ -45,12 +45,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.audio.AudioEngineManager
 import com.darkxvenom.itune.audio.AudioEngineUiState
 import com.darkxvenom.itune.audio.AudioOutputUiState
@@ -95,6 +97,40 @@ private val PcmFormats = listOf(
 )
 
 @Composable
+private fun streamQualityDisplay(value: String): String = when (value) {
+    SettingsStore.QUALITY_EXTREME -> stringResource(R.string.settings_extreme)
+    SettingsStore.QUALITY_HIGH -> stringResource(R.string.qual_high)
+    SettingsStore.QUALITY_MEDIUM -> stringResource(R.string.settings_medium)
+    SettingsStore.QUALITY_LOW -> stringResource(R.string.settings_low)
+    else -> value
+}
+
+@Composable
+private fun cellularQualityDisplay(value: String): String = when (value) {
+    "High Quality" -> stringResource(R.string.qual_high_quality)
+    "Standard" -> stringResource(R.string.qual_standard)
+    "Data Saver" -> stringResource(R.string.qual_data_saver)
+    else -> value
+}
+
+@Composable
+private fun downloadQualityDisplay(value: String): String = when (value) {
+    "Best Available" -> stringResource(R.string.qual_best_available)
+    "Maximum" -> stringResource(R.string.qual_maximum)
+    "High" -> stringResource(R.string.qual_high)
+    "Standard" -> stringResource(R.string.qual_standard)
+    "Data Saver" -> stringResource(R.string.qual_data_saver)
+    else -> value
+}
+
+@Composable
+private fun pcmFormatDisplay(value: String): String = when (value) {
+    "16-bit PCM" -> stringResource(R.string.qual_pcm_16)
+    "32-bit float PCM" -> stringResource(R.string.qual_pcm_32f)
+    else -> value
+}
+
+@Composable
 internal fun AudioQualityLabScreen(
     settingsState: SettingsUiState,
     hasMiniPlayer: Boolean,
@@ -106,25 +142,32 @@ internal fun AudioQualityLabScreen(
     val context = LocalContext.current
     val fontFamily = LocalAppFontFamily.current
 
-    val streamQualityLabel = if (settingsState.losslessAudio) "Lossless Max" else settingsState.audioQuality
+    val streamQualityLabel = if (settingsState.losslessAudio) {
+        stringResource(R.string.qual_lossless_max)
+    } else {
+        streamQualityDisplay(settingsState.audioQuality)
+    }
+    val downloadQualityLabel = downloadQualityDisplay(settingsState.downloadQuality)
 
     AudioLabPage(
-        title = LabTitle("Audio", "Quality", secondBadge = if (settingsState.losslessAudio) "LOSSLESS" else null),
+        title = LabTitle(
+            stringResource(R.string.lab_audio_first),
+            stringResource(R.string.lab_quality_second),
+            secondBadge = if (settingsState.losslessAudio) stringResource(R.string.qual_lossless_badge) else null,
+        ),
         backLabel = backLabel,
-        subtitle = "Streaming $streamQualityLabel · Downloads ${settingsState.downloadQuality}",
+        subtitle = stringResource(R.string.qual_subtitle_fmt, streamQualityLabel, downloadQualityLabel),
         hasMiniPlayer = hasMiniPlayer,
         onBack = onBack,
         art = { hidden -> QualityHeaderArt(lossless = settingsState.losslessAudio, hidden = hidden) },
     ) {
-        LabSectionLabel("STREAMING")
+        LabSectionLabel(stringResource(R.string.qual_sec_streaming))
         LabCard {
             LabToggleRow(
-                title = "Lossless Audio",
-                subtitle = if (settingsState.losslessAudio) {
-                    "Request maximum studio fidelity whenever available"
-                } else {
-                    "Off · Uses your selected streaming bitrate preset"
-                },
+                title = stringResource(R.string.qual_lossless_title),
+                subtitle = stringResource(
+                    if (settingsState.losslessAudio) R.string.qual_lossless_on_sub else R.string.qual_lossless_off_sub,
+                ),
                 checked = settingsState.losslessAudio,
                 leadingDot = true,
                 onCheckedChange = { enabled ->
@@ -133,7 +176,7 @@ internal fun AudioQualityLabScreen(
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                text = "Wi-Fi Streaming Quality",
+                text = stringResource(R.string.qual_wifi_streaming),
                 fontFamily = fontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 13.5.sp,
@@ -141,8 +184,9 @@ internal fun AudioQualityLabScreen(
             )
             Spacer(Modifier.height(6.dp))
             val streamIdx = StreamQualityOptions.indexOf(settingsState.audioQuality).coerceAtLeast(0)
+            val streamDisplayOptions = StreamQualityOptions.map { streamQualityDisplay(it) }
             LabSelect(
-                options = if (settingsState.losslessAudio) listOf("Lossless (Maximum Fidelity)") else StreamQualityOptions,
+                options = if (settingsState.losslessAudio) listOf(stringResource(R.string.qual_lossless_max_opt)) else streamDisplayOptions,
                 selectedIndex = if (settingsState.losslessAudio) 0 else streamIdx,
                 onSelect = { idx ->
                     if (!settingsState.losslessAudio && idx in StreamQualityOptions.indices) {
@@ -152,7 +196,7 @@ internal fun AudioQualityLabScreen(
             )
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "Cellular Streaming",
+                text = stringResource(R.string.qual_cellular_streaming),
                 fontFamily = fontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 13.5.sp,
@@ -161,7 +205,7 @@ internal fun AudioQualityLabScreen(
             Spacer(Modifier.height(6.dp))
             val cellIdx = CellularQualityOptions.indexOf(settingsState.cellularStreaming).coerceAtLeast(0)
             LabSegmented(
-                options = CellularQualityOptions,
+                options = CellularQualityOptions.map { cellularQualityDisplay(it) },
                 selectedIndex = cellIdx,
                 onSelect = { idx ->
                     SettingsStore.setString(context, SettingsStore.KEY_CELLULAR_STREAMING, CellularQualityOptions[idx])
@@ -170,10 +214,10 @@ internal fun AudioQualityLabScreen(
         }
 
         Spacer(Modifier.height(18.dp))
-        LabSectionLabel("OFFLINE & DOWNLOADS")
+        LabSectionLabel(stringResource(R.string.qual_sec_offline))
         LabCard {
             Text(
-                text = "Download Quality",
+                text = stringResource(R.string.qual_download_quality),
                 fontFamily = fontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 13.5.sp,
@@ -182,7 +226,7 @@ internal fun AudioQualityLabScreen(
             Spacer(Modifier.height(6.dp))
             val dlIdx = DownloadQualityOptions.indexOf(settingsState.downloadQuality).coerceAtLeast(0)
             LabSelect(
-                options = DownloadQualityOptions,
+                options = DownloadQualityOptions.map { downloadQualityDisplay(it) },
                 selectedIndex = dlIdx,
                 onSelect = { idx ->
                     SettingsStore.setString(context, SettingsStore.KEY_DOWNLOAD_QUALITY, DownloadQualityOptions[idx])
@@ -190,8 +234,8 @@ internal fun AudioQualityLabScreen(
             )
             Spacer(Modifier.height(12.dp))
             LabToggleRow(
-                title = "Download over Wi-Fi Only",
-                subtitle = "Prevent mobile data usage while caching tracks",
+                title = stringResource(R.string.qual_wifi_only_title),
+                subtitle = stringResource(R.string.qual_wifi_only_sub),
                 checked = settingsState.downloadOverWifiOnly,
                 onCheckedChange = { enabled ->
                     SettingsStore.setBoolean(context, SettingsStore.KEY_DOWNLOAD_WIFI_ONLY, enabled)
@@ -199,12 +243,10 @@ internal fun AudioQualityLabScreen(
             )
             Spacer(Modifier.height(6.dp))
             LabToggleRow(
-                title = "Upgrade Cached Songs",
-                subtitle = if (settingsState.jioSaavnProvider) {
-                    "Replace cached streams with higher-fidelity sources"
-                } else {
-                    "Enable JioSaavn Provider in Sources to upgrade cached tracks"
-                },
+                title = stringResource(R.string.qual_upgrade_cached_title),
+                subtitle = stringResource(
+                    if (settingsState.jioSaavnProvider) R.string.qual_upgrade_cached_on_sub else R.string.qual_upgrade_cached_off_sub,
+                ),
                 checked = settingsState.upgradeCachedSongs,
                 onCheckedChange = { enabled ->
                     SettingsStore.setBoolean(context, SettingsStore.KEY_UPGRADE_CACHED, enabled)
@@ -213,7 +255,7 @@ internal fun AudioQualityLabScreen(
         }
 
         Spacer(Modifier.height(18.dp))
-        LabSectionLabel("AUDIO SOURCES")
+        LabSectionLabel(stringResource(R.string.qual_sec_sources))
         LabCard(padding = 4.dp) {
             Row(
                 modifier = Modifier
@@ -225,14 +267,16 @@ internal fun AudioQualityLabScreen(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Manage Streaming Sources",
+                        text = stringResource(R.string.qual_manage_sources),
                         fontFamily = fontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 16.sp,
                         color = LabColors.Primary,
                     )
                     Text(
-                        text = if (settingsState.jioSaavnProvider) "YouTube Music + JioSaavn active" else "Configure stream providers & priority",
+                        text = stringResource(
+                            if (settingsState.jioSaavnProvider) R.string.qual_sources_jio_on else R.string.qual_sources_config_sub,
+                        ),
                         fontFamily = fontFamily,
                         fontSize = 12.5.sp,
                         color = LabColors.Secondary,
@@ -266,23 +310,23 @@ internal fun AudioPassLabScreen(
     val diagnostics by NativeBitPerfectBridge.diagnostics.collectAsStateWithLifecycle()
 
     val badge = when {
-        outputState.bitPerfectActive -> "BIT-EXACT"
-        engineState.bypassAllEffects -> "PURE PASS"
-        engineState.bitPerfectEnabled -> "ARMED"
+        outputState.bitPerfectActive -> stringResource(R.string.pass_badge_bitexact)
+        engineState.bypassAllEffects -> stringResource(R.string.pass_badge_pure)
+        engineState.bitPerfectEnabled -> stringResource(R.string.pass_badge_armed)
         else -> null
     }
-    val activeDeviceName = outputState.activeDevice?.name ?: "Phone Speaker"
-    val rateLabel = outputState.activeDevice?.sampleRateLabel ?: "${diagnostics.sampleRateHz / 1000} kHz"
+    val activeDeviceName = outputState.activeDevice?.name ?: stringResource(R.string.settings_phone_speaker)
+    val rateLabel = outputState.activeDevice?.sampleRateLabel ?: stringResource(R.string.pass_khz_fmt, diagnostics.sampleRateHz / 1000)
 
     AudioLabPage(
-        title = LabTitle("Bit-Perfect", "Pass", secondBadge = badge),
+        title = LabTitle(stringResource(R.string.lab_bitperfect_first), stringResource(R.string.lab_pass_second), secondBadge = badge),
         backLabel = backLabel,
-        subtitle = "$activeDeviceName · $rateLabel · ${settingsState.pcmOutputFormat}",
+        subtitle = "$activeDeviceName · $rateLabel · ${pcmFormatDisplay(settingsState.pcmOutputFormat)}",
         hasMiniPlayer = hasMiniPlayer,
         onBack = onBack,
         art = { hidden -> BitPerfectHeaderArt(active = outputState.bitPerfectActive || engineState.bypassAllEffects, hidden = hidden) },
     ) {
-        LabSectionLabel("HARDWARE OUTPUT")
+        LabSectionLabel(stringResource(R.string.pass_sec_hardware))
         LabCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -313,7 +357,7 @@ internal fun AudioPassLabScreen(
                     )
                     Text(
                         text = outputState.bitPerfectFormatLabel
-                            ?: if (outputState.usbDevicePresent) "USB-C DAC detected ($rateLabel)" else outputState.activeSummary,
+                            ?: if (outputState.usbDevicePresent) stringResource(R.string.pass_usb_detected_fmt, rateLabel) else outputState.activeSummary,
                         fontFamily = fontFamily,
                         fontSize = 12.5.sp,
                         color = LabColors.Secondary,
@@ -324,32 +368,32 @@ internal fun AudioPassLabScreen(
             }
             Spacer(Modifier.height(14.dp))
             LabToggleRow(
-                title = "USB Bit-Perfect DAC",
-                subtitle = if (outputState.bitPerfectActive) {
-                    "Locked directly to external DAC hardware"
-                } else if (engineState.bitPerfectEnabled) {
-                    "Armed · Engages automatically when USB DAC connects"
-                } else {
-                    "Bypass Android system mixer on compatible USB DACs"
-                },
+                title = stringResource(R.string.pass_usb_title),
+                subtitle = stringResource(
+                    when {
+                        outputState.bitPerfectActive -> R.string.pass_usb_active_sub
+                        engineState.bitPerfectEnabled -> R.string.pass_usb_armed_sub
+                        else -> R.string.pass_usb_off_sub
+                    },
+                ),
                 checked = engineState.bitPerfectEnabled,
                 leadingDot = true,
                 onCheckedChange = { AudioEngineManager.setBitPerfectEnabled(it) },
             )
             Spacer(Modifier.height(6.dp))
             LabToggleRow(
-                title = "Pure Audio Bypass",
-                subtitle = "Disable all EQ, Reverb, Spatial & FX for an untouched signal",
+                title = stringResource(R.string.pass_bypass_title),
+                subtitle = stringResource(R.string.pass_bypass_sub),
                 checked = engineState.bypassAllEffects,
                 onCheckedChange = { AudioEngineManager.setBypassAllEffects(it) },
             )
         }
 
         Spacer(Modifier.height(18.dp))
-        LabSectionLabel("PCM & NATIVE ENGINE")
+        LabSectionLabel(stringResource(R.string.pass_sec_pcm))
         LabCard {
             Text(
-                text = "PCM Output Encoding",
+                text = stringResource(R.string.pass_pcm_encoding),
                 fontFamily = fontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 13.5.sp,
@@ -358,21 +402,21 @@ internal fun AudioPassLabScreen(
             Spacer(Modifier.height(8.dp))
             val pcmIdx = PcmFormats.indexOf(settingsState.pcmOutputFormat).coerceAtLeast(0)
             LabSegmented(
-                options = PcmFormats,
+                options = PcmFormats.map { pcmFormatDisplay(it) },
                 selectedIndex = pcmIdx,
                 onSelect = { idx -> MusicPlayerState.setPcmOutputFormat(PcmFormats[idx]) },
             )
             Spacer(Modifier.height(14.dp))
             LabPanel {
-                DiagnosticRow("Native DSP", diagnostics.engineName)
-                DiagnosticRow("Processing Mode", diagnostics.processingMode)
-                DiagnosticRow("Bit Depth", "${diagnostics.inputBitDepth}-bit → ${diagnostics.targetBitDepth}-bit")
-                DiagnosticRow("Sample Rate", "${diagnostics.sampleRateHz} Hz")
+                DiagnosticRow(stringResource(R.string.pass_diag_native_dsp), diagnostics.engineName)
+                DiagnosticRow(stringResource(R.string.pass_diag_proc_mode), diagnostics.processingMode)
+                DiagnosticRow(stringResource(R.string.pass_diag_bit_depth), stringResource(R.string.pass_diag_bit_depth_val, diagnostics.inputBitDepth, diagnostics.targetBitDepth))
+                DiagnosticRow(stringResource(R.string.pass_diag_sample_rate), stringResource(R.string.pass_diag_hz_val, diagnostics.sampleRateHz))
             }
         }
 
         Spacer(Modifier.height(18.dp))
-        LabSectionLabel("SIGNAL INSPECTION")
+        LabSectionLabel(stringResource(R.string.pass_sec_inspect))
         LabCard(padding = 4.dp) {
             Row(
                 modifier = Modifier
@@ -384,7 +428,7 @@ internal fun AudioPassLabScreen(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Inspect Signal Pipeline",
+                        text = stringResource(R.string.pass_inspect_btn),
                         fontFamily = fontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 16.sp,
@@ -392,9 +436,9 @@ internal fun AudioPassLabScreen(
                     )
                     Text(
                         text = if (engineState.bypassAllEffects || outputState.bitPerfectActive) {
-                            "Direct passthrough · ${diagnostics.sampleRateHz} Hz"
+                            stringResource(R.string.pass_direct_hz, diagnostics.sampleRateHz)
                         } else {
-                            "View full DSP chain from decoder to output"
+                            stringResource(R.string.pass_view_chain_sub)
                         },
                         fontFamily = fontFamily,
                         fontSize = 12.5.sp,
@@ -427,9 +471,9 @@ internal fun PipelineLabScreen(
     val currentTrack = MusicPlayerState.currentTrack
 
     AudioLabPage(
-        title = LabTitle("Signal", "Pipeline"),
+        title = LabTitle(stringResource(R.string.lab_signal_first), stringResource(R.string.lab_pipeline_second)),
         backLabel = backLabel,
-        subtitle = outputState.activeDevice?.name ?: "Phone Speaker",
+        subtitle = outputState.activeDevice?.name ?: stringResource(R.string.settings_phone_speaker),
         hasMiniPlayer = hasMiniPlayer,
         onBack = onBack,
     ) {

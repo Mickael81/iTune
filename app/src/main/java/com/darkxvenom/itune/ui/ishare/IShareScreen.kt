@@ -244,9 +244,9 @@ fun IShareScreen(
 
     fun sharePairingInvite(session: IShareSession, isLan: Boolean) {
         val text = if (isLan) {
-            "Join my iShare LAN music session!\nOpen http://${session.code} or enter ${session.code} in iTune / AirBeats."
+            context.getString(R.string.ishare_invite_lan_msg, session.code, session.code)
         } else {
-            "Listen Together with me on iShare!\nPairing Code: ${session.code}\n(Compatible with iTune & AirBeats)"
+            context.getString(R.string.ishare_invite_online_msg, session.code)
         }
         runCatching {
             context.startActivity(
@@ -255,7 +255,7 @@ fun IShareScreen(
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, text)
                     },
-                    "Share iShare Invite",
+                    context.getString(R.string.ishare_share_invite),
                 ),
             )
         }
@@ -547,10 +547,10 @@ fun IShareScreen(
 
     if (showEditNameDialog) {
         IShareTextInputDialog(
-            title = "Device Display Name",
-            subtitle = "This name is shown to friends and AirBeats devices in the room.",
+            title = stringResource(R.string.ishare_device_name),
+            subtitle = stringResource(R.string.ishare_device_name_sub),
             initialValue = displayName,
-            placeholder = "Enter name",
+            placeholder = stringResource(R.string.ishare_enter_name),
             keyboardType = KeyboardType.Text,
             onSave = { updated ->
                 IShareSyncManager.setDisplayName(updated)
@@ -563,8 +563,8 @@ fun IShareScreen(
 
     if (showEditPortDialog) {
         IShareTextInputDialog(
-            title = "LAN Server Port",
-            subtitle = "Default is 8765 for automatic AirBeats & iShare Wi-Fi discovery.",
+            title = stringResource(R.string.ishare_lan_port),
+            subtitle = stringResource(R.string.ishare_lan_port_sub),
             initialValue = lanPortInput,
             placeholder = "8765",
             keyboardType = KeyboardType.Number,
@@ -583,9 +583,9 @@ fun IShareScreen(
 
     kickTarget?.let { participant ->
         IShareConfirmDialog(
-            title = "Remove Device",
-            message = "Disconnect ${participant.name} from this iShare session?",
-            confirmLabel = "Remove",
+            title = stringResource(R.string.ishare_remove_device),
+            message = stringResource(R.string.ishare_remove_device_msg, participant.name),
+            confirmLabel = stringResource(R.string.ui_remove),
             onConfirm = {
                 IShareSyncManager.kickParticipant(participant.id)
                 kickTarget = null
@@ -681,7 +681,7 @@ private fun IShareHeroHeader(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = if (activeSession != null) "Session Active" else "Listen Together",
+                        text = if (activeSession != null) stringResource(R.string.ishare_session_active) else stringResource(R.string.ishare_listen_together),
                         color = Color.White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
@@ -689,9 +689,9 @@ private fun IShareHeroHeader(
                     )
                     Text(
                         text = if (activeSession != null) {
-                            if (isLan) "Local Wi-Fi Session" else "Cloud SharePlay"
+                            if (isLan) stringResource(R.string.ishare_local_wifi_sess) else stringResource(R.string.ishare_cloud_shareplay)
                         } else {
-                            "Cloud Pairing & Local Wi-Fi LAN"
+                            stringResource(R.string.ishare_cloud_pairing_sub)
                         },
                         color = if (activeSession != null) IShareSharePlayGreen else AppleTextSecondary,
                         fontSize = 13.sp,
@@ -768,9 +768,9 @@ private fun ActivePairingHeroCard(
                 Spacer(Modifier.width(7.dp))
                 Text(
                     text = buildString {
-                        append(if (isHost) "HOSTING" else "PAIRED GUEST")
+                        append(if (isHost) stringResource(R.string.ishare_hosting) else stringResource(R.string.ishare_paired_guest))
                         append(" • ")
-                        append(if (isLan) "LOCAL WI-FI" else "ONLINE PAIRING CODE")
+                        append(if (isLan) stringResource(R.string.ishare_local_wifi_caps) else stringResource(R.string.ishare_online_pair_caps))
                     },
                     color = IShareSharePlayGreen,
                     fontSize = 11.5.sp,
@@ -803,7 +803,7 @@ private fun ActivePairingHeroCard(
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        text = if (isLan) "Tap to copy host address" else "Tap to copy pairing code for iTune & AirBeats",
+                        text = if (isLan) stringResource(R.string.ishare_copy_host_hint) else stringResource(R.string.ishare_copy_code_hint),
                         color = AppleTextSecondary,
                         fontSize = 11.5.sp,
                         textAlign = TextAlign.Center,
@@ -819,7 +819,7 @@ private fun ActivePairingHeroCard(
             ) {
                 IShareActionPill(
                     icon = Icons.Rounded.ContentCopy,
-                    label = "Copy",
+                    label = stringResource(R.string.ui_copy),
                     containerColor = Color.White.copy(alpha = 0.12f),
                     contentColor = Color.White,
                     onClick = onCopyCode,
@@ -827,7 +827,7 @@ private fun ActivePairingHeroCard(
                 )
                 IShareActionPill(
                     icon = SfIcons.Share,
-                    label = "Share",
+                    label = stringResource(R.string.share),
                     containerColor = Color.White.copy(alpha = 0.12f),
                     contentColor = Color.White,
                     onClick = onShare,
@@ -839,7 +839,7 @@ private fun ActivePairingHeroCard(
                 Spacer(Modifier.height(10.dp))
                 IShareActionPill(
                     icon = Icons.Rounded.OpenInBrowser,
-                    label = "Open LAN Web Player (${session.code})",
+                    label = stringResource(R.string.ishare_open_lan_player, session.code),
                     containerColor = IShareLanBlue.copy(alpha = 0.20f),
                     contentColor = Color(0xFF70B8FF),
                     onClick = onOpenBrowser,
@@ -851,7 +851,7 @@ private fun ActivePairingHeroCard(
 
             IShareActionPill(
                 icon = null,
-                label = if (isHost) "End iShare Session" else "Disconnect Session",
+                label = if (isHost) stringResource(R.string.ishare_end_session) else stringResource(R.string.ishare_disconnect_session),
                 containerColor = AppleMusicRed.copy(alpha = 0.22f),
                 contentColor = AppleMusicRed,
                 onClick = onLeave,
@@ -874,7 +874,7 @@ private fun SharedNowPlayingCard(
 ) {
     val track = MusicPlayerState.currentTrack
     val state = session.state
-    val title = track?.title ?: state?.title?.takeIf { it.isNotBlank() } ?: "Waiting for track..."
+    val title = track?.title ?: state?.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.ishare_waiting_track)
     val artist = track?.artists
         ?: state?.artists?.joinToString(", ")?.takeIf { it.isNotBlank() }
         ?: session.hostName
@@ -1038,7 +1038,7 @@ private fun SharedNowPlayingCard(
                 ) {
                     Image(
                         painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
-                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        contentDescription = if (isPlaying) stringResource(R.string.ui_pause) else stringResource(R.string.play),
                         colorFilter = ColorFilter.tint(Color.White.copy(alpha = if (controlsAllowed) 1f else 0.38f)),
                         modifier = Modifier.size(42.dp),
                     )
@@ -1163,7 +1163,7 @@ private fun ConnectedDevicesCard(
                             }
                         }
                         Text(
-                            text = if (device.isHost) "Session Host" else "Synced Listener",
+                            text = if (device.isHost) stringResource(R.string.ishare_session_host) else stringResource(R.string.ishare_synced_listener),
                             color = AppleTextSecondary,
                             fontSize = 12.sp,
                         )
@@ -1192,7 +1192,7 @@ private fun ConnectedDevicesCard(
                                 .padding(horizontal = 9.dp, vertical = 4.dp),
                         ) {
                             Text(
-                                text = if (device.isHost) "HOST" else "SYNCED",
+                                text = if (device.isHost) stringResource(R.string.ishare_host_caps) else stringResource(R.string.ishare_synced_caps),
                                 color = if (device.isHost) AppleMusicRed else Color.White.copy(alpha = 0.72f),
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1236,8 +1236,8 @@ private fun RoomPermissionsGlassCard(
             useBackdropGlass = useBackdropGlass,
         ) {
             IShareSwitchRow(
-                title = "Guest Playback Controls",
-                subtitle = if (isHost) "Let paired friends play, pause, seek & skip" else if (settings.allowGuestsToControlPlayback) "Enabled by host" else "Locked to host",
+                title = stringResource(R.string.ishare_guest_playback),
+                subtitle = if (isHost) stringResource(R.string.ishare_guest_playback_host_sub) else if (settings.allowGuestsToControlPlayback) stringResource(R.string.ishare_guest_playback_enabled_sub) else stringResource(R.string.ishare_locked_to_host),
                 checked = settings.allowGuestsToControlPlayback,
                 enabled = isHost,
                 onCheckedChange = { next -> onUpdate(next, settings.allowGuestsToAddTracks) },
@@ -1248,8 +1248,8 @@ private fun RoomPermissionsGlassCard(
                 color = Color.White.copy(alpha = 0.11f),
             )
             IShareSwitchRow(
-                title = "Guest Queue Edits",
-                subtitle = if (isHost) "Let friends add tracks to Up Next" else if (settings.allowGuestsToAddTracks) "Allowed by host" else "Host only",
+                title = stringResource(R.string.ishare_guest_queue),
+                subtitle = if (isHost) stringResource(R.string.ishare_guest_queue_host_sub) else if (settings.allowGuestsToAddTracks) stringResource(R.string.ishare_guest_queue_enabled_sub) else stringResource(R.string.ishare_guest_queue_disabled_sub),
                 checked = settings.allowGuestsToAddTracks,
                 enabled = isHost,
                 onCheckedChange = { next -> onUpdate(settings.allowGuestsToControlPlayback, next) },
@@ -1388,17 +1388,17 @@ private fun HostSessionCard(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 IShareSegmentedModeSwitch(
-                    leftLabel = "Online Code",
-                    rightLabel = "Wi-Fi LAN",
+                    leftLabel = stringResource(R.string.ishare_online_code_tab),
+                    rightLabel = stringResource(R.string.ishare_wifi_lan_tab),
                     leftSelected = onlineMode,
                     onSelectLeft = onModeChange,
                 )
 
                 Text(
                     text = if (onlineMode) {
-                        "Creates a shareable 6-character pairing code via AirBeats servers for remote listening."
+                        stringResource(R.string.ishare_online_host_desc)
                     } else {
-                        "Hosts locally on ${localIp ?: "your Wi-Fi IP"}:$portText for zero-latency AirBeats & browser playback."
+                        stringResource(R.string.ishare_lan_host_desc, localIp ?: stringResource(R.string.ishare_your_wifi_ip), portText)
                     },
                     color = AppleTextSecondary,
                     fontSize = 12.5.sp,
@@ -1429,8 +1429,8 @@ private fun HostSessionCard(
                         .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp)),
                 ) {
                     IShareSwitchRow(
-                        title = "Allow Playback Control",
-                        subtitle = "Guests can play, pause & skip tracks",
+                        title = stringResource(R.string.ishare_allow_playback_control),
+                        subtitle = stringResource(R.string.ishare_allow_playback_sub),
                         checked = allowGuestsControl,
                         enabled = true,
                         onCheckedChange = onAllowControlChange,
@@ -1441,8 +1441,8 @@ private fun HostSessionCard(
                         color = Color.White.copy(alpha = 0.09f),
                     )
                     IShareSwitchRow(
-                        title = "Allow Queue Additions",
-                        subtitle = "Guests can suggest songs to Up Next",
+                        title = stringResource(R.string.ishare_allow_queue_add),
+                        subtitle = stringResource(R.string.ishare_allow_queue_sub),
                         checked = allowGuestsQueue,
                         enabled = true,
                         onCheckedChange = onAllowQueueChange,
@@ -1467,9 +1467,9 @@ private fun HostSessionCard(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (hasSong) {
-                            "Ready: $currentTrackTitle • ${currentTrackArtist.orEmpty()}"
+                            stringResource(R.string.ishare_ready_track, currentTrackTitle.orEmpty(), currentTrackArtist.orEmpty())
                         } else {
-                            "Play any song first to start hosting"
+                            stringResource(R.string.ishare_play_first_hint)
                         },
                         color = if (hasSong) Color.White else AppleTextSecondary,
                         fontSize = 12.5.sp,
@@ -1495,7 +1495,7 @@ private fun HostSessionCard(
                         )
                     } else {
                         Text(
-                            text = if (onlineMode) "Get Pairing Code" else "Start Wi-Fi LAN Host",
+                            text = if (onlineMode) stringResource(R.string.ishare_get_pairing_code) else stringResource(R.string.ishare_start_lan_host),
                             color = if (hasSong) Color.Black else Color.White.copy(alpha = 0.45f),
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -1544,8 +1544,8 @@ private fun JoinSessionCard(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 IShareSegmentedModeSwitch(
-                    leftLabel = "Pairing Code",
-                    rightLabel = "Nearby Wi-Fi",
+                    leftLabel = stringResource(R.string.ishare_pairing_code_tab),
+                    rightLabel = stringResource(R.string.ishare_nearby_wifi_tab),
                     leftSelected = onlineMode,
                     onSelectLeft = onModeChange,
                 )
@@ -1569,7 +1569,7 @@ private fun JoinSessionCard(
                     Box(Modifier.weight(1f)) {
                         if (inputValue.isEmpty()) {
                             Text(
-                                text = if (onlineMode) "Enter Pairing Code (e.g. K8P4QX)" else "Host IP (e.g. 192.168.1.42:8765)",
+                                text = if (onlineMode) stringResource(R.string.ishare_enter_code_hint) else stringResource(R.string.ishare_host_ip_hint),
                                 color = Color.White.copy(alpha = 0.40f),
                                 fontSize = 14.5.sp,
                             )
@@ -1598,7 +1598,7 @@ private fun JoinSessionCard(
                 if (!onlineMode) {
                     IShareActionPill(
                         icon = Icons.Rounded.Wifi,
-                        label = if (isScanning) "Scanning Local Wi-Fi..." else "Scan Nearby AirBeats & iShare Devices",
+                        label = if (isScanning) stringResource(R.string.ishare_scanning_wifi) else stringResource(R.string.ishare_scan_nearby),
                         containerColor = IShareLanBlue.copy(alpha = 0.22f),
                         contentColor = Color(0xFF70B8FF),
                         onClick = { if (!isScanning) onScanLan() },
@@ -1671,7 +1671,7 @@ private fun JoinSessionCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = if (onlineMode) "Join with Pairing Code" else "Connect to LAN Host",
+                        text = if (onlineMode) stringResource(R.string.ishare_join_code) else stringResource(R.string.ishare_connect_lan),
                         color = if (canJoin) Color.White else Color.White.copy(alpha = 0.45f),
                         fontSize = 15.5.sp,
                         fontWeight = FontWeight.SemiBold,

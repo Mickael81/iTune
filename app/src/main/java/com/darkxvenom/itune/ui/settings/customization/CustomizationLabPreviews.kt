@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +87,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.data.library.SettingsStore
 import com.darkxvenom.itune.data.library.SettingsUiState
 import com.darkxvenom.itune.data.library.SongSwipeAction
@@ -946,7 +948,8 @@ internal fun LiveSwipeActionPreview(action: SongSwipeAction, toRight: Boolean, m
     var widthPx by remember { mutableIntStateOf(0) }
     val measurer = rememberTextMeasurer()
     val labelStyle = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-    val labelW = remember(action.pillLabel) { measurer.measure(action.pillLabel, labelStyle).size.width.toFloat() }
+    val pillLabel = stringResource(action.pillLabelRes)
+    val labelW = remember(pillLabel) { measurer.measure(pillLabel, labelStyle).size.width.toFloat() }
     val pillNeed = with(density) { (26.dp + 18.dp + 6.dp).toPx() } + labelW
     val line = maxOf(
         (widthPx * 0.30f).coerceIn(with(density) { 100.dp.toPx() }, with(density) { 150.dp.toPx() }),
@@ -1007,7 +1010,7 @@ internal fun LiveSwipeActionPreview(action: SongSwipeAction, toRight: Boolean, m
                             modifier = Modifier.size(16.dp),
                         )
                         if (wPx >= pillNeed * 0.78f) {
-                            Text(action.pillLabel, style = labelStyle, color = pillFg, maxLines = 1)
+                            Text(pillLabel, style = labelStyle, color = pillFg, maxLines = 1)
                         }
                     }
                 }

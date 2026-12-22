@@ -17,6 +17,7 @@ import android.media.MediaCodecList
 import android.os.Build
 import android.widget.Toast
 import androidx.annotation.RequiresApi
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -53,12 +54,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.util.UnstableApi
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.audio.AudioEngineManager
 import com.darkxvenom.itune.audio.AudioEngineUiState
 import com.darkxvenom.itune.audio.AudioOutputUiState
@@ -100,7 +104,7 @@ internal fun AudioFxLabScreen(
     val effects = remember(engineState, mixerState.enabled) { activeEffectsList(engineState, mixerState.enabled) }
 
     AudioLabPage(
-        title = LabTitle("Audio", "FX", firstSize = 40.sp, secondSize = 78.sp, firstDim = true),
+        title = LabTitle(stringResource(R.string.lab_audio_first), stringResource(R.string.lab_fx_second), firstSize = 40.sp, secondSize = 78.sp, firstDim = true),
         hasMiniPlayer = hasMiniPlayer,
         backLabel = backLabel,
         onBack = onBack,
@@ -150,18 +154,18 @@ internal fun LowPassLabScreen(
 ) {
     ListenToAudio()
     val badge = when {
-        engineState.lowPassFilterActive -> "SWEEP LIVE"
-        engineState.lowPassAlwaysOn -> "WARM ON"
-        engineState.lowPassFilterEnabled -> "HOOK ARMED"
+        engineState.lowPassFilterActive -> stringResource(R.string.lab_sweep_live)
+        engineState.lowPassAlwaysOn -> stringResource(R.string.fx_warm_on)
+        engineState.lowPassFilterEnabled -> stringResource(R.string.lab_hook_armed)
         else -> null
     }
     AudioLabPage(
-        title = LabTitle("Low-Pass", "Filter", firstSize = 40.sp, secondSize = 48.sp, firstDim = true, secondBadge = badge),
+        title = LabTitle(stringResource(R.string.lab_lowpass_first), stringResource(R.string.lab_filter_second), firstSize = 40.sp, secondSize = 48.sp, firstDim = true, secondBadge = badge),
         hasMiniPlayer = hasMiniPlayer,
         backLabel = backLabel,
-        subtitle = "${engineState.lowPassCutoffHz.roundToInt()} HZ · ${pct(engineState.lowPassDepth)} DEPTH",
+        subtitle = stringResource(R.string.fx_cutoff_depth_sub, engineState.lowPassCutoffHz.roundToInt(), pct(engineState.lowPassDepth)),
         headerActions = {
-            LabTextAction("All FX", Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
+            LabTextAction(stringResource(R.string.fx_all_fx), Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
         },
         onBack = onBack,
     ) {
@@ -179,14 +183,14 @@ internal fun ReverbLabScreen(
     onBack: () -> Unit,
 ) {
     ListenToAudio()
-    val presetName = ReverbPresets.All.firstOrNull { it.id == engineState.reverb.presetId }?.name ?: "Custom"
+    val presetName = ReverbPresets.All.firstOrNull { it.id == engineState.reverb.presetId }?.name ?: stringResource(R.string.fx_custom)
     AudioLabPage(
-        title = LabTitle("Room", "Reverb", firstSize = 40.sp, secondSize = 52.sp, firstDim = true),
+        title = LabTitle(stringResource(R.string.lab_room_first), stringResource(R.string.lab_reverb_second), firstSize = 40.sp, secondSize = 52.sp, firstDim = true),
         hasMiniPlayer = hasMiniPlayer,
         backLabel = backLabel,
-        subtitle = if (engineState.reverb.enabled) "${presetName.uppercase()} · ROOM ${pct(engineState.reverb.roomSize)}" else "FREEVERB STEREO SPACE",
+        subtitle = if (engineState.reverb.enabled) stringResource(R.string.fx_reverb_room_sub, presetName.uppercase(), pct(engineState.reverb.roomSize)) else stringResource(R.string.fx_freeverb_space),
         headerActions = {
-            LabTextAction("All FX", Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
+            LabTextAction(stringResource(R.string.fx_all_fx), Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
         },
         onBack = onBack,
     ) {
@@ -205,12 +209,12 @@ internal fun SpeedPitchLabScreen(
 ) {
     ListenToAudio()
     AudioLabPage(
-        title = LabTitle("Speed &", "Pitch", firstSize = 40.sp, secondSize = 52.sp, firstDim = true),
+        title = LabTitle(stringResource(R.string.lab_speed_amp_first), stringResource(R.string.lab_pitch_second), firstSize = 40.sp, secondSize = 52.sp, firstDim = true),
         hasMiniPlayer = hasMiniPlayer,
         backLabel = backLabel,
-        subtitle = "${String.format("%.2fx", engineState.playbackSpeed)} · ${if (engineState.preservePitch) "${engineState.pitchSemitones.roundToInt()} ST" else "VINYL LINKED"}",
+        subtitle = "${String.format("%.2fx", engineState.playbackSpeed)} · ${if (engineState.preservePitch) "${engineState.pitchSemitones.roundToInt()} ST" else stringResource(R.string.fx_vinyl_linked)}",
         headerActions = {
-            LabTextAction("All FX", Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
+            LabTextAction(stringResource(R.string.fx_all_fx), Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
         },
         onBack = onBack,
     ) {
@@ -229,16 +233,16 @@ internal fun VolumeCurveLabScreen(
 ) {
     ListenToAudio()
     AudioLabPage(
-        title = LabTitle("Volume", "Curve", firstSize = 40.sp, secondSize = 52.sp, firstDim = true),
+        title = LabTitle(stringResource(R.string.lab_volume_first), stringResource(R.string.lab_curve_second), firstSize = 40.sp, secondSize = 52.sp, firstDim = true),
         hasMiniPlayer = hasMiniPlayer,
         backLabel = backLabel,
         subtitle = if (engineState.volumeCurve.enabled) {
-            "X^${String.format("%.1f", engineState.volumeCurve.exponent)} · LIMIT ${pct(engineState.volumeCurve.limit)}"
+            "X^${String.format("%.1f", engineState.volumeCurve.exponent)} · ${pct(engineState.volumeCurve.limit)}"
         } else {
-            "LINEAR GAIN TAPER"
+            stringResource(R.string.lab_linear_gain_taper)
         },
         headerActions = {
-            LabTextAction("All FX", Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
+            LabTextAction(stringResource(R.string.fx_all_fx), Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
         },
         onBack = onBack,
     ) {
@@ -257,16 +261,16 @@ internal fun DolbyAtmosLabScreen(
 ) {
     ListenToAudio()
     AudioLabPage(
-        title = LabTitle("Dolby", "Atmos", firstSize = 40.sp, secondSize = 56.sp, firstDim = true),
+        title = LabTitle(stringResource(R.string.lab_dolby_first), stringResource(R.string.lab_atmos_second), firstSize = 40.sp, secondSize = 56.sp, firstDim = true),
         hasMiniPlayer = hasMiniPlayer,
         backLabel = backLabel,
         subtitle = if (engineState.dolbyAtmosEnabled) {
-            if (engineState.dolbyWidthWide) "WIDE CONCERT · 2.75X" else "STUDIO BALANCED · 2.25X"
+            if (engineState.dolbyWidthWide) stringResource(R.string.fx_wide_concert) else stringResource(R.string.fx_studio_balanced)
         } else {
-            "SPATIALIZER DISABLED"
+            stringResource(R.string.fx_spatializer_disabled)
         },
         headerActions = {
-            LabTextAction("All FX", Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
+            LabTextAction(stringResource(R.string.fx_all_fx), Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
         },
         onBack = onBack,
     ) {
@@ -285,16 +289,16 @@ internal fun EightDAudioLabScreen(
 ) {
     ListenToAudio()
     AudioLabPage(
-        title = LabTitle("8D", "Audio", firstSize = 62.sp, secondSize = 46.sp),
+        title = LabTitle(stringResource(R.string.lab_8d_first), stringResource(R.string.lab_audio_first), firstSize = 62.sp, secondSize = 46.sp),
         hasMiniPlayer = hasMiniPlayer,
         backLabel = backLabel,
         subtitle = if (engineState.eightDAudioEnabled) {
-            "${engineState.eightDAudioLevel}D 360° BINAURAL ORBIT"
+            stringResource(R.string.fx_8d_orbit_caps, engineState.eightDAudioLevel)
         } else {
-            "ORBITAL ITD & HRTF HEAD-SHADOW"
+            stringResource(R.string.fx_8d_hrtf_caps)
         },
         headerActions = {
-            LabTextAction("All FX", Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
+            LabTextAction(stringResource(R.string.fx_all_fx), Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
         },
         onBack = onBack,
     ) {
@@ -313,16 +317,16 @@ internal fun SpatialAudioLabScreen(
 ) {
     ListenToAudio()
     AudioLabPage(
-        title = LabTitle("Spatial", "Audio", firstSize = 46.sp, secondSize = 48.sp),
+        title = LabTitle(stringResource(R.string.lab_spatial_first), stringResource(R.string.lab_audio_first), firstSize = 46.sp, secondSize = 48.sp),
         hasMiniPlayer = hasMiniPlayer,
         backLabel = backLabel,
         subtitle = if (engineState.spatialAudioEnabled) {
-            "${if (engineState.spatialMode == SpatialMode.CROSSFEED) "CROSSFEED" else "SPEAKERS"} · ${pct(engineState.spatialAmount)}"
+            "${if (engineState.spatialMode == SpatialMode.CROSSFEED) stringResource(R.string.fx_crossfeed_caps) else stringResource(R.string.fx_speakers_caps)} · ${pct(engineState.spatialAmount)}"
         } else {
-            "MID/SIDE SOUNDSTAGE & CROSSFEED"
+            stringResource(R.string.fx_mid_side_caps)
         },
         headerActions = {
-            LabTextAction("All FX", Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
+            LabTextAction(stringResource(R.string.fx_all_fx), Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
         },
         onBack = onBack,
     ) {
@@ -343,16 +347,16 @@ internal fun NormalizationLabScreen(
 ) {
     ListenToAudio()
     AudioLabPage(
-        title = LabTitle("Audio", "Loudness", firstSize = 40.sp, secondSize = 48.sp, firstDim = true),
+        title = LabTitle(stringResource(R.string.lab_audio_first), stringResource(R.string.lab_loudness_second), firstSize = 40.sp, secondSize = 48.sp, firstDim = true),
         hasMiniPlayer = hasMiniPlayer,
         backLabel = backLabel,
         subtitle = if (engineState.normalizationEnabled) {
             "${engineState.normalizationProfile.label.uppercase()} · ${engineState.normalizationProfile.targetLufs.toInt()} LUFS"
         } else {
-            "DYNAMICS & SOUND CHECK"
+            stringResource(R.string.fx_dynamics_sound_check)
         },
         headerActions = {
-            LabTextAction("All FX", Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
+            LabTextAction(stringResource(R.string.fx_all_fx), Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenAllFx)
         },
         onBack = onBack,
     ) {
@@ -372,10 +376,10 @@ internal fun DjConsoleLabScreen(
 ) {
     ListenToAudio()
     AudioLabPage(
-        title = LabTitle("DJ", "Studio", firstSize = 56.sp, secondSize = 46.sp),
+        title = LabTitle(stringResource(R.string.lab_dj_first), stringResource(R.string.lab_studio_second), firstSize = 56.sp, secondSize = 46.sp),
         hasMiniPlayer = hasMiniPlayer,
         backLabel = backLabel,
-        subtitle = if (engineState.djEnabled) "LIVE PCM DSP + ${engineState.djBoostPercent}% AMPLIFIER" else "ECHO, FILTER, FLANGER & DECK",
+        subtitle = if (engineState.djEnabled) stringResource(R.string.fx_dj_live_sub, engineState.djBoostPercent) else stringResource(R.string.fx_dj_idle_sub),
         onBack = onBack,
     ) {
         AudioEngineSubpageContent(
@@ -454,7 +458,7 @@ private fun FxPresetsSection(
 
     Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = "Presets",
+            text = stringResource(R.string.fx_presets_hdr),
             fontFamily = fontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 20.sp,
@@ -464,7 +468,7 @@ private fun FxPresetsSection(
         )
         pickedId?.let { id ->
             presets.firstOrNull { it.id == id }?.let { preset ->
-                LabTextAction("Edit", Icons.Rounded.Edit) { editingPreset = preset }
+                LabTextAction(stringResource(R.string.player_style_edit_btn), Icons.Rounded.Edit) { editingPreset = preset }
             }
         }
     }
@@ -486,17 +490,17 @@ private fun FxPresetsSection(
                     .background(LabColors.Chip)
                     .clickable(remember { MutableInteractionSource() }, null) { showCreate = true },
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Save FX preset", tint = Color.White, modifier = Modifier.size(19.dp))
+                Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.fx_save_preset_cd), tint = Color.White, modifier = Modifier.size(19.dp))
             }
         },
     )
 
     if (showCreate) {
         PresetNameDialog(
-            title = "New FX Preset",
-            subtitle = "Captures active Audio FX settings",
+            title = stringResource(R.string.fx_new_preset_title),
+            subtitle = stringResource(R.string.fx_new_preset_sub),
             initialName = "",
-            placeholder = "e.g. Late Night Hall",
+            placeholder = stringResource(R.string.fx_new_preset_hint),
             takenNames = presets.map { it.name },
             onConfirm = { name ->
                 AudioEngineManager.saveFxPreset(name)
@@ -508,10 +512,10 @@ private fun FxPresetsSection(
 
     editingPreset?.let { preset ->
         PresetNameDialog(
-            title = "Edit FX Preset",
-            subtitle = "Rename or delete preset",
+            title = stringResource(R.string.fx_edit_preset_title),
+            subtitle = stringResource(R.string.fx_edit_preset_sub),
             initialName = preset.name,
-            placeholder = "Preset name",
+            placeholder = stringResource(R.string.fx_preset_name_hint),
             takenNames = presets.map { it.name },
             onConfirm = { name ->
                 AudioEngineManager.renameFxPreset(preset.id, name)
@@ -536,10 +540,10 @@ private fun ReverbCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? = 
         picture = { ReverbPicture(reverb) },
         header = {
             LabToggleRow(
-                title = "Reverb",
+                title = stringResource(R.string.fx_reverb_title),
                 subtitle = if (reverb.enabled) {
-                    val presetName = ReverbPresets.All.firstOrNull { it.id == reverb.presetId }?.name ?: "Custom"
-                    "$presetName · Room ${pct(reverb.roomSize)} · Mix ${pct(reverb.mix)}"
+                    val presetName = ReverbPresets.All.firstOrNull { it.id == reverb.presetId }?.name ?: stringResource(R.string.fx_custom)
+                    stringResource(R.string.fx_reverb_sub_fmt, presetName, pct(reverb.roomSize), pct(reverb.mix))
                 } else null,
                 checked = reverb.enabled,
                 onCheckedChange = { on -> AudioEngineManager.updateReverb { it.copy(enabled = on) } },
@@ -547,9 +551,10 @@ private fun ReverbCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? = 
         },
         expanded = reverb.enabled,
         options = {
+            val customChipLabel = stringResource(R.string.fx_custom)
             LabChips(
                 chips = ReverbPresets.All.map { LabChip(it.id, it.name) } +
-                    (if (reverb.presetId == null) listOf(LabChip("custom", "Custom")) else emptyList()),
+                    (if (reverb.presetId == null) listOf(LabChip("custom", customChipLabel)) else emptyList()),
                 selectedKey = reverb.presetId ?: "custom",
                 onSelect = { id ->
                     ReverbPresets.All.firstOrNull { it.id == id }?.let { p ->
@@ -559,12 +564,12 @@ private fun ReverbCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? = 
             )
             Spacer(Modifier.height(10.dp))
             LabPanel {
-                LabSlider("Mix", pct(reverb.mix), reverb.mix, { v -> AudioEngineManager.updateReverb { it.copy(mix = v, presetId = null) } }, 0f..1f)
-                LabSlider("Room Size", pct(reverb.roomSize), reverb.roomSize, { v -> AudioEngineManager.updateReverb { it.copy(roomSize = v, presetId = null) } }, 0f..1f)
-                LabSlider("Damping", pct(reverb.damping), reverb.damping, { v -> AudioEngineManager.updateReverb { it.copy(damping = v, presetId = null) } }, 0f..1f)
-                LabSlider("Wet", pct(reverb.wet), reverb.wet, { v -> AudioEngineManager.updateReverb { it.copy(wet = v, presetId = null) } }, 0f..1f)
+                LabSlider(stringResource(R.string.fx_slider_mix), pct(reverb.mix), reverb.mix, { v -> AudioEngineManager.updateReverb { it.copy(mix = v, presetId = null) } }, 0f..1f)
+                LabSlider(stringResource(R.string.fx_slider_room_size), pct(reverb.roomSize), reverb.roomSize, { v -> AudioEngineManager.updateReverb { it.copy(roomSize = v, presetId = null) } }, 0f..1f)
+                LabSlider(stringResource(R.string.fx_slider_damping), pct(reverb.damping), reverb.damping, { v -> AudioEngineManager.updateReverb { it.copy(damping = v, presetId = null) } }, 0f..1f)
+                LabSlider(stringResource(R.string.fx_slider_wet), pct(reverb.wet), reverb.wet, { v -> AudioEngineManager.updateReverb { it.copy(wet = v, presetId = null) } }, 0f..1f)
                 Text(
-                    text = "FINE TUNE",
+                    text = stringResource(R.string.fx_fine_tune_hdr),
                     fontFamily = LocalAppFontFamily.current,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 11.sp,
@@ -572,11 +577,11 @@ private fun ReverbCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? = 
                     color = LabColors.Secondary,
                     modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
                 )
-                LabSlider("Dry", pct(reverb.dry), reverb.dry, { v -> AudioEngineManager.updateReverb { it.copy(dry = v, presetId = null) } }, 0f..1f)
-                LabSlider("Stereo Width", pct(reverb.width), reverb.width, { v -> AudioEngineManager.updateReverb { it.copy(width = v, presetId = null) } }, 0f..1f)
-                LabSlider("Pre-Delay", "${reverb.preDelayMs.roundToInt()} ms", reverb.preDelayMs, { v -> AudioEngineManager.updateReverb { it.copy(preDelayMs = v.roundToInt().toFloat(), presetId = null) } }, 0f..120f)
+                LabSlider(stringResource(R.string.fx_slider_dry), pct(reverb.dry), reverb.dry, { v -> AudioEngineManager.updateReverb { it.copy(dry = v, presetId = null) } }, 0f..1f)
+                LabSlider(stringResource(R.string.fx_slider_stereo_width), pct(reverb.width), reverb.width, { v -> AudioEngineManager.updateReverb { it.copy(width = v, presetId = null) } }, 0f..1f)
+                LabSlider(stringResource(R.string.fx_slider_pre_delay), "${reverb.preDelayMs.roundToInt()} ms", reverb.preDelayMs, { v -> AudioEngineManager.updateReverb { it.copy(preDelayMs = v.roundToInt().toFloat(), presetId = null) } }, 0f..120f)
                 LabSlider(
-                    "Low Cut",
+                    stringResource(R.string.fx_slider_low_cut),
                     "${reverb.lowCutHz.roundToInt()} Hz",
                     log10(reverb.lowCutHz.coerceAtLeast(20f)),
                     { v -> AudioEngineManager.updateReverb { it.copy(lowCutHz = 10f.pow(v).roundToInt().toFloat(), presetId = null) } },
@@ -584,7 +589,7 @@ private fun ReverbCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? = 
                 )
             }
         },
-        footer = onOpenStudio?.let { { EffectOpenStudioFooter("Open Reverb Studio", it) } },
+        footer = onOpenStudio?.let { { EffectOpenStudioFooter(stringResource(R.string.fx_open_reverb_studio), it) } },
     )
 }
 
@@ -599,9 +604,9 @@ private fun EightDAudioCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit
     val depth = state.eightDDepth
     val reverb = state.eightDReverbLevel
     val space = when {
-        reverb < 0.4f -> "Small Room"
-        reverb < 0.75f -> "Medium Hall"
-        else -> "Large Arena"
+        reverb < 0.4f -> stringResource(R.string.fx_small_room)
+        reverb < 0.75f -> stringResource(R.string.fx_medium_hall)
+        else -> stringResource(R.string.fx_large_arena)
     }
 
     val isChill = enabled && kotlin.math.abs(speedHz - 0.08f) < 0.01f && kotlin.math.abs(depth - 0.45f) < 0.03f
@@ -611,10 +616,10 @@ private fun EightDAudioCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit
     LabCard {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("8D Audio", fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = LabColors.Primary)
+                Text(stringResource(R.string.fx_8d_title), fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = LabColors.Primary)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "360° binaural orbital panning, ITD & HRTF head-shadow",
+                    stringResource(R.string.fx_8d_sub),
                     fontFamily = fontFamily,
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
@@ -625,7 +630,7 @@ private fun EightDAudioCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit
                 onClick = { AudioEngineManager.updateEightD(enabled = false, speedHz = 0.15f, depth = 0.85f, reverbLevel = 0.4f) },
                 modifier = Modifier.size(40.dp),
             ) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Reset 8D Audio", tint = LabColors.Secondary, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.fx_reset_8d_cd), tint = LabColors.Secondary, modifier = Modifier.size(20.dp))
             }
             com.darkxvenom.itune.ui.settings.AppleGlassSwitch(
                 checked = enabled,
@@ -640,9 +645,9 @@ private fun EightDAudioCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit
         Spacer(Modifier.height(12.dp))
         LabChips(
             chips = listOf(
-                LabChip("chill", "Chill"),
-                LabChip("balanced", "Balanced"),
-                LabChip("extreme", "Extreme"),
+                LabChip("chill", stringResource(R.string.fx_chip_chill)),
+                LabChip("balanced", stringResource(R.string.fx_chip_balanced)),
+                LabChip("extreme", stringResource(R.string.fx_chip_extreme)),
             ),
             selectedKey = when {
                 isChill -> "chill"
@@ -661,15 +666,15 @@ private fun EightDAudioCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit
         Spacer(Modifier.height(10.dp))
         LabPanel {
             LabSlider(
-                label = "Rotation Speed",
-                valueText = "${String.format("%.2f", speedHz)} Hz · ${(1f / speedHz).roundToInt()}s/orbit",
+                label = stringResource(R.string.fx_rotation_speed),
+                valueText = stringResource(R.string.fx_rotation_speed_val, String.format("%.2f", speedHz), (1f / speedHz).roundToInt()),
                 value = speedHz,
                 onValueChange = { AudioEngineManager.updateEightD(speedHz = it) },
                 valueRange = 0.05f..0.50f,
                 enabled = enabled,
             )
             LabSlider(
-                label = "Spatial Depth",
+                label = stringResource(R.string.fx_spatial_depth),
                 valueText = pct(depth),
                 value = depth,
                 onValueChange = { AudioEngineManager.updateEightD(depth = it) },
@@ -677,14 +682,14 @@ private fun EightDAudioCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit
                 enabled = enabled,
             )
             LabSlider(
-                label = "Room Reverb",
+                label = stringResource(R.string.lab_room_reverb),
                 valueText = "${pct(reverb)} · $space",
                 value = reverb,
                 onValueChange = { AudioEngineManager.updateEightD(reverbLevel = it) },
                 valueRange = 0f..1f,
                 enabled = enabled,
             )
-            onOpenStudio?.let { EffectOpenStudioFooter("Open 8D Audio Studio", it) }
+            onOpenStudio?.let { EffectOpenStudioFooter(stringResource(R.string.fx_open_8d_studio), it) }
         }
     }
 }
@@ -699,8 +704,8 @@ private fun LoudnessAndNormCard(state: AudioEngineUiState, onOpenStudio: (() -> 
         picture = { LoudnessPicture(loudness) },
         header = {
             LabToggleRow(
-                title = "Loudness Dynamics",
-                subtitle = if (loudness.enabled) "+${String.format("%.1f", loudness.boostDb)} dB · Comp ${pct(loudness.compression)}" else null,
+                title = stringResource(R.string.fx_loudness_dynamics),
+                subtitle = if (loudness.enabled) stringResource(R.string.fx_loudness_sub_fmt, String.format("%.1f", loudness.boostDb), pct(loudness.compression)) else null,
                 checked = loudness.enabled,
                 onCheckedChange = { on -> AudioEngineManager.updateLoudness { it.copy(enabled = on) } },
             )
@@ -709,10 +714,10 @@ private fun LoudnessAndNormCard(state: AudioEngineUiState, onOpenStudio: (() -> 
         options = {
             LabChips(
                 chips = listOf(
-                    LabChip("gentle", "Gentle"),
-                    LabChip("punchy", "Punchy"),
-                    LabChip("night", "Night"),
-                    LabChip("max", "Max"),
+                    LabChip("gentle", stringResource(R.string.fx_chip_gentle)),
+                    LabChip("punchy", stringResource(R.string.fx_chip_punchy)),
+                    LabChip("night", stringResource(R.string.fx_chip_night)),
+                    LabChip("max", stringResource(R.string.fx_chip_max)),
                 ),
                 selectedKey = when {
                     loudness.boostDb == 2f && loudness.compression == 0.15f -> "gentle"
@@ -733,10 +738,10 @@ private fun LoudnessAndNormCard(state: AudioEngineUiState, onOpenStudio: (() -> 
             )
             Spacer(Modifier.height(10.dp))
             LabPanel {
-                LabSlider("Boost", "+${String.format("%.1f", loudness.boostDb)} dB", loudness.boostDb, { v -> AudioEngineManager.updateLoudness { it.copy(boostDb = (v * 2).roundToInt() / 2f) } }, 0f..12f)
-                LabSlider("Compression", pct(loudness.compression), loudness.compression, { v -> AudioEngineManager.updateLoudness { it.copy(compression = (v * 100).roundToInt() / 100f) } }, 0f..1f)
+                LabSlider(stringResource(R.string.fx_slider_boost), "+${String.format("%.1f", loudness.boostDb)} dB", loudness.boostDb, { v -> AudioEngineManager.updateLoudness { it.copy(boostDb = (v * 2).roundToInt() / 2f) } }, 0f..12f)
+                LabSlider(stringResource(R.string.fx_slider_compression), pct(loudness.compression), loudness.compression, { v -> AudioEngineManager.updateLoudness { it.copy(compression = (v * 100).roundToInt() / 100f) } }, 0f..1f)
                 Text(
-                    "Lifts quiet passages cleanly while the peak limiter protects under -0.5 dBFS.",
+                    stringResource(R.string.fx_loudness_footnote),
                     fontFamily = LocalAppFontFamily.current,
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
@@ -748,9 +753,14 @@ private fun LoudnessAndNormCard(state: AudioEngineUiState, onOpenStudio: (() -> 
         footer = {
             Spacer(Modifier.height(6.dp))
             LabToggleRow(
-                title = "Audio Normalization (Sound Check)",
+                title = stringResource(R.string.fx_norm_title),
                 subtitle = if (state.normalizationEnabled) {
-                    "${state.normalizationProfile.label} (${state.normalizationProfile.targetLufs.toInt()} LUFS) · %+.1f dB".format(state.activeAppliedGainMb / 100f)
+                    stringResource(
+                        R.string.fx_norm_sub_fmt,
+                        state.normalizationProfile.label,
+                        state.normalizationProfile.targetLufs.toInt(),
+                        "%+.1f".format(state.activeAppliedGainMb / 100f),
+                    )
                 } else null,
                 checked = state.normalizationEnabled,
                 onCheckedChange = AudioEngineManager::setNormalizationEnabled,
@@ -759,7 +769,7 @@ private fun LoudnessAndNormCard(state: AudioEngineUiState, onOpenStudio: (() -> 
                 Spacer(Modifier.height(4.dp))
                 LabPanel {
                     Text(
-                        "TARGET LUFS LOUDNESS",
+                        stringResource(R.string.fx_target_lufs_hdr),
                         fontFamily = LocalAppFontFamily.current,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 11.sp,
@@ -776,7 +786,7 @@ private fun LoudnessAndNormCard(state: AudioEngineUiState, onOpenStudio: (() -> 
                         },
                     )
                     LabSlider(
-                        label = "Pre-Gain Offset",
+                        label = stringResource(R.string.fx_pregain_offset),
                         valueText = "%+.1f dB".format(state.normalizationOffsetMb / 100f),
                         value = state.normalizationOffsetMb.toFloat(),
                         onValueChange = { AudioEngineManager.setNormalizationOffsetMb(it.roundToInt()) },
@@ -784,19 +794,19 @@ private fun LoudnessAndNormCard(state: AudioEngineUiState, onOpenStudio: (() -> 
                     )
                 }
             }
-            onOpenStudio?.let { EffectOpenStudioFooter("Open Loudness Studio", it) }
+            onOpenStudio?.let { EffectOpenStudioFooter(stringResource(R.string.fx_open_loudness_studio), it) }
         },
     )
 }
 
 // ── 4. Spatial Audio & Mono Card ──
 
-private data class CrossfeedLevelSpec(val key: String, val label: String, val cutoff: Float, val feed: Float)
+private data class CrossfeedLevelSpec(val key: String, @param:StringRes val labelRes: Int, val cutoff: Float, val feed: Float)
 
 private val CrossfeedLevels = listOf(
-    CrossfeedLevelSpec("light", "Light", 700f, 4.5f),
-    CrossfeedLevelSpec("natural", "Natural", 700f, 6.0f),
-    CrossfeedLevelSpec("strong", "Strong", 650f, 9.5f),
+    CrossfeedLevelSpec("light", R.string.fx_cf_light, 700f, 4.5f),
+    CrossfeedLevelSpec("natural", R.string.fx_cf_natural, 700f, 6.0f),
+    CrossfeedLevelSpec("strong", R.string.fx_cf_strong, 650f, 9.5f),
 )
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -814,9 +824,9 @@ private fun SpatialCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? =
         },
         header = {
             LabToggleRow(
-                title = "Spatial Audio",
+                title = stringResource(R.string.lab_spatial_audio),
                 subtitle = if (state.spatialAudioEnabled) {
-                    "${if (state.spatialMode == SpatialMode.CROSSFEED) "Crossfeed" else "Speakers"} · ${pct(state.spatialAmount)}"
+                    "${if (state.spatialMode == SpatialMode.CROSSFEED) stringResource(R.string.fx_crossfeed) else stringResource(R.string.fx_speakers)} · ${pct(state.spatialAmount)}"
                 } else null,
                 checked = state.spatialAudioEnabled,
                 onCheckedChange = AudioEngineManager::setSpatialAudioEnabled,
@@ -825,7 +835,7 @@ private fun SpatialCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? =
         expanded = state.spatialAudioEnabled,
         options = {
             LabSegmented(
-                options = listOf("Crossfeed", "Speakers"),
+                options = listOf(stringResource(R.string.fx_crossfeed), stringResource(R.string.fx_speakers)),
                 selectedIndex = if (state.spatialMode == SpatialMode.CROSSFEED) 0 else 1,
                 onSelect = { i -> AudioEngineManager.updateSpatial(mode = if (i == 0) SpatialMode.CROSSFEED else SpatialMode.SPEAKERS) },
                 height = 42.dp,
@@ -833,7 +843,7 @@ private fun SpatialCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? =
             Spacer(Modifier.height(10.dp))
             if (state.spatialMode == SpatialMode.CROSSFEED) {
                 LabChips(
-                    chips = CrossfeedLevels.map { LabChip(it.key, it.label) },
+                    chips = CrossfeedLevels.map { LabChip(it.key, stringResource(it.labelRes)) },
                     selectedKey = CrossfeedLevels.firstOrNull { it.cutoff == state.spatialCutoffHz && it.feed == state.spatialFeedDb }?.key,
                     onSelect = { key ->
                         CrossfeedLevels.firstOrNull { it.key == key }?.let { l ->
@@ -843,16 +853,16 @@ private fun SpatialCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? =
                 )
                 Spacer(Modifier.height(10.dp))
                 LabPanel {
-                    LabSlider("Head Shadow", "${state.spatialCutoffHz.roundToInt()} Hz", state.spatialCutoffHz, { v -> AudioEngineManager.updateSpatial(cutoffHz = (v / 10).roundToInt() * 10f) }, 300f..1500f)
-                    LabSlider("Crossfeed", "−${String.format("%.1f", state.spatialFeedDb)} dB", 16f - state.spatialFeedDb, { v -> AudioEngineManager.updateSpatial(feedDb = ((16f - v) * 2).roundToInt() / 2f) }, 1f..15f)
-                    LabSlider("Amount", pct(state.spatialAmount), state.spatialAmount, { v -> AudioEngineManager.updateSpatial(amount = v) }, 0f..1f)
+                    LabSlider(stringResource(R.string.fx_head_shadow), "${state.spatialCutoffHz.roundToInt()} Hz", state.spatialCutoffHz, { v -> AudioEngineManager.updateSpatial(cutoffHz = (v / 10).roundToInt() * 10f) }, 300f..1500f)
+                    LabSlider(stringResource(R.string.fx_crossfeed), "−${String.format("%.1f", state.spatialFeedDb)} dB", 16f - state.spatialFeedDb, { v -> AudioEngineManager.updateSpatial(feedDb = ((16f - v) * 2).roundToInt() / 2f) }, 1f..15f)
+                    LabSlider(stringResource(R.string.fx_amount), pct(state.spatialAmount), state.spatialAmount, { v -> AudioEngineManager.updateSpatial(amount = v) }, 0f..1f)
                 }
             } else {
                 LabPanel {
-                    LabSlider("Speaker Angle", "±${state.spatialSpeakerAngle.roundToInt()}°", state.spatialSpeakerAngle, { v -> AudioEngineManager.updateSpatial(speakerAngle = v.roundToInt().toFloat()) }, 10f..90f)
-                    LabSlider("Amount", pct(state.spatialAmount), state.spatialAmount, { v -> AudioEngineManager.updateSpatial(amount = v) }, 0f..1f)
+                    LabSlider(stringResource(R.string.fx_speaker_angle), "±${state.spatialSpeakerAngle.roundToInt()}°", state.spatialSpeakerAngle, { v -> AudioEngineManager.updateSpatial(speakerAngle = v.roundToInt().toFloat()) }, 10f..90f)
+                    LabSlider(stringResource(R.string.fx_amount), pct(state.spatialAmount), state.spatialAmount, { v -> AudioEngineManager.updateSpatial(amount = v) }, 0f..1f)
                     Text(
-                        "Places a virtual stereo speaker pair in front of you for natural out-of-head imaging.",
+                        stringResource(R.string.fx_speakers_footnote),
                         fontFamily = LocalAppFontFamily.current,
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
@@ -862,7 +872,7 @@ private fun SpatialCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? =
                 }
             }
         },
-        footer = onOpenStudio?.let { { EffectOpenStudioFooter("Open Spatial Studio", it) } },
+        footer = onOpenStudio?.let { { EffectOpenStudioFooter(stringResource(R.string.fx_open_spatial_studio), it) } },
     )
 }
 
@@ -871,8 +881,8 @@ private fun SpatialCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? =
 private fun MonoCard(state: AudioEngineUiState) {
     LabCard(padding = 10.dp) {
         LabToggleRow(
-            title = "Mono Audio",
-            subtitle = if (state.monoEnabled) "Left and right channels summed evenly" else null,
+            title = stringResource(R.string.fx_mono_title),
+            subtitle = if (state.monoEnabled) stringResource(R.string.fx_mono_sub) else null,
             checked = state.monoEnabled,
             onCheckedChange = AudioEngineManager::setMonoEnabled,
             leadingDot = true,
@@ -893,10 +903,10 @@ private fun inspectAtmosSupport(context: Context): AtmosSupportInfo {
     val spatializer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S_V2) {
         spatializerStatusLabel(context)
     } else {
-        "Needs Android 12L+"
+        context.getString(R.string.fx_needs_android_12l)
     }
     return AtmosSupportInfo(
-        decoder = if (hasDecoder) "Supported" else "Virtual DSP",
+        decoder = context.getString(if (hasDecoder) R.string.fx_supported else R.string.fx_virtual_dsp),
         spatializer = spatializer,
     )
 }
@@ -906,18 +916,19 @@ private fun spatializerStatusLabel(context: Context): String = runCatching {
     val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     val s = manager.spatializer
     when {
-        !s.isAvailable -> "Not Available"
-        s.isEnabled -> "On"
-        else -> "Off"
+        !s.isAvailable -> context.getString(R.string.fx_not_available)
+        s.isEnabled -> context.getString(R.string.on)
+        else -> context.getString(R.string.off)
     }
-}.getOrDefault("Unknown")
+}.getOrDefault(context.getString(R.string.fx_unknown))
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun AtmosCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? = null) {
     val context = LocalContext.current
+    val localeTag = LocalConfiguration.current.locales.toLanguageTags()
     var support by remember { mutableStateOf<AtmosSupportInfo?>(null) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(localeTag) {
         support = withContext(Dispatchers.Default) { inspectAtmosSupport(context) }
     }
 
@@ -925,9 +936,9 @@ private fun AtmosCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? = n
         picture = { AtmosPicture(enabled = state.dolbyAtmosEnabled, wideStage = state.dolbyWidthWide) },
         header = {
             LabToggleRow(
-                title = "Dolby Atmos",
+                title = stringResource(R.string.lab_dolby_atmos),
                 subtitle = if (state.dolbyAtmosEnabled) {
-                    if (state.dolbyWidthWide) "Wide Concert (2.75x) active" else "Studio Balanced (2.25x) active"
+                    stringResource(if (state.dolbyWidthWide) R.string.fx_dolby_wide_active else R.string.fx_dolby_bal_active)
                 } else null,
                 checked = state.dolbyAtmosEnabled,
                 onCheckedChange = AudioEngineManager::setDolbyAtmosEnabled,
@@ -937,8 +948,8 @@ private fun AtmosCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? = n
         options = {
             LabChips(
                 chips = listOf(
-                    LabChip("balanced", "Balanced 2.25x"),
-                    LabChip("wide", "Wide Stage 2.75x"),
+                    LabChip("balanced", stringResource(R.string.fx_chip_bal_225)),
+                    LabChip("wide", stringResource(R.string.fx_chip_wide_275)),
                 ),
                 selectedKey = if (state.dolbyWidthWide) "wide" else "balanced",
                 onSelect = { key -> AudioEngineManager.setDolbyWidthWide(key == "wide") },
@@ -952,17 +963,17 @@ private fun AtmosCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? = n
                     .background(LabColors.Row)
                     .clickable {
                         if (!AudioEngineManager.openSystemDolbyOrAudioEffects(context)) {
-                            Toast.makeText(context, "System sound panel unavailable", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.fx_panel_unavail), Toast.LENGTH_SHORT).show()
                         }
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Open System Dolby / Audio Panel", fontFamily = LocalAppFontFamily.current, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = Color.White)
+                Text(stringResource(R.string.fx_open_sys_dolby), fontFamily = LocalAppFontFamily.current, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = Color.White)
             }
         },
         footer = {
             Text(
-                "Virtualizes multi-channel height & bed soundstage over headphones and updates the player Atmos badge.",
+                stringResource(R.string.fx_dolby_footnote),
                 fontFamily = LocalAppFontFamily.current,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
@@ -972,11 +983,11 @@ private fun AtmosCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit)? = n
             support?.let { info ->
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    SupportPill("DECODER", info.decoder)
-                    SupportPill("SPATIALIZER", info.spatializer)
+                    SupportPill(stringResource(R.string.fx_decoder_hdr), info.decoder)
+                    SupportPill(stringResource(R.string.fx_spatializer_hdr), info.spatializer)
                 }
             }
-            onOpenStudio?.let { EffectOpenStudioFooter("Open Dolby Atmos Studio", it) }
+            onOpenStudio?.let { EffectOpenStudioFooter(stringResource(R.string.fx_open_dolby_studio), it) }
         },
     )
 }
@@ -994,21 +1005,22 @@ private fun SupportPill(label: String, value: String) {
 
 private data class SpeedPresetSpec(
     val key: String,
-    val label: String,
+    @param:StringRes val labelRes: Int?,
+    val fixedLabel: String?,
     val speed: Float,
     val preservePitch: Boolean,
     val withReverb: Boolean = false,
 )
 
 private val SpeedPresets = listOf(
-    SpeedPresetSpec("normal", "Normal", 1f, true),
-    SpeedPresetSpec("slowed", "Slowed", 0.85f, false),
-    SpeedPresetSpec("slowed_reverb", "Slowed + Reverb", 0.85f, false, withReverb = true),
-    SpeedPresetSpec("nightcore", "Nightcore", 1.25f, false),
-    SpeedPresetSpec("0.75", "0.75×", 0.75f, true),
-    SpeedPresetSpec("1.25", "1.25×", 1.25f, true),
-    SpeedPresetSpec("1.5", "1.5×", 1.5f, true),
-    SpeedPresetSpec("2", "2×", 2f, true),
+    SpeedPresetSpec("normal", R.string.fx_speed_normal, null, 1f, true),
+    SpeedPresetSpec("slowed", R.string.fx_speed_slowed, null, 0.85f, false),
+    SpeedPresetSpec("slowed_reverb", R.string.fx_speed_slowed_reverb, null, 0.85f, false, withReverb = true),
+    SpeedPresetSpec("nightcore", R.string.fx_speed_nightcore, null, 1.25f, false),
+    SpeedPresetSpec("0.75", null, "0.75×", 0.75f, true),
+    SpeedPresetSpec("1.25", null, "1.25×", 1.25f, true),
+    SpeedPresetSpec("1.5", null, "1.5×", 1.5f, true),
+    SpeedPresetSpec("2", null, "2×", 2f, true),
 )
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -1023,9 +1035,9 @@ private fun SpeedAndPitchCard(state: AudioEngineUiState, onOpenStudio: (() -> Un
         header = {
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Speed & Pitch", fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Color.White)
+                    Text(stringResource(R.string.lab_speed_pitch), fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Color.White)
                     Text(
-                        if (state.preservePitch) "Pitch stays independent" else "Pitch follows tape speed",
+                        stringResource(if (state.preservePitch) R.string.fx_pitch_indep else R.string.fx_pitch_speed_tape),
                         fontFamily = fontFamily,
                         fontSize = 12.sp,
                         color = LabColors.Secondary,
@@ -1050,7 +1062,9 @@ private fun SpeedAndPitchCard(state: AudioEngineUiState, onOpenStudio: (() -> Un
         expanded = true,
         options = {
             LabChips(
-                chips = SpeedPresets.map { LabChip(it.key, it.label) },
+                chips = SpeedPresets.map { p ->
+                    LabChip(p.key, p.labelRes?.let { stringResource(it) } ?: p.fixedLabel.orEmpty())
+                },
                 selectedKey = if (state.playbackSpeed == 0.85f && !state.preservePitch) {
                     if (state.reverb.enabled) "slowed_reverb" else "slowed"
                 } else {
@@ -1074,21 +1088,25 @@ private fun SpeedAndPitchCard(state: AudioEngineUiState, onOpenStudio: (() -> Un
             Spacer(Modifier.height(10.dp))
             LabPanel {
                 LabSlider(
-                    label = "Speed",
+                    label = stringResource(R.string.fx_slider_speed),
                     valueText = String.format("%.2f×", state.playbackSpeed),
                     value = log10(state.playbackSpeed.coerceAtLeast(0.5f)),
                     onValueChange = { v -> AudioEngineManager.updatePlaybackSpeedPitch(speed = (10f.pow(v) * 100).roundToInt() / 100f) },
                     valueRange = log10(0.5f)..log10(2.0f),
                 )
                 LabToggleRow(
-                    title = "Preserve Pitch",
+                    title = stringResource(R.string.fx_preserve_pitch),
                     checked = state.preservePitch,
                     onCheckedChange = { on -> AudioEngineManager.updatePlaybackSpeedPitch(preservePitch = on) },
                 )
                 LabCollapsible(state.preservePitch) {
                     LabSlider(
-                        label = "Pitch Shift",
-                        valueText = "${if (state.pitchSemitones > 0) "+" else ""}${state.pitchSemitones.roundToInt()} st",
+                        label = stringResource(R.string.fx_pitch_shift),
+                        valueText = stringResource(
+                            R.string.fx_st_fmt,
+                            if (state.pitchSemitones > 0) "+" else "",
+                            state.pitchSemitones.roundToInt(),
+                        ),
                         value = state.pitchSemitones,
                         onValueChange = { v -> AudioEngineManager.updatePlaybackSpeedPitch(pitchSemitones = v.roundToInt().toFloat()) },
                         valueRange = -12f..12f,
@@ -1098,13 +1116,13 @@ private fun SpeedAndPitchCard(state: AudioEngineUiState, onOpenStudio: (() -> Un
             if (!isNormal) {
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    LabTextAction("Reset", Icons.Rounded.Refresh) {
+                    LabTextAction(stringResource(R.string.ui_reset), Icons.Rounded.Refresh) {
                         AudioEngineManager.updatePlaybackSpeedPitch(speed = 1f, preservePitch = true, pitchSemitones = 0f)
                     }
                 }
             }
         },
-        footer = onOpenStudio?.let { { EffectOpenStudioFooter("Open Speed & Pitch Studio", it) } },
+        footer = onOpenStudio?.let { { EffectOpenStudioFooter(stringResource(R.string.fx_open_speed_studio), it) } },
     )
 }
 
@@ -1134,19 +1152,19 @@ private fun DjStudioSummaryCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MiniMeterPill("BASS", vizStats.bassDb, vizStats.bass, Modifier.weight(1f))
-            MiniMeterPill("MID", vizStats.midDb, vizStats.mid, Modifier.weight(1f))
-            MiniMeterPill("TREBLE", vizStats.trebleDb, vizStats.treble, Modifier.weight(1f))
+            MiniMeterPill(stringResource(R.string.fx_meter_bass), vizStats.bassDb, vizStats.bass, Modifier.weight(1f))
+            MiniMeterPill(stringResource(R.string.fx_meter_mid), vizStats.midDb, vizStats.mid, Modifier.weight(1f))
+            MiniMeterPill(stringResource(R.string.fx_meter_treble), vizStats.trebleDb, vizStats.treble, Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
         LabToggleRow(
-            title = "DJ Studio Console",
-            subtitle = if (state.djEnabled) "${state.djBoostPercent}% Boost · Echo, Filter, Flanger & Deck" else "200% Amplifier, Echo, Club Filter & Deck",
+            title = stringResource(R.string.fx_dj_console_title),
+            subtitle = if (state.djEnabled) stringResource(R.string.fx_dj_console_on_sub, state.djBoostPercent) else stringResource(R.string.fx_dj_console_off_sub),
             checked = state.djEnabled,
             onCheckedChange = AudioEngineManager::setDjEnabled,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            LabTextAction("Open DJ Console", Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenDj)
+            LabTextAction(stringResource(R.string.fx_open_dj_console), Icons.AutoMirrored.Rounded.ArrowForward, onClick = onOpenDj)
         }
     }
 }
@@ -1173,13 +1191,13 @@ private fun MiniMeterPill(label: String, db: Int, level: Float, modifier: Modifi
 
 // ── 8. Low-Pass Hook & Continuous Filtering Card ──
 
-private data class LowPassPresetSpec(val key: String, val label: String, val cutoffHz: Float, val depth: Float)
+private data class LowPassPresetSpec(val key: String, @param:StringRes val labelRes: Int, val cutoffHz: Float, val depth: Float)
 
 private val LowPassPresets = listOf(
-    LowPassPresetSpec("sub", "Submarine 420Hz", 420f, 1.0f),
-    LowPassPresetSpec("hook", "Club Hook 900Hz", 900f, 1.0f),
-    LowPassPresetSpec("lofi", "Lo-Fi 1.6kHz", 1600f, 0.82f),
-    LowPassPresetSpec("vinyl", "Warm Vinyl 2.8kHz", 2800f, 0.65f),
+    LowPassPresetSpec("sub", R.string.fx_lp_sub, 420f, 1.0f),
+    LowPassPresetSpec("hook", R.string.fx_lp_hook, 900f, 1.0f),
+    LowPassPresetSpec("lofi", R.string.fx_lp_lofi, 1600f, 0.82f),
+    LowPassPresetSpec("vinyl", R.string.fx_lp_vinyl, 2800f, 0.65f),
 )
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -1191,11 +1209,12 @@ private fun LowPassCard(
 ) {
     val fontFamily = LocalAppFontFamily.current
     val lpActive = state.lowPassFilterEnabled || state.lowPassAlwaysOn || state.lowPassFilterActive
+    val hookFallback = stringResource(R.string.fx_lp_hook_fallback)
     val subtitle = when {
-        state.lowPassFilterActive -> "Sweep live (${LowPassFilterController.targetLyricLineText.ifBlank { "11s hook" }})"
-        state.lowPassAlwaysOn -> "Continuous warm filter · ${state.lowPassCutoffHz.roundToInt()} Hz"
-        state.lowPassFilterEnabled -> "Hook sweep armed · ${state.lowPassCutoffHz.roundToInt()} Hz"
-        else -> "Chorus hook sweep & warm low-pass roll-off"
+        state.lowPassFilterActive -> stringResource(R.string.fx_lp_sweep_live, LowPassFilterController.targetLyricLineText.ifBlank { hookFallback })
+        state.lowPassAlwaysOn -> stringResource(R.string.fx_lp_continuous_sub, state.lowPassCutoffHz.roundToInt())
+        state.lowPassFilterEnabled -> stringResource(R.string.fx_lp_armed_sub, state.lowPassCutoffHz.roundToInt())
+        else -> stringResource(R.string.fx_lp_idle_sub)
     }
     EffectCard(
         picture = {
@@ -1209,7 +1228,7 @@ private fun LowPassCard(
         },
         header = {
             LabToggleRow(
-                title = "Low-Pass Filtering",
+                title = stringResource(R.string.fx_lp_title),
                 subtitle = subtitle,
                 checked = lpActive,
                 onCheckedChange = { on ->
@@ -1227,7 +1246,7 @@ private fun LowPassCard(
         expanded = forceExpand || lpActive,
         options = {
             LabChips(
-                chips = LowPassPresets.map { LabChip(it.key, it.label) },
+                chips = LowPassPresets.map { LabChip(it.key, stringResource(it.labelRes)) },
                 selectedKey = LowPassPresets.firstOrNull {
                     kotlin.math.abs(it.cutoffHz - state.lowPassCutoffHz) < 10f &&
                         kotlin.math.abs(it.depth - state.lowPassDepth) < 0.03f
@@ -1241,24 +1260,24 @@ private fun LowPassCard(
             Spacer(Modifier.height(10.dp))
             LabPanel {
                 LabToggleRow(
-                    title = "Auto Chorus Hook Sweep",
+                    title = stringResource(R.string.fx_lp_auto_hook),
                     subtitle = if (state.lowPassFilterActive && LowPassFilterController.targetLyricLineText.isNotBlank()) {
-                        "Active on \"${LowPassFilterController.targetLyricLineText}\""
+                        stringResource(R.string.fx_lp_active_on_fmt, LowPassFilterController.targetLyricLineText)
                     } else {
-                        "Triggers 11s warm sweep on the repeated synced lyric hook"
+                        stringResource(R.string.fx_lp_auto_hook_sub)
                     },
                     checked = state.lowPassFilterEnabled,
                     onCheckedChange = AudioEngineManager::setLowPassFilterEnabled,
                 )
                 LabToggleRow(
-                    title = "Continuous Warm Filter",
-                    subtitle = "Apply low-pass roll-off across all playback immediately",
+                    title = stringResource(R.string.fx_lp_cont_title),
+                    subtitle = stringResource(R.string.fx_lp_cont_sub),
                     checked = state.lowPassAlwaysOn,
                     onCheckedChange = { AudioEngineManager.updateLowPassSettings(alwaysOn = it) },
                 )
                 Spacer(Modifier.height(4.dp))
                 LabSlider(
-                    label = "Cutoff Frequency",
+                    label = stringResource(R.string.fx_cutoff_freq),
                     valueText = "${state.lowPassCutoffHz.roundToInt()} Hz",
                     value = log10(state.lowPassCutoffHz.coerceIn(250f, 4000f)),
                     onValueChange = { v ->
@@ -1267,14 +1286,14 @@ private fun LowPassCard(
                     valueRange = log10(250f)..log10(4000f),
                 )
                 LabSlider(
-                    label = "Filter Depth",
+                    label = stringResource(R.string.fx_filter_depth),
                     valueText = pct(state.lowPassDepth),
                     value = state.lowPassDepth,
                     onValueChange = { v -> AudioEngineManager.updateLowPassSettings(depth = (v * 100).roundToInt() / 100f) },
                     valueRange = 0f..1f,
                 )
                 Text(
-                    "Rolls off high frequencies smoothly above the cutoff, either automatically at each chorus hook or continuously.",
+                    stringResource(R.string.fx_lp_footnote),
                     fontFamily = fontFamily,
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
@@ -1283,18 +1302,18 @@ private fun LowPassCard(
                 )
             }
         },
-        footer = onOpenStudio?.let { { EffectOpenStudioFooter("Open Low-Pass Studio", it) } },
+        footer = onOpenStudio?.let { { EffectOpenStudioFooter(stringResource(R.string.fx_open_lp_studio), it) } },
     )
 }
 
 // ── 9. Volume Curve Card ──
 
-private data class CurveShapeSpec(val key: String, val label: String, val exponent: Float)
+private data class CurveShapeSpec(val key: String, @param:StringRes val labelRes: Int, val exponent: Float)
 
 private val CurveShapes = listOf(
-    CurveShapeSpec("gentle", "Gentle", 1.6f),
-    CurveShapeSpec("exponential", "Exponential", 2.2f),
-    CurveShapeSpec("steep", "Steep", 3.2f),
+    CurveShapeSpec("gentle", R.string.fx_chip_gentle, 1.6f),
+    CurveShapeSpec("exponential", R.string.fx_curve_exponential, 2.2f),
+    CurveShapeSpec("steep", R.string.fx_curve_steep, 3.2f),
 )
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -1305,8 +1324,8 @@ private fun VolumeCurveCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit
         picture = { VolumeCurvePicture(vol, MusicPlayerState.volume) },
         header = {
             LabToggleRow(
-                title = "Volume Curve",
-                subtitle = if (vol.enabled) "x^${String.format("%.1f", vol.exponent)} · Limit ${pct(vol.limit)}" else null,
+                title = stringResource(R.string.lab_volume_curve),
+                subtitle = if (vol.enabled) stringResource(R.string.fx_vol_curve_sub, String.format("%.1f", vol.exponent), pct(vol.limit)) else null,
                 checked = vol.enabled,
                 onCheckedChange = { on -> AudioEngineManager.updateVolumeCurve { it.copy(enabled = on) } },
             )
@@ -1314,7 +1333,7 @@ private fun VolumeCurveCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit
         expanded = vol.enabled,
         options = {
             LabChips(
-                chips = CurveShapes.map { LabChip(it.key, it.label) },
+                chips = CurveShapes.map { LabChip(it.key, stringResource(it.labelRes)) },
                 selectedKey = CurveShapes.firstOrNull { it.exponent == vol.exponent }?.key,
                 onSelect = { key ->
                     CurveShapes.firstOrNull { it.key == key }?.let { s ->
@@ -1325,21 +1344,21 @@ private fun VolumeCurveCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit
             Spacer(Modifier.height(10.dp))
             LabPanel {
                 LabSlider(
-                    label = "Curve",
+                    label = stringResource(R.string.fx_curve_label),
                     valueText = String.format("x^%.1f", vol.exponent),
                     value = vol.exponent,
                     onValueChange = { v -> AudioEngineManager.updateVolumeCurve { it.copy(exponent = (v * 10).roundToInt() / 10f) } },
                     valueRange = 1f..4f,
                 )
                 LabSlider(
-                    label = "Max Volume Limit",
+                    label = stringResource(R.string.fx_max_vol_limit),
                     valueText = pct(vol.limit),
                     value = vol.limit,
                     onValueChange = { v -> AudioEngineManager.updateVolumeCurve { it.copy(limit = (v * 100).roundToInt() / 100f) } },
                     valueRange = 0.2f..1f,
                 )
                 Text(
-                    "Shapes low-end volume steps smoothly so quiet listening is easier to dial in.",
+                    stringResource(R.string.fx_vol_curve_footnote),
                     fontFamily = LocalAppFontFamily.current,
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
@@ -1348,6 +1367,6 @@ private fun VolumeCurveCard(state: AudioEngineUiState, onOpenStudio: (() -> Unit
                 )
             }
         },
-        footer = onOpenStudio?.let { { EffectOpenStudioFooter("Open Volume Curve Studio", it) } },
+        footer = onOpenStudio?.let { { EffectOpenStudioFooter(stringResource(R.string.fx_open_vol_studio), it) } },
     )
 }

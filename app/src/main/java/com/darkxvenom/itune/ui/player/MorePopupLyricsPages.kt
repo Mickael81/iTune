@@ -119,16 +119,16 @@ internal fun MorePopupLyricsMenuSection(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         PopupSubPageHeader(
-            title = "Lyrics",
-            trailingBadge = if (MusicPlayerState.hasCustomLyricsOverride) "Custom" else null,
+            title = stringResource(R.string.lyrics),
+            trailingBadge = if (MusicPlayerState.hasCustomLyricsOverride) stringResource(R.string.fx_custom) else null,
             onBack = onBack
         )
         PopupMenuDivider()
 
         LyricsMenuActionRow(
             icon = Icons.Rounded.Search,
-            title = "Search",
-            trailingBadge = "Online",
+            title = stringResource(R.string.search),
+            trailingBadge = stringResource(R.string.mpl_online_badge),
             onClick = {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 onOpenSearch()
@@ -138,8 +138,8 @@ internal fun MorePopupLyricsMenuSection(
 
         LyricsMenuActionRow(
             icon = Icons.Rounded.Edit,
-            title = "Edit",
-            trailingBadge = if (MusicPlayerState.hasCustomLyricsOverride) "Edited" else null,
+            title = stringResource(R.string.player_style_edit_btn),
+            trailingBadge = if (MusicPlayerState.hasCustomLyricsOverride) stringResource(R.string.mpl_edited_badge) else null,
             onClick = {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 onOpenEdit()
@@ -149,8 +149,8 @@ internal fun MorePopupLyricsMenuSection(
 
         LyricsMenuActionRow(
             icon = Icons.Rounded.Translate,
-            title = "Translate",
-            trailingBadge = if (isTranslatedForSong) "Active" else "AI",
+            title = stringResource(R.string.mpl_translate_title),
+            trailingBadge = if (isTranslatedForSong) stringResource(R.string.ui_active) else stringResource(R.string.mpl_ai_badge),
             onClick = {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 onOpenTranslate()
@@ -160,7 +160,7 @@ internal fun MorePopupLyricsMenuSection(
 
         LyricsMenuActionRow(
             icon = Icons.Rounded.Tune,
-            title = "Lyrics offset",
+            title = stringResource(R.string.mpl_lyrics_offset),
             trailingBadge = offsetBadge,
             onClick = {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -262,7 +262,7 @@ internal fun MorePopupLyricsSearchSection(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
-            searchError = e.message?.takeIf { it.isNotBlank() } ?: "Lyrics search failed"
+            searchError = e.message?.takeIf { it.isNotBlank() } ?: context.getString(R.string.mpl_search_failed)
             results = emptyList()
         } finally {
             isSearching = false
@@ -271,7 +271,7 @@ internal fun MorePopupLyricsSearchSection(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         PopupSubPageHeader(
-            title = "Search Lyrics",
+            title = stringResource(R.string.mpl_search_lyrics),
             trailingBadge = if (!isSearching && results.isNotEmpty()) "${results.size}" else null,
             onBack = onBack
         )
@@ -286,15 +286,15 @@ internal fun MorePopupLyricsSearchSection(
             FrostedInputField(
                 value = songQuery,
                 onValueChange = { songQuery = it },
-                label = "Song Name",
-                placeholder = "Enter song title",
+                label = stringResource(R.string.mpl_song_name_lbl),
+                placeholder = stringResource(R.string.mpl_song_name_hint),
                 onImeSearch = ::triggerSearch
             )
             FrostedInputField(
                 value = artistQuery,
                 onValueChange = { artistQuery = it },
-                label = "Artist Name",
-                placeholder = "Enter artist name",
+                label = stringResource(R.string.mpl_artist_name_lbl),
+                placeholder = stringResource(R.string.mpl_artist_name_hint),
                 onImeSearch = ::triggerSearch
             )
 
@@ -372,7 +372,7 @@ internal fun MorePopupLyricsSearchSection(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = searchError ?: "No lyrics found. Try refining the song or artist name.",
+                        text = searchError ?: stringResource(R.string.mpl_no_lyrics_found),
                         fontFamily = SFProDisplay,
                         fontSize = 13.sp,
                         color = Color.White.copy(alpha = 0.66f)
@@ -424,7 +424,7 @@ internal fun MorePopupLyricsSearchSection(
                                         .padding(horizontal = 5.dp, vertical = 1.dp)
                                 ) {
                                     Text(
-                                        text = if (item.isSynced) "SYNCED" else "PLAIN",
+                                        text = stringResource(if (item.isSynced) R.string.mpl_synced_badge else R.string.mpl_plain_badge),
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (item.isSynced) Color(0xFFFF6D7F) else Color.White.copy(alpha = 0.8f)
@@ -487,8 +487,8 @@ internal fun MorePopupLyricsEditSection(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         PopupSubPageHeader(
-            title = "Edit Lyrics",
-            trailingBadge = if (hasTimestamps) "Synced LRC" else "Plain Text",
+            title = stringResource(R.string.mpl_edit_lyrics),
+            trailingBadge = stringResource(if (hasTimestamps) R.string.mpl_synced_lrc else R.string.mpl_plain_text),
             onBack = onBack
         )
         PopupMenuDivider()
@@ -511,7 +511,7 @@ internal fun MorePopupLyricsEditSection(
             ) {
                 if (draftText.isEmpty()) {
                     Text(
-                        text = "Write or paste lyrics here…\nSupports plain lines or [mm:ss.xx] timestamps.",
+                        text = stringResource(R.string.mpl_edit_placeholder),
                         fontFamily = SFProDisplay,
                         fontSize = 13.5.sp,
                         lineHeight = 19.sp,
@@ -710,7 +710,7 @@ internal fun MorePopupLyricsOffsetSection(
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     applySnappedSeconds((persistedOffsetMs - 500L) / 1000f)
                 }
-                OffsetStepChip("Reset (+0.0s)", highlighted = persistedOffsetMs != 0L) {
+                OffsetStepChip(stringResource(R.string.mpl_offset_reset), highlighted = persistedOffsetMs != 0L) {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     applySnappedSeconds(0f)
                 }
@@ -831,8 +831,8 @@ internal fun MorePopupLyricsTranslateSection(
         modifier = Modifier.fillMaxWidth()
     ) {
         PopupSubPageHeader(
-            title = "Translate Lyrics",
-            trailingBadge = if (isTranslatedForSong) "Active" else null,
+            title = stringResource(R.string.mpl_translate_lyrics),
+            trailingBadge = if (isTranslatedForSong) stringResource(R.string.ui_active) else null,
             onBack = onBack
         )
         PopupMenuDivider()
@@ -884,7 +884,7 @@ internal fun MorePopupLyricsTranslateSection(
                             .padding(horizontal = 9.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = if (isTranslatedForSong) "Translated" else "Original",
+                            text = stringResource(if (isTranslatedForSong) R.string.mpl_translated else R.string.mpl_original),
                             fontFamily = SFProDisplay,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -967,6 +967,13 @@ internal fun MorePopupLyricsTranslateSection(
             ) {
                 val modes = listOf("Literal", "Hinglish", "Romanized", "Transcribed", "Custom")
                 modes.forEach { mode ->
+                    val modeLabel = when (mode) {
+                        "Literal" -> stringResource(R.string.lyrics_mode_literal)
+                        "Hinglish" -> stringResource(R.string.lyrics_mode_hinglish)
+                        "Romanized" -> stringResource(R.string.lyrics_mode_romanized)
+                        "Transcribed" -> stringResource(R.string.lyrics_mode_transcribed)
+                        else -> stringResource(R.string.fx_custom)
+                    }
                     val isSelected = settingsState.lyricsTranslateMode == mode
                     Box(
                         modifier = Modifier
@@ -982,7 +989,7 @@ internal fun MorePopupLyricsTranslateSection(
                             .padding(horizontal = 13.dp, vertical = 7.dp)
                     ) {
                         Text(
-                            text = mode,
+                            text = modeLabel,
                             fontFamily = SFProDisplay,
                             fontSize = 12.5.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
@@ -1064,8 +1071,9 @@ internal fun MorePopupLyricsTranslateSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val savedModel = settingsState.lyricsTranslationModel
+                val defaultModelLabel = stringResource(R.string.lib_sort_default)
                 val modelOptions = buildList {
-                    add("" to "Default")
+                    add("" to defaultModelLabel)
                     LyricsTranslationHelper.suggestedModels(settingsState.lyricsTranslationProvider)
                         .forEach { add(it to it.substringAfterLast('/')) }
                     // A custom id picked in Settings should stay visible as a chip.
@@ -1166,10 +1174,7 @@ internal fun MorePopupLyricsTranslateSection(
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = if (settingsState.lyricsReplaceOriginal)
-                                "Replaces original lines with translation"
-                            else
-                                "Displays translated subtitles below each line",
+                            text = stringResource(if (settingsState.lyricsReplaceOriginal) R.string.lyrics_replace_orig_sub else R.string.lyrics_subtitle_below_sub),
                             fontFamily = SFProDisplay,
                             fontSize = 11.5.sp,
                             color = AppleTextSecondary
@@ -1243,7 +1248,7 @@ internal fun MorePopupLyricsTranslateSection(
                                     fontWeight = FontWeight.SemiBold,
                                     color = Color.White
                                 )
-                                val lastLog = status.logs.lastOrNull() ?: "Sending request..."
+                                val lastLog = status.logs.lastOrNull() ?: stringResource(R.string.mpl_sending_request)
                                 Text(
                                     text = lastLog,
                                     fontFamily = SFProDisplay,
@@ -1398,7 +1403,13 @@ internal fun MorePopupLyricsTranslateSection(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (isTranslating) "Translating..." else if (isTranslatedForSong) "Retranslate" else "Translate",
+                        text = stringResource(
+                            when {
+                                isTranslating -> R.string.mpl_translating
+                                isTranslatedForSong -> R.string.mpl_retranslate
+                                else -> R.string.mpl_translate_title
+                            },
+                        ),
                         fontFamily = SFProDisplay,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,

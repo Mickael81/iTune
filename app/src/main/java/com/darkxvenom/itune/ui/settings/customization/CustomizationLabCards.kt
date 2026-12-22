@@ -81,6 +81,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +89,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.ui.settings.AppleGlassSwitch
 import com.darkxvenom.itune.ui.settings.audiolab.LabColors
 import com.darkxvenom.itune.ui.settings.audiolab.pressBounce
@@ -147,7 +149,7 @@ internal fun CustomisationSearchField(
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) {
                 Text(
-                    text = "Search styles, liquid glass, swipes, lyrics...",
+                    text = stringResource(R.string.cust_search_hint),
                     fontFamily = fontFamily,
                     fontSize = 14.sp,
                     color = LabColors.Secondary,
@@ -180,7 +182,7 @@ internal fun CustomisationSearchField(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
-                    contentDescription = "Clear",
+                    contentDescription = stringResource(R.string.ui_clear),
                     tint = Color.White,
                     modifier = Modifier.size(14.dp),
                 )
@@ -217,7 +219,7 @@ internal fun VisualCardTitle(
         if (onReset != null) {
             Icon(
                 imageVector = Icons.Rounded.Refresh,
-                contentDescription = "Reset",
+                contentDescription = stringResource(R.string.ui_reset),
                 tint = Color.White.copy(alpha = if (canReset) 0.85f else 0.25f),
                 modifier = Modifier
                     .offset(x = 2.dp, y = (-1).dp)
@@ -320,7 +322,7 @@ internal fun CoverRoundingVisualCard(
                 drawPath(path = path, color = Color.White, style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round))
             }
             VisualCardTitle(
-                title = "Cover Rounding",
+                title = stringResource(R.string.cust_cover_rounding),
                 canReset = abs(radiusDp - DefaultCoverRadiusDp) >= 1,
                 onReset = { onRadiusChange(DefaultCoverRadiusDp) },
             )
@@ -343,9 +345,9 @@ internal fun CoverRoundingVisualCard(
         Spacer(Modifier.height(11.dp))
 
         CustomisationSliderCard(
-            title = "Customize Corner Curve",
-            startLabel = "Square",
-            endLabel = "More Rounded",
+            title = stringResource(R.string.cust_customize_corner_curve),
+            startLabel = stringResource(R.string.cust_slider_square),
+            endLabel = stringResource(R.string.cust_slider_more_rounded),
             fraction = radiusDp / MaxCoverRadiusDp.toFloat(),
             onFractionChange = { f ->
                 val next = (f * MaxCoverRadiusDp).roundToInt().coerceIn(0, MaxCoverRadiusDp)
@@ -455,10 +457,11 @@ internal fun <T> StylePagerVisualSection(
     nameOf: (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    caption: String = "Swipe to preview · Tap a card to apply",
+    caption: String? = null,
     preview: @Composable BoxScope.(T) -> Unit,
 ) {
     val fontFamily = LocalAppFontFamily.current
+    val resolvedCaption = caption ?: stringResource(R.string.cust_caption_preview_tap)
     val pagerState = rememberPagerState(initialPage = styles.indexOf(selected).coerceAtLeast(0)) { styles.size }
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -485,7 +488,7 @@ internal fun <T> StylePagerVisualSection(
             ) { preview(style) }
         }
         Text(
-            text = caption,
+            text = resolvedCaption,
             fontFamily = fontFamily,
             fontSize = 11.sp,
             color = Color.White.copy(alpha = 0.45f),

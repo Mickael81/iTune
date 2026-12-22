@@ -544,9 +544,10 @@ private fun BoxScope.DirectionalSwipePill(
 ) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
+    val pillLabel = stringResource(action.pillLabelRes)
     val labelStyle = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
-    val labelWidth = remember(action.pillLabel, measurer) {
-        measurer.measure(action.pillLabel, labelStyle).size.width.toFloat()
+    val labelWidth = remember(pillLabel, measurer) {
+        measurer.measure(pillLabel, labelStyle).size.width.toFloat()
     }
     val need = with(density) { (26.dp + 18.dp + 6.dp).toPx() } + labelWidth
     SideEffect { onNeed(need) }
@@ -599,7 +600,7 @@ private fun BoxScope.DirectionalSwipePill(
                 )
                 if (showText) {
                     Text(
-                        text = action.pillLabel,
+                        text = pillLabel,
                         style = labelStyle,
                         color = fg,
                         maxLines = 1,

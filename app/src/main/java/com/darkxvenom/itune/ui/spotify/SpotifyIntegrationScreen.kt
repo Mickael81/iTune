@@ -163,7 +163,7 @@ fun SpotifyIntegrationScreen(
         playlistsError = null
         runCatching { SpotifyLibrary.playlists() }
             .onSuccess { playlists = it }
-            .onFailure { playlistsError = it.message ?: "Failed to load Spotify library" }
+            .onFailure { playlistsError = it.message ?: context.getString(R.string.spotify_failed_load_lib) }
         playlistsLoading = false
     }
 
@@ -177,7 +177,7 @@ fun SpotifyIntegrationScreen(
                 openedTracks = partial
             }
         }.onFailure {
-            tracksError = it.message ?: "Failed to load playlist tracks"
+            tracksError = it.message ?: context.getString(R.string.spotify_failed_load_tracks)
         }
         tracksLoading = false
     }
@@ -222,19 +222,19 @@ fun SpotifyIntegrationScreen(
         importing = true
         importDone = 0
         importTotal = sourceTracks.size
-        importStatus = "Matching songs 0 of ${sourceTracks.size}…"
+        importStatus = context.getString(R.string.spotify_matching_songs, 0, sourceTracks.size)
         scope.launch {
             val result = runCatching {
                 SpotifyImporter.resolveToTracks(sourceTracks, language) { done, total ->
                     importDone = done
                     importTotal = total
-                    importStatus = "Matching songs $done of $total…"
+                    importStatus = context.getString(R.string.spotify_matching_songs, done, total)
                 }
             }
             importing = false
             result.onSuccess { (matched, unmatched) ->
                 if (matched.isEmpty()) {
-                    importStatus = "None of those songs were found on YouTube Music."
+                    importStatus = context.getString(R.string.spotify_none_found)
                 } else {
                     val created = saveImportedTracksToLibrary(playlistName, matched)
                     if (enableAutoSync && created != null && !spotifyPlaylistId.isNullOrBlank()) {
@@ -255,13 +255,13 @@ fun SpotifyIntegrationScreen(
                             },
                         )
                     }
-                    val extra = if (unmatched.isNotEmpty()) " (${unmatched.size} unmatched)" else ""
-                    val syncNote = if (enableAutoSync && !spotifyPlaylistId.isNullOrBlank()) " • Auto-sync on" else ""
-                    importStatus = "Imported '$playlistName' • ${matched.size} songs$extra$syncNote"
+                    val extra = if (unmatched.isNotEmpty()) context.getString(R.string.spotify_unmatched_suffix, unmatched.size) else ""
+                    val syncNote = if (enableAutoSync && !spotifyPlaylistId.isNullOrBlank()) context.getString(R.string.spotify_autosync_suffix) else ""
+                    importStatus = context.getString(R.string.spotify_imported_status, playlistName, matched.size, extra, syncNote)
                     Toast.makeText(context, context.getString(R.string.toast_imported_songs, playlistName, matched.size), Toast.LENGTH_LONG).show()
                 }
             }.onFailure { err ->
-                importStatus = err.message ?: "Import failed"
+                importStatus = err.message ?: context.getString(R.string.spotify_import_failed_generic)
             }
         }
     }
@@ -314,7 +314,7 @@ fun SpotifyIntegrationScreen(
                                 Text(
                                     text = buildString {
                                         if (!activePl.owner.isNullOrBlank()) append("${activePl.owner} • ")
-                                        append("${openedTracks.size} tracks")
+                                        append(stringResource(R.string.spotify_tracks_fmt, openedTracks.size))
                                     },
                                     color = AppleTextSecondary,
                                     fontSize = 13.sp,
@@ -546,16 +546,16 @@ fun SpotifyIntegrationScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = if (isConnected) "Spotify Connected" else "Connect Spotify",
+                                        text = if (isConnected) stringResource(R.string.spotify_connected) else stringResource(R.string.spotify_connect),
                                         color = Color.White,
                                         fontSize = 17.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                     Text(
                                         text = if (isConnected) {
-                                            "Spotify Canvas & your playlists are ready"
+                                            stringResource(R.string.spotify_connected_sub)
                                         } else {
-                                            "Sign in to enable Spotify Canvas and load your playlists. Playback uses YouTube Music."
+                                            stringResource(R.string.spotify_connect_sub)
                                         },
                                         color = AppleTextSecondary,
                                         fontSize = 13.sp,
@@ -604,7 +604,7 @@ fun SpotifyIntegrationScreen(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
-                                        text = if (isConnected) "Re-sign in" else "Sign in with Spotify",
+                                        text = if (isConnected) stringResource(R.string.spotify_resign_in) else stringResource(R.string.spotify_signin),
                                         color = Color.Black,
                                         fontSize = 14.5.sp,
                                         fontWeight = FontWeight.Bold,
@@ -645,7 +645,7 @@ fun SpotifyIntegrationScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = if (showManualToken) "Hide manual sp_dc token setup" else "Use sp_dc cookie manually",
+                                    text = if (showManualToken) stringResource(R.string.spotify_hide_manual_spdc) else stringResource(R.string.spotify_use_manual_spdc),
                                     color = SpotifyGreen,
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Medium,
@@ -655,10 +655,7 @@ fun SpotifyIntegrationScreen(
 
                             if (showManualToken) {
                                 Text(
-                                    text = "1. Sign in at open.spotify.com in a browser.\n" +
-                                        "2. Open Developer Tools → Application → Cookies.\n" +
-                                        "3. Copy the value of the sp_dc cookie.\n" +
-                                        "4. Paste it below and tap Save.",
+                                    text = stringResource(R.string.spotify_spdc_steps),
                                     color = AppleTextSecondary,
                                     fontSize = 12.5.sp,
                                     lineHeight = 18.sp,
@@ -720,8 +717,8 @@ fun SpotifyIntegrationScreen(
                                 .background(CardBg),
                         ) {
                             CanvasToggleRow(
-                                title = "Animated Cover Art (All Canvas)",
-                                subtitle = "Play looping Canvas videos from Spotify, Apple Music, Tidal & Community",
+                                title = stringResource(R.string.spotify_animated_art_all),
+                                subtitle = stringResource(R.string.spotify_animated_art_all_sub),
                                 checked = settings.animatedArtwork,
                                 onCheckedChange = {
                                     SettingsStore.setBoolean(context, SettingsStore.KEY_ANIMATED_ARTWORK, it)
@@ -729,8 +726,8 @@ fun SpotifyIntegrationScreen(
                             )
                             HorizontalDivider(color = DividerColor, thickness = 0.6.dp, modifier = Modifier.padding(start = 16.dp))
                             CanvasToggleRow(
-                                title = "Auto-Hide Player Controls",
-                                subtitle = "Minimize player controls after 5 seconds while Canvas is playing (tap Canvas to toggle)",
+                                title = stringResource(R.string.settings_auto_hide_canvas_controls),
+                                subtitle = stringResource(R.string.spotify_auto_hide_sub),
                                 checked = settings.spotifyCanvasAutoHide,
                                 onCheckedChange = {
                                     SettingsStore.setBoolean(context, SettingsStore.KEY_SPOTIFY_CANVAS_AUTO_HIDE, it)
@@ -738,8 +735,8 @@ fun SpotifyIntegrationScreen(
                             )
                             HorizontalDivider(color = DividerColor, thickness = 0.6.dp, modifier = Modifier.padding(start = 16.dp))
                             CanvasToggleRow(
-                                title = "Show Synced Lyrics Over Canvas",
-                                subtitle = "Show animated synced lyrics above the song name when Canvas controls are hidden",
+                                title = stringResource(R.string.spotify_synced_lyrics_over),
+                                subtitle = stringResource(R.string.spotify_synced_lyrics_over_sub),
                                 checked = settings.showSyncedLyricsOverCanvas,
                                 onCheckedChange = {
                                     SettingsStore.setBoolean(context, SettingsStore.KEY_SHOW_SYNCED_LYRICS_OVER_CANVAS, it)
@@ -747,8 +744,8 @@ fun SpotifyIntegrationScreen(
                             )
                             HorizontalDivider(color = DividerColor, thickness = 0.6.dp, modifier = Modifier.padding(start = 16.dp))
                             CanvasToggleRow(
-                                title = "Prioritize Spotify Canvas",
-                                subtitle = "Try Spotify before Apple Music, Tidal and Community providers",
+                                title = stringResource(R.string.settings_prioritize_spotify_canvas),
+                                subtitle = stringResource(R.string.spotify_prioritize_sub),
                                 checked = settings.prioritizeSpotifyCanvas,
                                 onCheckedChange = {
                                     SettingsStore.setBoolean(context, SettingsStore.KEY_PRIORITIZE_SPOTIFY_CANVAS, it)
@@ -756,8 +753,8 @@ fun SpotifyIntegrationScreen(
                             )
                             HorizontalDivider(color = DividerColor, thickness = 0.6.dp, modifier = Modifier.padding(start = 16.dp))
                             CanvasToggleRow(
-                                title = "Play Animated Cover Over Cellular",
-                                subtitle = "Allow Canvas videos to load on metered mobile data connections",
+                                title = stringResource(R.string.settings_play_animated_cover_over_cellular),
+                                subtitle = stringResource(R.string.spotify_cellular_sub),
                                 checked = settings.canvasOverCellular,
                                 onCheckedChange = {
                                     SettingsStore.setBoolean(context, SettingsStore.KEY_CANVAS_OVER_CELLULAR, it)
@@ -768,20 +765,14 @@ fun SpotifyIntegrationScreen(
 
                     // ── 2b. Active Canvas Providers Card ──
                     item(key = "canvas_providers_card") {
+                        val spotifyItem = Triple(stringResource(R.string.spotify_prov_canvas), stringResource(R.string.spotify_prov_canvas_sub), isConnected)
+                        val appleItem = Triple(stringResource(R.string.spotify_prov_apple), stringResource(R.string.spotify_prov_apple_sub), true)
+                        val tidalItem = Triple(stringResource(R.string.spotify_prov_tidal), stringResource(R.string.spotify_prov_tidal_sub), true)
+                        val commItem = Triple(stringResource(R.string.spotify_prov_comm), stringResource(R.string.spotify_prov_comm_sub), true)
                         val providers = if (settings.prioritizeSpotifyCanvas) {
-                            listOf(
-                                Triple("Spotify Canvas", "9:16 vertical full-screen video (requires Spotify sign-in)", isConnected),
-                                Triple("Apple Music Motion Artwork", "3:4 portrait & 1:1 square HLS motion covers", true),
-                                Triple("Tidal Video Covers", "1280×1280 looping MP4 album covers", true),
-                                Triple("Community Canvas", "Community-curated looping video manifest", true),
-                            )
+                            listOf(spotifyItem, appleItem, tidalItem, commItem)
                         } else {
-                            listOf(
-                                Triple("Apple Music Motion Artwork", "3:4 portrait & 1:1 square HLS motion covers", true),
-                                Triple("Tidal Video Covers", "1280×1280 looping MP4 album covers", true),
-                                Triple("Community Canvas", "Community-curated looping video manifest", true),
-                                Triple("Spotify Canvas", "9:16 vertical full-screen video (requires Spotify sign-in)", isConnected),
-                            )
+                            listOf(appleItem, tidalItem, commItem, spotifyItem)
                         }
                         Column(
                             modifier = Modifier
@@ -843,9 +834,9 @@ fun SpotifyIntegrationScreen(
                                     ) {
                                         Text(
                                             text = when {
-                                                !settings.animatedArtwork -> "Off"
-                                                ready -> "Active"
-                                                else -> "Sign in"
+                                                !settings.animatedArtwork -> stringResource(R.string.off)
+                                                ready -> stringResource(R.string.ui_active)
+                                                else -> stringResource(R.string.ui_sign_in)
                                             },
                                             color = when {
                                                 !settings.animatedArtwork -> AppleTextSecondary
@@ -881,9 +872,9 @@ fun SpotifyIntegrationScreen(
                             )
                             Text(
                                 text = if (isConnected) {
-                                    "Paste a public or private Spotify playlist link. Songs are matched on YouTube Music and saved in your Library."
+                                    stringResource(R.string.spotify_import_signed_sub)
                                 } else {
-                                    "Paste a public Spotify playlist link (or sign in above to import private playlists)."
+                                    stringResource(R.string.spotify_import_public_sub)
                                 },
                                 color = AppleTextSecondary,
                                 fontSize = 13.sp,
@@ -1001,19 +992,19 @@ fun SpotifyIntegrationScreen(
                                     .clickable(enabled = !importing) {
                                         val plId = PlaylistLinkImporter.extractPlaylistId(importLink)
                                         if (plId == null) {
-                                            importStatus = "That isn't a valid Spotify playlist link."
+                                            importStatus = context.getString(R.string.spotify_invalid_link)
                                             return@clickable
                                         }
                                         val normalizedUrl = importLink.trim().ifBlank { PlaylistLinkImporter.canonicalUrl(plId) }
                                         importing = true
                                         importDone = 0
                                         importTotal = 0
-                                        importStatus = "Reading Spotify playlist…"
+                                        importStatus = context.getString(R.string.spotify_reading_playlist)
                                         scope.launch {
                                             val fetched = runCatching { PlaylistLinkImporter.fetchPlaylistTracks(plId) }
                                             fetched.onFailure { err ->
                                                 importing = false
-                                                importStatus = err.message ?: "Failed to read Spotify playlist"
+                                                importStatus = err.message ?: context.getString(R.string.spotify_failed_read_pl)
                                             }.onSuccess { (plTitle, tracks) ->
                                                 importing = false
                                                 val mapped = tracks.map { t ->
@@ -1037,7 +1028,7 @@ fun SpotifyIntegrationScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = if (importing) "Importing…" else "Import Playlist",
+                                    text = if (importing) stringResource(R.string.spotify_importing) else stringResource(R.string.spotify_import_playlist),
                                     color = if (importing) Color.White.copy(alpha = 0.6f) else SpotifyGreen,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -1157,10 +1148,10 @@ fun SpotifyIntegrationScreen(
         )
 
         LabCollapsingTopBar(
-            title = openedPlaylist?.name ?: "Spotify & Canvas",
+            title = openedPlaylist?.name ?: stringResource(R.string.spotify_and_canvas),
             collapse = collapse,
             hazeState = hazeState,
-            backLabel = if (openedPlaylist != null) "Spotify" else "Settings",
+            backLabel = if (openedPlaylist != null) stringResource(R.string.ui_spotify) else stringResource(R.string.ui_settings),
             onBack = {
                 if (openedPlaylist != null) openedPlaylist = null else onBack()
             },

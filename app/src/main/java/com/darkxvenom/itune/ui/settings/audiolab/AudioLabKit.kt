@@ -90,6 +90,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
+import com.darkxvenom.itune.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -987,12 +989,12 @@ internal fun PresetNameDialog(
                             .clickable(onClick = onDelete),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "Delete preset", tint = Color(0xFFFF8A80), modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.lab_kit_delete_preset), tint = Color(0xFFFF8A80), modifier = Modifier.size(18.dp))
                     }
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Text("NAME", fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 1.1.sp, color = LabColors.Secondary)
+            Text(stringResource(R.string.lab_kit_name_hdr), fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 1.1.sp, color = LabColors.Secondary)
             Spacer(Modifier.height(8.dp))
             Box(
                 modifier = Modifier
@@ -1020,7 +1022,7 @@ internal fun PresetNameDialog(
             }
             if (taken) {
                 Spacer(Modifier.height(6.dp))
-                Text("A preset with this name already exists", fontFamily = fontFamily, fontSize = 12.sp, color = Color(0xFFFF8A80))
+                Text(stringResource(R.string.lab_kit_name_exists), fontFamily = fontFamily, fontSize = 12.sp, color = Color(0xFFFF8A80))
             }
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1033,7 +1035,7 @@ internal fun PresetNameDialog(
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Cancel", fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color.White)
+                    Text(stringResource(R.string.cancel), fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color.White)
                 }
                 Box(
                     modifier = Modifier
@@ -1044,7 +1046,7 @@ internal fun PresetNameDialog(
                         .clickable(enabled = canSave, onClick = { submit() }),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Save", fontFamily = fontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = if (canSave) Color.Black else LabColors.Faint)
+                    Text(stringResource(R.string.save), fontFamily = fontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = if (canSave) Color.Black else LabColors.Faint)
                 }
             }
         }

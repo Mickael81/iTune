@@ -54,6 +54,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
@@ -64,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.audio.AudioEngineUiState
 import com.darkxvenom.itune.audio.AudioOutputUiState
 import com.darkxvenom.itune.audio.AudioVisualizerStats
@@ -113,58 +117,65 @@ internal fun AudioLabHubScreen(
     mixerState: MixerState = MixerState(),
 ) {
     ListenToAudio()
+    val context = LocalContext.current
+    val localeTag = LocalConfiguration.current.locales.toLanguageTags()
+    val offCaps = stringResource(R.string.off).uppercase()
 
     val effects = remember(engineState, mixerState.enabled) { activeEffectsList(engineState, mixerState.enabled) }
-    val eqStatus = remember(engineState) {
+    val eqStatus = remember(engineState, localeTag) {
         when {
-            !engineState.eqEnabled -> "OFF"
+            !engineState.eqEnabled -> offCaps
             engineState.autoEqCorrectionEnabled && engineState.autoEqCorrection != null ->
                 "${engineState.eqPreset.uppercase()} · ${engineState.autoEqCorrection.model.uppercase()}"
             else -> engineState.eqPreset.uppercase()
         }
     }
-    val fxStatus = remember(effects) {
+    val fxStatus = remember(effects, localeTag) {
         when {
-            effects.isEmpty() -> "ALL OFF"
+            effects.isEmpty() -> context.getString(R.string.lab_all_off)
             effects.size <= 2 -> effects.joinToString(", ") { it.label.uppercase() }
-            else -> "${effects.take(2).joinToString(", ") { it.label.uppercase() }} + ${effects.size - 2} MORE"
+            else -> context.getString(R.string.lab_more_suffix, effects.take(2).joinToString(", ") { it.label.uppercase() }, effects.size - 2)
         }
     }
-    val qualityStatus = remember(settingsState) {
-        if (settingsState.losslessAudio) "LOSSLESS STUDIO" else settingsState.audioQuality.uppercase()
+    val qualityStatus = remember(settingsState, localeTag) {
+        if (settingsState.losslessAudio) {
+            context.getString(R.string.lab_lossless_studio)
+        } else {
+            localizedHubQuality(context, settingsState.audioQuality).uppercase()
+        }
     }
-    val transitionStatus = remember(settingsState) {
+    val transitionStatus = remember(settingsState, localeTag) {
         when {
-            settingsState.autoMix -> "SMART AUTOMIX"
-            settingsState.transitionAutoCrossfade -> "AUTO CROSSFADE"
-            settingsState.crossfadeDuration != "Off" -> "CROSSFADE ${settingsState.crossfadeDuration.uppercase()}"
-            settingsState.afterglowDuration != "Off" -> "AFTERGLOW ${settingsState.afterglowDuration.uppercase()}"
-            else -> "CROSSFADE & TRANSITIONS"
+            settingsState.autoMix -> context.getString(R.string.lab_smart_automix)
+            settingsState.transitionAutoCrossfade -> context.getString(R.string.lab_auto_crossfade_caps)
+            settingsState.crossfadeDuration != "Off" -> context.getString(R.string.lab_crossfade_arg, localizedHubDuration(context, settingsState.crossfadeDuration))
+            settingsState.afterglowDuration != "Off" -> context.getString(R.string.lab_afterglow_arg, localizedHubDuration(context, settingsState.afterglowDuration))
+            else -> context.getString(R.string.lab_crossfade_transitions_caps)
         }
     }
-    val passStatus = remember(outputState, engineState) {
+    val passStatus = remember(outputState, engineState, localeTag) {
         when {
-            outputState.bitPerfectActive -> "BIT-EXACT LOCKED"
-            outputState.usbDevicePresent -> outputState.activeDevice?.name?.uppercase() ?: "USB DAC READY"
-            engineState.bypassAllEffects -> "PURE BYPASS ACTIVE"
-            else -> outputState.activeDevice?.name?.uppercase() ?: "STANDARD OUTPUT"
+            outputState.bitPerfectActive -> context.getString(R.string.lab_bit_exact_locked)
+            outputState.usbDevicePresent -> outputState.activeDevice?.name?.uppercase() ?: context.getString(R.string.lab_usb_dac_ready)
+            engineState.bypassAllEffects -> context.getString(R.string.lab_pure_bypass_active)
+            else -> outputState.activeDevice?.name?.uppercase() ?: context.getString(R.string.lab_std_output)
         }
     }
-    val djStatus = remember(engineState) {
-        if (!engineState.djEnabled) "OFF"
-        else if (engineState.djBoostPercent > 100) "${engineState.djBoostPercent}% BOOST ACTIVE"
-        else "LIVE DSP CONSOLE"
+    val djStatus = remember(engineState, localeTag) {
+        if (!engineState.djEnabled) offCaps
+        else if (engineState.djBoostPercent > 100) context.getString(R.string.lab_boost_active_fmt, engineState.djBoostPercent)
+        else context.getString(R.string.lab_live_dsp_console)
     }
 
     AudioLabPage(
-        title = LabTitle("Audio", "Lab", firstSize = 44.sp, secondSize = 52.sp),
+        title = LabTitle(stringResource(R.string.lab_audio_first), stringResource(R.string.lab_audio_lab_second), firstSize = 44.sp, secondSize = 52.sp),
         hasMiniPlayer = hasMiniPlayer,
         onBack = onBack,
-        subtitle = "${engineState.pillBadge.text} · ${outputState.activeDevice?.name ?: "Phone Speaker"}",
+        subtitle = stringResource(R.string.lab_hub_sub_fmt, engineState.pillBadge.text, outputState.activeDevice?.name ?: stringResource(R.string.settings_phone_speaker)),
     ) {
         val equalizerCard: @Composable (Modifier) -> Unit = { m ->
             BigHubCard(
-                title = "Equalizer",
+                title = stringResource(R.string.lab_tile_eq),
                 status = eqStatus,
                 on = engineState.eqEnabled,
                 onClick = { onNavigate(AudioLabRoute.EQUALIZER) },
@@ -173,7 +184,7 @@ internal fun AudioLabHubScreen(
         }
         val fxCard: @Composable (Modifier) -> Unit = { m ->
             BigHubCard(
-                title = "Audio FX",
+                title = stringResource(R.string.lab_tile_fx),
                 status = fxStatus,
                 on = effects.isNotEmpty(),
                 onClick = { onNavigate(AudioLabRoute.AUDIO_FX) },
@@ -182,7 +193,7 @@ internal fun AudioLabHubScreen(
         }
         val qualityCard: @Composable (Modifier) -> Unit = { m ->
             SmallHubCard(
-                title = "Audio Quality",
+                title = stringResource(R.string.lab_tile_quality),
                 status = qualityStatus,
                 onClick = { onNavigate(AudioLabRoute.QUALITY) },
                 modifier = m,
@@ -190,7 +201,7 @@ internal fun AudioLabHubScreen(
         }
         val transitionCard: @Composable (Modifier) -> Unit = { m ->
             SmallHubCard(
-                title = "Transition",
+                title = stringResource(R.string.lab_tile_transition),
                 status = transitionStatus,
                 onClick = { onNavigate(AudioLabRoute.TRANSITION) },
                 modifier = m,
@@ -205,7 +216,7 @@ internal fun AudioLabHubScreen(
         }
         val passCard: @Composable (Modifier) -> Unit = { m ->
             SmallHubCard(
-                title = "Bit-Perfect Pass",
+                title = stringResource(R.string.lab_tile_bitperfect),
                 status = passStatus,
                 onClick = { onNavigate(AudioLabRoute.BIT_PERFECT) },
                 modifier = m,
@@ -213,7 +224,7 @@ internal fun AudioLabHubScreen(
         }
         val djCard: @Composable (Modifier) -> Unit = { m ->
             SmallHubCard(
-                title = "DJ Studio",
+                title = stringResource(R.string.lab_tile_dj),
                 status = djStatus,
                 onClick = { onNavigate(AudioLabRoute.DJ_CONSOLE) },
                 modifier = m,
@@ -249,40 +260,42 @@ internal fun AudioLabHubScreen(
         }
 
         Spacer(Modifier.height(16.dp))
-        LabSectionLabel("Sound Effect Studios")
+        LabSectionLabel(stringResource(R.string.lab_sec_fx_studios))
         val lpOn = engineState.lowPassFilterEnabled || engineState.lowPassAlwaysOn || engineState.lowPassFilterActive
         val lpStatus = when {
-            engineState.lowPassFilterActive -> "SWEEP LIVE"
-            engineState.lowPassAlwaysOn -> "WARM · ${engineState.lowPassCutoffHz.roundToInt()}HZ"
-            engineState.lowPassFilterEnabled -> "HOOK ARMED"
-            else -> "OFF"
+            engineState.lowPassFilterActive -> stringResource(R.string.lab_sweep_live)
+            engineState.lowPassAlwaysOn -> stringResource(R.string.lab_warm_hz, engineState.lowPassCutoffHz.roundToInt())
+            engineState.lowPassFilterEnabled -> stringResource(R.string.lab_hook_armed)
+            else -> offCaps
         }
         val reverbOn = engineState.reverb.enabled
         val speedOn = engineState.playbackSpeed != 1f || engineState.pitchSemitones != 0f || !engineState.preservePitch
         Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 QuickJumpTile(
-                    title = "3D Sims",
-                    status = if (engineState.stage.enabled) "${engineState.stage.objects.size} OBJECTS" else "OFF",
+                    title = stringResource(R.string.lab_3d_sims),
+                    status = if (engineState.stage.enabled) stringResource(R.string.lab_objects_cnt, engineState.stage.objects.size) else offCaps,
                     on = engineState.stage.enabled,
                     modifier = Modifier.weight(1f),
                 ) { onNavigate(AudioLabRoute.STAGE) }
                 QuickJumpTile(
-                    title = "Sound Mixer",
-                    status = if (mixerState.enabled) "${mixerState.buses.size} BUSES · FX" else "OFF",
+                    title = stringResource(R.string.lab_sound_mixer),
+                    status = if (mixerState.enabled) stringResource(R.string.lab_buses_fx_cnt, mixerState.buses.size) else offCaps,
                     on = mixerState.enabled,
                     modifier = Modifier.weight(1f),
                 ) { onNavigate(AudioLabRoute.MIXER) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 QuickJumpTile(
-                    title = "Spatial Audio",
-                    status = if (engineState.spatialAudioEnabled) engineState.spatialMode.name else if (engineState.monoEnabled) "MONO" else "OFF",
+                    title = stringResource(R.string.lab_spatial_audio),
+                    status = if (engineState.spatialAudioEnabled) {
+                        if (engineState.spatialMode.name == "CROSSFEED") stringResource(R.string.fx_crossfeed_caps) else stringResource(R.string.fx_speakers_caps)
+                    } else if (engineState.monoEnabled) stringResource(R.string.lab_mono) else offCaps,
                     on = engineState.spatialAudioEnabled || engineState.monoEnabled,
                     modifier = Modifier.weight(1f),
                 ) { onNavigate(AudioLabRoute.SPATIAL) }
                 QuickJumpTile(
-                    title = "Low-Pass Filter",
+                    title = stringResource(R.string.lab_lowpass_filter),
                     status = lpStatus,
                     on = lpOn,
                     modifier = Modifier.weight(1f),
@@ -290,54 +303,67 @@ internal fun AudioLabHubScreen(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 QuickJumpTile(
-                    title = "Dolby Atmos",
-                    status = if (engineState.dolbyAtmosEnabled) if (engineState.dolbyWidthWide) "WIDE STAGE" else "BALANCED" else "OFF",
+                    title = stringResource(R.string.lab_dolby_atmos),
+                    status = if (engineState.dolbyAtmosEnabled) if (engineState.dolbyWidthWide) stringResource(R.string.lab_wide_stage) else stringResource(R.string.lab_balanced) else offCaps,
                     on = engineState.dolbyAtmosEnabled,
                     modifier = Modifier.weight(1f),
                 ) { onNavigate(AudioLabRoute.DOLBY_ATMOS) }
                 QuickJumpTile(
-                    title = "8D Orbit",
-                    status = if (engineState.eightDAudioEnabled) "${engineState.eightDAudioLevel}D ON" else "OFF",
+                    title = stringResource(R.string.lab_8d_orbit),
+                    status = if (engineState.eightDAudioEnabled) stringResource(R.string.lab_xd_on, engineState.eightDAudioLevel) else offCaps,
                     on = engineState.eightDAudioEnabled,
                     modifier = Modifier.weight(1f),
                 ) { onNavigate(AudioLabRoute.EIGHT_D) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 QuickJumpTile(
-                    title = "Room Reverb",
-                    status = if (reverbOn) "MIX ${(engineState.reverb.mix * 100).roundToInt()}%" else "OFF",
+                    title = stringResource(R.string.lab_room_reverb),
+                    status = if (reverbOn) stringResource(R.string.lab_mix_pct, (engineState.reverb.mix * 100).roundToInt()) else offCaps,
                     on = reverbOn,
                     modifier = Modifier.weight(1f),
                 ) { onNavigate(AudioLabRoute.REVERB) }
                 QuickJumpTile(
-                    title = "Loudness & Norm",
-                    status = if (engineState.loudness.enabled || engineState.normalizationEnabled) "${engineState.normalizationProfile.targetLufs.toInt()} LUFS" else "OFF",
+                    title = stringResource(R.string.lab_loudness_norm),
+                    status = if (engineState.loudness.enabled || engineState.normalizationEnabled) "${engineState.normalizationProfile.targetLufs.toInt()} LUFS" else offCaps,
                     on = engineState.loudness.enabled || engineState.normalizationEnabled,
                     modifier = Modifier.weight(1f),
                 ) { onNavigate(AudioLabRoute.NORMALIZATION) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 QuickJumpTile(
-                    title = "Speed & Pitch",
+                    title = stringResource(R.string.lab_speed_pitch),
                     status = if (speedOn) String.format("%.2fx", engineState.playbackSpeed) else "1.00X",
                     on = speedOn,
                     modifier = Modifier.weight(1f),
                 ) { onNavigate(AudioLabRoute.SPEED_PITCH) }
                 QuickJumpTile(
-                    title = "Volume Curve",
-                    status = if (engineState.volumeCurve.enabled) String.format("X^%.1f", engineState.volumeCurve.exponent) else "LINEAR",
+                    title = stringResource(R.string.lab_volume_curve),
+                    status = if (engineState.volumeCurve.enabled) String.format("X^%.1f", engineState.volumeCurve.exponent) else stringResource(R.string.lab_linear),
                     on = engineState.volumeCurve.enabled,
                     modifier = Modifier.weight(1f),
                 ) { onNavigate(AudioLabRoute.VOLUME_CURVE) }
             }
             QuickJumpTile(
-                title = "Signal Pipeline",
-                status = if (engineState.bypassAllEffects || outputState.bitPerfectActive) "DIRECT PASSTHROUGH" else "INSPECT DSP CHAIN",
+                title = stringResource(R.string.lab_signal_pipeline),
+                status = if (engineState.bypassAllEffects || outputState.bitPerfectActive) stringResource(R.string.lab_direct_passthrough) else stringResource(R.string.lab_inspect_dsp_chain),
                 on = true,
                 modifier = Modifier.fillMaxWidth(),
             ) { onNavigate(AudioLabRoute.PIPELINE) }
         }
     }
+}
+
+private fun localizedHubQuality(context: android.content.Context, value: String): String = when (value) {
+    "Extreme" -> context.getString(R.string.settings_extreme)
+    "High" -> context.getString(R.string.qual_high)
+    "Medium" -> context.getString(R.string.settings_medium)
+    "Low" -> context.getString(R.string.settings_low)
+    else -> value
+}
+
+private fun localizedHubDuration(context: android.content.Context, value: String): String {
+    val sec = value.removeSuffix(" sec").trim().toIntOrNull()
+    return if (sec != null) context.getString(R.string.tr_sec_fmt, sec).uppercase() else value.uppercase()
 }
 
 @Composable

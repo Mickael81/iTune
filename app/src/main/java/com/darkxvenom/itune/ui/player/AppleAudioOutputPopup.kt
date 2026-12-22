@@ -139,7 +139,7 @@ fun AppleAudioOutputPopup(
 
     AppleFrostedPopupOverlay(
         visible = visible,
-        title = "Audio Output",
+        title = stringResource(R.string.menu_audio_output),
         subtitle = outputState.activeSummary,
         artUrl = artUrl,
         anchorCenterXPx = anchorCenterXPx,
@@ -253,17 +253,17 @@ fun AppleAudioOutputPopup(
                 verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 OutputSectionHeader(
-                    title = "OUTPUT AUDIO DEVICES",
-                    trailing = "${outputState.devices.size} available",
+                    title = stringResource(R.string.output_devices_hdr),
+                    trailing = stringResource(R.string.output_available_count, outputState.devices.size),
                 )
 
                 // System Default (Automatic Routing)
                 val isAutoSelected = outputState.preferredDeviceId == null
                 OutputDeviceBlackButton(
                     iconRes = R.drawable.ic_output_airplay,
-                    title = "System Default (Automatic)",
-                    subtitle = outputState.activeDevice?.let { "Auto -> ${it.name}" }
-                        ?: "Follows connected buds, USB DAC or jack",
+                    title = stringResource(R.string.output_system_default),
+                    subtitle = outputState.activeDevice?.let { stringResource(R.string.output_auto_device, it.name) }
+                        ?: stringResource(R.string.output_follow_buds_sub),
                     badgeText = null,
                     selected = isAutoSelected,
                     autoInUse = false,
@@ -357,7 +357,7 @@ fun AppleAudioOutputPopup(
                         }
                     }
                     Text(
-                        text = if (isScanningCast && castDevices.isEmpty()) "Searching nearby…" else "${castDevices.size} nearby",
+                        text = if (isScanningCast && castDevices.isEmpty()) stringResource(R.string.output_searching_nearby) else stringResource(R.string.output_nearby_count, castDevices.size),
                         color = Color.White.copy(alpha = 0.56f),
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
@@ -391,13 +391,13 @@ fun AppleAudioOutputPopup(
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isScanningCast) "Searching for Cast devices…" else "No Cast devices detected",
+                                text = stringResource(if (isScanningCast) R.string.output_searching_cast else R.string.output_no_cast),
                                 color = Color.White,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = if (isScanningCast) "Scanning local Wi-Fi for Google TV & speakers" else "Make sure device is on the same Wi-Fi",
+                                text = stringResource(if (isScanningCast) R.string.output_scanning_wifi else R.string.output_same_wifi_hint),
                                 color = Color.White.copy(alpha = 0.60f),
                                 fontSize = 11.sp,
                             )
@@ -410,7 +410,7 @@ fun AppleAudioOutputPopup(
                             iconRes = R.drawable.ic_cast,
                             title = cast.name,
                             subtitle = "Google Cast • ${cast.model}",
-                            badgeText = if (isCastSelected) "Casting" else "Ready",
+                            badgeText = stringResource(if (isCastSelected) R.string.output_casting else R.string.output_ready),
                             selected = isCastSelected,
                             autoInUse = false,
                             onClick = {
@@ -431,7 +431,7 @@ fun AppleAudioOutputPopup(
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
-                OutputSectionHeader(title = "OUTPUT VOLUME", trailing = null)
+                OutputSectionHeader(title = stringResource(R.string.output_vol_hdr), trailing = null)
                 Spacer(Modifier.height(6.dp))
                 IosVolumeSlider()
             }
@@ -475,7 +475,7 @@ fun AppleAudioOutputPopup(
             ) {
                 OutputFooterBlackButton(
                     iconRes = R.drawable.ic_cast,
-                    label = "Cast Media",
+                    label = stringResource(R.string.output_cast_media),
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         AudioOutputManager.openSystemMediaOutputOrBluetooth(context, preferBluetoothSettings = false)
@@ -484,7 +484,7 @@ fun AppleAudioOutputPopup(
                 )
                 OutputFooterBlackButton(
                     iconRes = R.drawable.ic_output_settings,
-                    label = "System",
+                    label = stringResource(R.string.output_system),
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         AudioOutputManager.openSystemMediaOutputOrBluetooth(context, preferBluetoothSettings = false)
@@ -493,7 +493,7 @@ fun AppleAudioOutputPopup(
                 )
                 OutputFooterBlackButton(
                     iconRes = R.drawable.ic_output_bluetooth,
-                    label = "Bluetooth",
+                    label = stringResource(R.string.output_bluetooth),
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         AudioOutputManager.openSystemMediaOutputOrBluetooth(context, preferBluetoothSettings = true)

@@ -72,12 +72,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.backend.MusicPlayerState
 import com.darkxvenom.itune.backend.highQualityThumbnail
 import com.darkxvenom.itune.data.artist.CanvasArtwork
@@ -242,7 +244,7 @@ fun VideoPlayerStyle(
                             MusicPlayerState.expanded = false
                         },
                 ) {
-                    Icon(Icons.Rounded.ExpandMore, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Rounded.ExpandMore, contentDescription = stringResource(R.string.close), tint = Color.White, modifier = Modifier.size(22.dp))
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -257,7 +259,7 @@ fun VideoPlayerStyle(
                                 SettingsStore.setBoolean(context, SettingsStore.KEY_VIDEO_MODE_WHOLE_VIDEO, !settings.videoModeWholeVideo)
                             },
                     ) {
-                        Icon(Icons.Rounded.AspectRatio, contentDescription = "Fit or fill", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.AspectRatio, contentDescription = stringResource(R.string.vid_fit_fill_cd), tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                     Box(
                         contentAlignment = Alignment.Center,
@@ -270,7 +272,7 @@ fun VideoPlayerStyle(
                                 track?.let { ProviderSwitchManager.openForceSheet(it) }
                             },
                     ) {
-                        Icon(Icons.Rounded.SwapHoriz, contentDescription = "Switch provider", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.SwapHoriz, contentDescription = stringResource(R.string.more_switch_provider), tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                     Box(
                         contentAlignment = Alignment.Center,
@@ -285,7 +287,7 @@ fun VideoPlayerStyle(
                     ) {
                         Icon(
                             Icons.Rounded.Lyrics,
-                            contentDescription = "Lyrics",
+                            contentDescription = stringResource(R.string.lyrics),
                             tint = if (lyricsPaneOpen) Color.Black else Color.White,
                             modifier = Modifier.size(18.dp),
                         )
@@ -301,7 +303,7 @@ fun VideoPlayerStyle(
                                 actions.onOtherMenu()
                             },
                     ) {
-                        Icon(Icons.Rounded.MoreHoriz, contentDescription = "More", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.MoreHoriz, contentDescription = stringResource(R.string.more), tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -314,7 +316,7 @@ fun VideoPlayerStyle(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = track?.title?.ifBlank { "No Track" } ?: "Not Playing",
+                            text = track?.title?.ifBlank { stringResource(R.string.player_no_title) } ?: stringResource(R.string.player_not_playing),
                             color = Color.White,
                             fontFamily = SFProDisplay,
                             fontWeight = FontWeight.Bold,
@@ -323,7 +325,7 @@ fun VideoPlayerStyle(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = track?.artists.orEmpty().ifBlank { "Video Mode" },
+                            text = track?.artists.orEmpty().ifBlank { stringResource(R.string.vid_video_mode_sub) },
                             color = Color.White.copy(alpha = 0.72f),
                             fontFamily = SFProDisplay,
                             fontWeight = FontWeight.Medium,
@@ -340,7 +342,7 @@ fun VideoPlayerStyle(
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                         ) {
                             Text(
-                                text = "CANVAS",
+                                text = stringResource(R.string.vid_canvas_badge),
                                 color = Color.White,
                                 fontFamily = SFProDisplay,
                                 fontWeight = FontWeight.Bold,
@@ -466,7 +468,7 @@ fun VideoPlayerStyle(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Lyrics",
+                        text = stringResource(R.string.lyrics),
                         color = Color.White,
                         fontFamily = SFProDisplay,
                         fontWeight = FontWeight.Bold,
@@ -474,7 +476,7 @@ fun VideoPlayerStyle(
                     )
                     Icon(
                         Icons.Rounded.Close,
-                        contentDescription = "Close lyrics",
+                        contentDescription = stringResource(R.string.vid_close_lyrics_cd),
                         tint = Color.White,
                         modifier = Modifier
                             .size(22.dp)
@@ -484,7 +486,7 @@ fun VideoPlayerStyle(
                 Spacer(Modifier.height(14.dp))
                 if (lyrics.isEmpty()) {
                     Text(
-                        text = "No lyrics available for this track.",
+                        text = stringResource(R.string.vid_no_lyrics),
                         color = Color.White.copy(alpha = 0.56f),
                         fontFamily = SFProDisplay,
                         fontSize = 14.sp,

@@ -25,10 +25,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.util.UnstableApi
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.audio.AudioEngineManager
 import com.darkxvenom.itune.audio.AudioEngineUiState
 import com.darkxvenom.itune.audio.stage.StageOutput
@@ -73,7 +75,7 @@ internal fun StageLabScreen(
     }
 
     AudioLabPage(
-        title = LabTitle("3D", "Sims", firstSize = 40.sp, secondSize = 80.sp, firstDim = true),
+        title = LabTitle(stringResource(R.string.lab_3d_first), stringResource(R.string.lab_sims_second), firstSize = 40.sp, secondSize = 80.sp, firstDim = true),
         hasMiniPlayer = hasMiniPlayer,
         backLabel = backLabel,
         onBack = onBack,
@@ -102,8 +104,8 @@ internal fun StageLabScreen(
         Spacer(Modifier.height(14.dp))
         StageOutputCard(engineState.stageOutput, stageState)
         Spacer(Modifier.height(14.dp))
-        Footnote("Surround and Atmos tracks automatically route their discrete channels into the room.")
-        Footnote("Ear impulse measurements from the MIT Media Lab KEMAR dataset by Bill Gardner & Keith Martin.")
+        Footnote(stringResource(R.string.stage_surround_footnote))
+        Footnote(stringResource(R.string.stage_kemar_footnote))
     }
 
     if (showAddDialog) {
@@ -120,7 +122,7 @@ internal fun StageLabScreen(
 private fun StagePresetsCard(stage: State<StageSettings>) {
     val presetId by remember { derivedStateOf { stage.value.presetId } }
     LabCard(padding = 14.dp) {
-        LabSectionLabel("Rooms", Modifier.padding(horizontal = 6.dp))
+        LabSectionLabel(stringResource(R.string.stage_rooms_hdr), Modifier.padding(horizontal = 6.dp))
         LabChips(
             chips = StagePresets.All.map { LabChip(it.id, it.title) },
             selectedKey = presetId,
@@ -139,9 +141,9 @@ private fun StageRoomCard(stage: State<StageSettings>) {
     val levelDb by remember { derivedStateOf { stage.value.levelDb } }
 
     LabCard(padding = 14.dp) {
-        LabSectionLabel("Room", Modifier.padding(horizontal = 6.dp))
+        LabSectionLabel(stringResource(R.string.stage_room_hdr), Modifier.padding(horizontal = 6.dp))
         LabSegmented(
-            options = listOf("Soft", "Wood", "Concrete"),
+            options = listOf(stringResource(R.string.stage_wall_soft), stringResource(R.string.stage_wall_wood), stringResource(R.string.stage_wall_concrete)),
             selectedIndex = walls.ordinal,
             onSelect = { i -> AudioEngineManager.updateStage { it.copy(walls = StageWalls.entries[i], presetId = null) } },
             height = 42.dp,
@@ -149,21 +151,21 @@ private fun StageRoomCard(stage: State<StageSettings>) {
         Spacer(Modifier.height(10.dp))
         LabPanel {
             LabSlider(
-                "Size",
+                stringResource(R.string.stage_size),
                 "${box.width.roundToInt()} × ${box.depth.roundToInt()} m",
                 sizeVal,
                 { v -> AudioEngineManager.updateStage { it.copy(roomSize = v, presetId = null) } },
                 0f..1f,
             )
             LabSlider(
-                "Room sound",
+                stringResource(R.string.stage_room_sound),
                 "${(amount * 100).roundToInt()}%",
                 amount,
                 { v -> AudioEngineManager.updateStage { it.copy(roomAmount = v, presetId = null) } },
                 0f..1f,
             )
             LabSlider(
-                "Output level",
+                stringResource(R.string.stage_output_level),
                 dbText(levelDb),
                 levelDb,
                 { v -> AudioEngineManager.updateStage { it.copy(levelDb = (v * 2).roundToInt() / 2f) } },
@@ -184,41 +186,41 @@ private fun StageOutputCard(output: StageOutput, stage: State<StageSettings>) {
 
     val deviceLabel = output.name.ifBlank {
         when (output.kind) {
-            StageOutputKind.PHONE -> "Phone speaker"
-            StageOutputKind.WIRED -> "Wired headphones"
-            StageOutputKind.USB -> "USB audio"
-            StageOutputKind.BLUETOOTH -> "Bluetooth"
-            StageOutputKind.HDMI -> "TV or HDMI"
+            StageOutputKind.PHONE -> stringResource(R.string.stage_dev_phone)
+            StageOutputKind.WIRED -> stringResource(R.string.stage_dev_wired)
+            StageOutputKind.USB -> stringResource(R.string.stage_dev_usb)
+            StageOutputKind.BLUETOOTH -> stringResource(R.string.stage_dev_bt)
+            StageOutputKind.HDMI -> stringResource(R.string.stage_dev_hdmi)
         }
     }
 
     LabCard(padding = 14.dp) {
         Column(Modifier.padding(horizontal = 6.dp)) {
-            Text("Playing on", fontFamily = fontFamily, fontSize = 12.sp, color = LabColors.Secondary)
+            Text(stringResource(R.string.stage_playing_on), fontFamily = fontFamily, fontSize = 12.sp, color = LabColors.Secondary)
             Text(deviceLabel, fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = LabColors.Primary)
         }
         Spacer(Modifier.height(10.dp))
         LabSegmented(
-            options = listOf("Headphones", "Speaker"),
+            options = listOf(stringResource(R.string.stage_headphones), stringResource(R.string.stage_speaker)),
             selectedIndex = if (speaker) 1 else 0,
             onSelect = { i -> AudioEngineManager.setStageOutputKind(output.key, i == 1) },
             height = 42.dp,
         )
         if (chosen == null) {
-            Footnote("Detected automatically from the active device. Switch above if this device differs.")
+            Footnote(stringResource(R.string.stage_auto_detect_footnote))
         } else {
-            Footnote("Manual override saved for this output device.")
-            LabTextAction("Auto-detect") { AudioEngineManager.setStageOutputKind(output.key, null) }
+            Footnote(stringResource(R.string.stage_manual_override_footnote))
+            LabTextAction(stringResource(R.string.stage_auto_detect_btn)) { AudioEngineManager.setStageOutputKind(output.key, null) }
         }
         Spacer(Modifier.height(14.dp))
-        LabSectionLabel("On speakers", Modifier.padding(horizontal = 6.dp))
+        LabSectionLabel(stringResource(R.string.stage_on_speakers_hdr), Modifier.padding(horizontal = 6.dp))
         LabSegmented(
-            options = listOf("Off", "Plain stereo", "Keep 3D"),
+            options = listOf(stringResource(R.string.off), stringResource(R.string.stage_plain_stereo), stringResource(R.string.stage_keep_3d)),
             selectedIndex = onSpeakers.ordinal,
             onSelect = { i -> AudioEngineManager.updateStage { it.copy(onSpeakers = StageSpeakers.entries[i]) } },
             height = 42.dp,
         )
-        Footnote("Binaural 3D cues are tuned for two ears. On speakers, plain stereo keeps your layout as left and right plus room acoustics.")
+        Footnote(stringResource(R.string.stage_speakers_footnote))
     }
 }
 

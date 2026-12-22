@@ -340,7 +340,7 @@ fun LibraryScreen(
                             onMenuItemClick(
                                 LibraryMenuItem(
                                     id = "lm5",
-                                    title = "Liked Songs",
+                                    title = context.getString(R.string.ui_liked_songs),
                                     iconRes = R.drawable.ic_lib_songs,
                                 ),
                             )
@@ -358,7 +358,7 @@ fun LibraryScreen(
                             onMenuItemClick(
                                 LibraryMenuItem(
                                     id = "lm_cached",
-                                    title = "Downloaded & Cached",
+                                    title = context.getString(R.string.ui_downloaded_cached),
                                     iconRes = R.drawable.ic_settings_downloads,
                                 ),
                             )
@@ -376,7 +376,7 @@ fun LibraryScreen(
                                 onMenuItemClick(
                                     LibraryMenuItem(
                                         id = "lm_wrappers",
-                                        title = "Wrappers",
+                                        title = context.getString(R.string.library_wrappers),
                                         iconRes = R.drawable.ic_itune_waves,
                                     ),
                                 )
@@ -761,7 +761,7 @@ private fun LibraryTransferBanner(
 
         Column(modifier = Modifier.padding(horizontal = 22.dp)) {
             Text(
-                text = "Transfer & Import Music",
+                text = stringResource(R.string.library_transfer_import_title),
                 color = Color.White,
                 fontSize = 21.sp,
                 lineHeight = 25.sp,
@@ -770,7 +770,7 @@ private fun LibraryTransferBanner(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Import playlists from Spotify or backup files",
+                text = stringResource(R.string.library_transfer_import_subtitle),
                 color = Color(0xFF8E8E93),
                 fontSize = 13.5.sp,
                 maxLines = 1,
@@ -950,6 +950,13 @@ private fun LibraryMenuRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val displayTitle = when (item.id) {
+        "lm1" -> stringResource(R.string.ui_playlists)
+        "lm2" -> stringResource(R.string.ui_artists)
+        "lm3" -> stringResource(R.string.ui_albums)
+        "lm4" -> stringResource(R.string.ui_history)
+        else -> item.title
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -963,7 +970,7 @@ private fun LibraryMenuRow(
         // Icon color WHITE in dark mode as requested
         Icon(
             painter = painterResource(id = item.iconRes),
-            contentDescription = item.title,
+            contentDescription = displayTitle,
             tint = Color.White,
             modifier = Modifier.size(23.dp)
         )
@@ -971,7 +978,7 @@ private fun LibraryMenuRow(
         Spacer(modifier = Modifier.width(16.dp))
 
         Text(
-            text = item.title,
+            text = displayTitle,
             color = AppleTextPrimary,
             fontSize = 17.sp,
             fontWeight = FontWeight.Normal,
@@ -1059,13 +1066,13 @@ private fun LibraryWrappersMenuRow(
     ) {
         Icon(
             painter = painterResource(id = R.drawable.ic_itune_waves),
-            contentDescription = "Wrappers",
+            contentDescription = stringResource(R.string.library_wrappers),
             tint = Color.White,
             modifier = Modifier.size(22.dp),
         )
         Spacer(modifier = Modifier.width(17.dp))
         Text(
-            text = "Wrappers",
+            text = stringResource(R.string.library_wrappers),
             color = AppleTextPrimary,
             fontSize = 17.sp,
             fontWeight = FontWeight.Normal,

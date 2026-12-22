@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.darkxvenom.itune.R
 import com.darkxvenom.itune.audio.stage.StageSettings
 import com.darkxvenom.itune.audio.stage.StageSource
 import com.darkxvenom.itune.ui.settings.audiolab.LabColors
@@ -200,14 +202,14 @@ internal fun StageRoom(
             modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            RoomButton(Icons.Rounded.Refresh, "Reset view") {
+            RoomButton(Icons.Rounded.Refresh, stringResource(R.string.stage_reset_view_cd)) {
                 yaw = DefaultCameraYaw
                 pitch = DefaultCameraPitch
             }
-            RoomButton(Icons.Rounded.Add, "Add sound source", onAdd)
+            RoomButton(Icons.Rounded.Add, stringResource(R.string.stage_add_source_cd), onAdd)
         }
         Text(
-            "Drag a dot to move it · Two fingers to lift it · Drag room to orbit",
+            stringResource(R.string.stage_room_orbit_hint),
             fontFamily = LocalAppFontFamily.current,
             fontSize = 11.sp,
             lineHeight = 14.sp,

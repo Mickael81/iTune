@@ -234,7 +234,7 @@ fun DynamicIslandScreen(
                 ) {
                     // 1. Live Interactive Water-Bubble Notch Calibration Card
                     item(key = "di_preview_card") {
-                        IslandSectionColumn(title = "WATER-BUBBLE PREVIEW (TAP BUBBLE)") {
+                        IslandSectionColumn(title = stringResource(R.string.di_hdr_preview)) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -251,7 +251,7 @@ fun DynamicIslandScreen(
                                 Spacer(Modifier.height(10.dp))
 
                                 IslandBlackSegmentedSwitcher(
-                                    options = listOf("Portrait", "Landscape"),
+                                    options = listOf(stringResource(R.string.di_portrait), stringResource(R.string.di_landscape)),
                                     selectedIndex = orientationTab,
                                     onSelect = { idx ->
                                         haptics.play(Haptic.Tap)
@@ -269,16 +269,16 @@ fun DynamicIslandScreen(
 
                     // 2. Overlay Permission & Master Controls
                     item(key = "di_activation") {
-                        IslandSectionColumn(title = "OVERLAY & ACTIVATION") {
+                        IslandSectionColumn(title = stringResource(R.string.di_hdr_activation)) {
                             IslandActionRow(
                                 iconRes = R.drawable.ic_di_permission,
-                                title = "Display Over Other Apps",
+                                title = stringResource(R.string.di_display_over_apps),
                                 subtitle = if (hasOverlayPermission) {
-                                    "Overlay permission active • 0-lag GPU layer"
+                                    stringResource(R.string.di_perm_active_sub)
                                 } else {
-                                    "Required to render Dynamic Island outside iTune"
+                                    stringResource(R.string.di_perm_required_sub)
                                 },
-                                trailingValue = if (hasOverlayPermission) "Granted" else "Grant",
+                                trailingValue = if (hasOverlayPermission) stringResource(R.string.di_granted) else stringResource(R.string.di_grant),
                                 trailingAccent = if (hasOverlayPermission) Color(0xFF34C759) else Color(0xFFFF453A),
                                 onClick = {
                                     haptics.play(Haptic.Tap)
@@ -288,8 +288,8 @@ fun DynamicIslandScreen(
                             IslandInsetDivider()
                             IslandToggleRow(
                                 iconRes = R.drawable.ic_settings_dynamic_island,
-                                title = "Enable Dynamic Island",
-                                subtitle = "Show floating water-bubble player controller",
+                                title = stringResource(R.string.di_enable_island),
+                                subtitle = stringResource(R.string.di_enable_island_sub),
                                 checked = cfg.enabled && hasOverlayPermission,
                                 onCheckedChange = { wantEnable ->
                                     if (wantEnable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
@@ -304,8 +304,8 @@ fun DynamicIslandScreen(
                             IslandInsetDivider()
                             IslandToggleRow(
                                 iconRes = R.drawable.ic_di_outside_only,
-                                title = "Only Outside App",
-                                subtitle = "Hide inside iTune; appear automatically outside",
+                                title = stringResource(R.string.di_only_outside),
+                                subtitle = stringResource(R.string.di_only_outside_sub),
                                 checked = cfg.showOutsideAppOnly,
                                 onCheckedChange = { next ->
                                     haptics.play(if (next) Haptic.ToggleOn else Haptic.ToggleOff)
@@ -317,19 +317,19 @@ fun DynamicIslandScreen(
 
                     // 3. Position & Bubble Geometry Sliders
                     item(key = "di_geometry") {
-                        IslandSectionColumn(title = "POSITION & BUBBLE ADJUSTMENT") {
+                        IslandSectionColumn(title = stringResource(R.string.di_hdr_position)) {
                             val widthMode = when {
-                                curW <= 52 -> "Mini Dot ($curW dp)"
-                                curW < 115 -> "Compact ($curW dp)"
-                                else -> "Water Pill ($curW dp)"
+                                curW <= 52 -> stringResource(R.string.di_width_mini, curW)
+                                curW < 115 -> stringResource(R.string.di_width_compact, curW)
+                                else -> stringResource(R.string.di_width_pill, curW)
                             }
                             IslandSliderRow(
                                 iconRes = R.drawable.ic_di_position,
-                                title = "Horizontal Position (X)",
+                                title = stringResource(R.string.di_pos_x),
                                 valueLabel = when {
-                                    curX == 0 -> "Center (0 dp)"
-                                    curX > 0 -> "+$curX dp"
-                                    else -> "$curX dp"
+                                    curX == 0 -> stringResource(R.string.di_center_0dp)
+                                    curX > 0 -> stringResource(R.string.di_dp_pos_fmt, curX)
+                                    else -> stringResource(R.string.di_dp_fmt, curX)
                                 },
                                 value = curX.toFloat(),
                                 valueRange = -200f..200f,
@@ -343,8 +343,8 @@ fun DynamicIslandScreen(
                             IslandInsetDivider()
                             IslandSliderRow(
                                 iconRes = R.drawable.ic_di_position,
-                                title = "Vertical Position (Y)",
-                                valueLabel = "$curY dp",
+                                title = stringResource(R.string.di_pos_y),
+                                valueLabel = stringResource(R.string.di_dp_fmt, curY),
                                 value = curY.toFloat(),
                                 valueRange = -20f..200f,
                                 onValueChange = { v ->
@@ -357,7 +357,7 @@ fun DynamicIslandScreen(
                             IslandInsetDivider()
                             IslandSliderRow(
                                 iconRes = R.drawable.ic_di_size,
-                                title = "Island Width",
+                                title = stringResource(R.string.di_width),
                                 valueLabel = widthMode,
                                 value = curW.toFloat(),
                                 valueRange = 38f..280f,
@@ -371,8 +371,8 @@ fun DynamicIslandScreen(
                             IslandInsetDivider()
                             IslandSliderRow(
                                 iconRes = R.drawable.ic_di_size,
-                                title = "Island Height",
-                                valueLabel = "$curH dp",
+                                title = stringResource(R.string.di_height),
+                                valueLabel = stringResource(R.string.di_dp_fmt, curH),
                                 value = curH.toFloat(),
                                 valueRange = 22f..56f,
                                 onValueChange = { v ->
@@ -385,8 +385,8 @@ fun DynamicIslandScreen(
                             IslandInsetDivider()
                             IslandSliderRow(
                                 iconRes = R.drawable.ic_di_roundness,
-                                title = "Water-Bubble Curvature",
-                                valueLabel = "${cfg.bubbleCurvatureDp} dp",
+                                title = stringResource(R.string.di_curvature),
+                                valueLabel = stringResource(R.string.di_dp_fmt, cfg.bubbleCurvatureDp),
                                 value = cfg.bubbleCurvatureDp.toFloat(),
                                 valueRange = 18f..38f,
                                 onValueChange = { v ->
@@ -396,9 +396,9 @@ fun DynamicIslandScreen(
                             IslandInsetDivider()
                             IslandActionRow(
                                 iconRes = R.drawable.ic_di_reset,
-                                title = "Reset Position & Size",
-                                subtitle = "Restore default camera notch alignment",
-                                trailingValue = "Reset",
+                                title = stringResource(R.string.di_reset_pos),
+                                subtitle = stringResource(R.string.di_reset_pos_sub),
+                                trailingValue = stringResource(R.string.ui_reset),
                                 onClick = {
                                     haptics.play(Haptic.Tap)
                                     DynamicIslandStore.resetGeometry(context, isLandscapeTab)
@@ -410,11 +410,11 @@ fun DynamicIslandScreen(
 
                     // 4. Water-Drop Cloth Physics & Visual Effects
                     item(key = "di_water_physics") {
-                        IslandSectionColumn(title = "WATER-DROP & CLOTH PHYSICS") {
+                        IslandSectionColumn(title = stringResource(R.string.di_hdr_physics)) {
                             IslandToggleRow(
                                 iconRes = R.drawable.ic_di_water_drop,
-                                title = "Water-Drop Ripple & Morph",
-                                subtitle = "Fluid cloth stretch & double ripple wave",
+                                title = stringResource(R.string.di_water_morph),
+                                subtitle = stringResource(R.string.di_water_morph_sub),
                                 checked = cfg.waterDropEffect,
                                 onCheckedChange = { next ->
                                     haptics.play(if (next) Haptic.ToggleOn else Haptic.ToggleOff)
@@ -424,8 +424,8 @@ fun DynamicIslandScreen(
                             IslandInsetDivider()
                             IslandSliderRow(
                                 iconRes = R.drawable.ic_di_elasticity,
-                                title = "Cloth Spring Elasticity",
-                                valueLabel = "${"%.1f".format(cfg.bubbleElasticity)}x",
+                                title = stringResource(R.string.di_cloth_elasticity),
+                                valueLabel = stringResource(R.string.di_elasticity_fmt, "%.1f".format(cfg.bubbleElasticity)),
                                 value = cfg.bubbleElasticity,
                                 valueRange = 0.6f..1.4f,
                                 onValueChange = { v ->
@@ -436,8 +436,8 @@ fun DynamicIslandScreen(
                             IslandInsetDivider()
                             IslandToggleRow(
                                 iconRes = R.drawable.ic_di_sheen,
-                                title = "Liquid Glass Bubble Sheen",
-                                subtitle = "Top specular reflection & soft glass rim",
+                                title = stringResource(R.string.di_glass_sheen),
+                                subtitle = stringResource(R.string.di_glass_sheen_sub),
                                 checked = cfg.liquidSheen,
                                 onCheckedChange = { next ->
                                     haptics.play(if (next) Haptic.ToggleOn else Haptic.ToggleOff)
@@ -447,8 +447,8 @@ fun DynamicIslandScreen(
                             IslandInsetDivider()
                             IslandToggleRow(
                                 iconRes = R.drawable.ic_di_visualizer,
-                                title = "Live Audio Visualizer",
-                                subtitle = "Synced glowing spectrum bars in pill & player",
+                                title = stringResource(R.string.di_live_visualizer),
+                                subtitle = stringResource(R.string.di_live_visualizer_sub),
                                 checked = cfg.showVisualizer,
                                 onCheckedChange = { next ->
                                     haptics.play(if (next) Haptic.ToggleOn else Haptic.ToggleOff)
@@ -458,8 +458,8 @@ fun DynamicIslandScreen(
                             IslandInsetDivider()
                             IslandToggleRow(
                                 iconRes = R.drawable.ic_di_spin,
-                                title = "Rotating Vinyl Artwork",
-                                subtitle = "Spin circular album art during playback",
+                                title = stringResource(R.string.di_rotating_vinyl),
+                                subtitle = stringResource(R.string.di_rotating_vinyl_sub),
                                 checked = cfg.rotatingArtwork,
                                 onCheckedChange = { next ->
                                     haptics.play(if (next) Haptic.ToggleOn else Haptic.ToggleOff)
@@ -469,9 +469,9 @@ fun DynamicIslandScreen(
                             IslandInsetDivider()
                             IslandActionRow(
                                 iconRes = R.drawable.ic_di_wave_seek,
-                                title = "Seekbar Style",
-                                subtitle = "Progress bar look inside expanded bubble",
-                                trailingValue = if (cfg.capsuleSeekStyle) "Apple Capsule" else "Squiggly Wave",
+                                title = stringResource(R.string.di_seekbar_style),
+                                subtitle = stringResource(R.string.di_seekbar_style_sub),
+                                trailingValue = if (cfg.capsuleSeekStyle) stringResource(R.string.di_seek_capsule) else stringResource(R.string.di_seek_squiggly),
                                 onClick = {
                                     haptics.play(Haptic.Tap)
                                     DynamicIslandStore.update(context) { it.copy(capsuleSeekStyle = !it.capsuleSeekStyle) }
@@ -485,11 +485,11 @@ fun DynamicIslandScreen(
                         val autoCollapseOptions = listOf(4, 6, 10, 0)
                         val pauseTimeoutOptions = listOf(0, 30, 60, 120, 180)
 
-                        IslandSectionColumn(title = "BEHAVIOR & CUSTOM COLORS") {
+                        IslandSectionColumn(title = stringResource(R.string.di_hdr_behavior)) {
                             IslandToggleRow(
                                 iconRes = R.drawable.ic_di_colors,
-                                title = "Adaptive Album Glow",
-                                subtitle = "Tint water bubble & spectrum from cover art",
+                                title = stringResource(R.string.di_adaptive_glow),
+                                subtitle = stringResource(R.string.di_adaptive_glow_sub),
                                 checked = cfg.adaptiveAlbumTint,
                                 onCheckedChange = { next ->
                                     haptics.play(if (next) Haptic.ToggleOn else Haptic.ToggleOff)
@@ -499,8 +499,8 @@ fun DynamicIslandScreen(
                             IslandInsetDivider()
                             IslandToggleRow(
                                 iconRes = R.drawable.ic_di_tap_behavior,
-                                title = "Tap Pill Opens iTune",
-                                subtitle = if (cfg.tapOpensApp) "Single tap opens app directly" else "Single tap blooms Water-Bubble player",
+                                title = stringResource(R.string.di_tap_opens_app),
+                                subtitle = if (cfg.tapOpensApp) stringResource(R.string.di_tap_opens_on_sub) else stringResource(R.string.di_tap_opens_off_sub),
                                 checked = cfg.tapOpensApp,
                                 onCheckedChange = { next ->
                                     haptics.play(if (next) Haptic.ToggleOn else Haptic.ToggleOff)
@@ -510,9 +510,9 @@ fun DynamicIslandScreen(
                             IslandInsetDivider()
                             IslandActionRow(
                                 iconRes = R.drawable.ic_di_timer,
-                                title = "Auto-Collapse After",
-                                subtitle = "Return expanded bubble to notch automatically",
-                                trailingValue = if (cfg.autoCollapseSec == 0) "Never" else "${cfg.autoCollapseSec} sec",
+                                title = stringResource(R.string.di_auto_collapse),
+                                subtitle = stringResource(R.string.di_auto_collapse_sub),
+                                trailingValue = if (cfg.autoCollapseSec == 0) stringResource(R.string.di_never) else stringResource(R.string.di_sec_fmt, cfg.autoCollapseSec),
                                 onClick = {
                                     haptics.play(Haptic.Tap)
                                     val idx = autoCollapseOptions.indexOf(cfg.autoCollapseSec)
@@ -523,15 +523,15 @@ fun DynamicIslandScreen(
                             IslandInsetDivider()
                             IslandActionRow(
                                 iconRes = R.drawable.ic_di_timer,
-                                title = "Auto-Hide Dynamic Island After Pause",
-                                subtitle = "Hides the island after playback has been paused",
+                                title = stringResource(R.string.di_auto_hide_pause),
+                                subtitle = stringResource(R.string.di_auto_hide_pause_sub),
                                 trailingValue = when (cfg.pauseKeepSec) {
-                                    0 -> "Immediate"
-                                    30 -> "30 sec"
-                                    60 -> "1 min (Default)"
-                                    120 -> "2 min"
-                                    180 -> "3 min"
-                                    else -> "${cfg.pauseKeepSec} sec"
+                                    0 -> stringResource(R.string.di_immediate)
+                                    30 -> stringResource(R.string.di_sec_fmt, 30)
+                                    60 -> stringResource(R.string.di_1min_default)
+                                    120 -> stringResource(R.string.di_min_fmt, 2)
+                                    180 -> stringResource(R.string.di_min_fmt, 3)
+                                    else -> stringResource(R.string.di_sec_fmt, cfg.pauseKeepSec)
                                 },
                                 onClick = {
                                     haptics.play(Haptic.Tap)
@@ -546,7 +546,7 @@ fun DynamicIslandScreen(
                             )
                             IslandInsetDivider()
                             IslandColorPaletteRow(
-                                title = "Bubble Surface Color",
+                                title = stringResource(R.string.di_bubble_surface_color),
                                 selectedColor = cfg.bgColor,
                                 swatches = listOf(
                                     AndroidColor.BLACK,
@@ -562,7 +562,7 @@ fun DynamicIslandScreen(
                             )
                             IslandInsetDivider()
                             IslandColorPaletteRow(
-                                title = "Accent & Spectrum Color",
+                                title = stringResource(R.string.di_accent_spectrum_color),
                                 selectedColor = cfg.accentColor,
                                 swatches = listOf(
                                     AndroidColor.WHITE,
@@ -930,7 +930,7 @@ private fun InteractiveWaterBubblePreview(
         }
 
         Text(
-            text = if (isExpanded) "Tap bubble to collapse" else "Tap bubble to test water-drop bloom",
+            text = if (isExpanded) stringResource(R.string.di_tap_collapse_hint) else stringResource(R.string.di_tap_bloom_hint),
             color = Color.White.copy(alpha = 0.42f),
             fontSize = 11.sp,
             modifier = Modifier

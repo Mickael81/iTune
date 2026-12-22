@@ -81,6 +81,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -126,18 +127,20 @@ enum class EnginePopupPage {
     PIPELINE,
 }
 
+@Composable
 internal fun audioEnginePageTitle(page: EnginePopupPage): String = when (page) {
-    EnginePopupPage.MAIN -> "Audio Engine"
-    EnginePopupPage.DOLBY_ATMOS -> "Dolby Atmos"
-    EnginePopupPage.EIGHT_D -> "8D Spatial Orbit"
-    EnginePopupPage.SPATIAL -> "Spatial Audio"
-    EnginePopupPage.EQUALIZER -> "Equalizer"
-    EnginePopupPage.DJ_CONSOLE -> "DJ Studio Console"
-    EnginePopupPage.NORMALIZATION -> "Audio Normalization"
-    EnginePopupPage.BIT_PERFECT -> "USB Bit-Perfect DAC"
-    EnginePopupPage.PIPELINE -> "Signal Pipeline"
+    EnginePopupPage.MAIN -> stringResource(R.string.eng_title_main)
+    EnginePopupPage.DOLBY_ATMOS -> stringResource(R.string.lab_dolby_atmos)
+    EnginePopupPage.EIGHT_D -> stringResource(R.string.eng_title_8d)
+    EnginePopupPage.SPATIAL -> stringResource(R.string.lab_spatial_audio)
+    EnginePopupPage.EQUALIZER -> stringResource(R.string.lab_tile_eq)
+    EnginePopupPage.DJ_CONSOLE -> stringResource(R.string.fx_dj_console_title)
+    EnginePopupPage.NORMALIZATION -> stringResource(R.string.eng_title_norm)
+    EnginePopupPage.BIT_PERFECT -> stringResource(R.string.eng_title_bitperfect)
+    EnginePopupPage.PIPELINE -> stringResource(R.string.lab_signal_pipeline)
 }
 
+@Composable
 internal fun audioEnginePageSubtitle(
     page: EnginePopupPage,
     state: AudioEngineUiState,
@@ -146,26 +149,26 @@ internal fun audioEnginePageSubtitle(
     trackTitle: String?,
 ): String = when (page) {
     EnginePopupPage.MAIN -> if (state.bypassAllEffects) {
-        "Pure Audio Bypass Active"
+        stringResource(R.string.eng_pure_bypass_active)
     } else {
         "${state.pillBadge.text} • $outputName"
     }
     EnginePopupPage.DOLBY_ATMOS -> if (state.dolbyAtmosEnabled) {
-        if (state.dolbyWidthWide) "Wide Virtual Atmos • Active" else "Balanced Atmos • Active"
+        stringResource(if (state.dolbyWidthWide) R.string.eng_wide_atmos_active else R.string.eng_bal_atmos_active)
     } else {
-        "Disabled"
+        stringResource(R.string.sources_disabled)
     }
-    EnginePopupPage.EIGHT_D -> if (state.eightDAudioEnabled) "${state.eightDAudioLevel}D 360° Orbit Active" else "Disabled"
-    EnginePopupPage.SPATIAL -> if (state.spatialAudioEnabled) "${"%.1f".format(state.spatialWidth)}x Soundstage" else "Disabled"
-    EnginePopupPage.EQUALIZER -> if (state.eqEnabled) "Preset: ${state.eqPreset}" else "Disabled (Flat)"
-    EnginePopupPage.DJ_CONSOLE -> if (state.djEnabled) "Live PCM DSP Studio Active" else "Turned Off"
+    EnginePopupPage.EIGHT_D -> if (state.eightDAudioEnabled) stringResource(R.string.eng_8d_orbit_active, state.eightDAudioLevel) else stringResource(R.string.sources_disabled)
+    EnginePopupPage.SPATIAL -> if (state.spatialAudioEnabled) stringResource(R.string.eng_soundstage_fmt, "%.1f".format(state.spatialWidth)) else stringResource(R.string.sources_disabled)
+    EnginePopupPage.EQUALIZER -> if (state.eqEnabled) stringResource(R.string.eng_eq_preset_fmt, state.eqPreset) else stringResource(R.string.eq_disabled_flat)
+    EnginePopupPage.DJ_CONSOLE -> if (state.djEnabled) stringResource(R.string.eng_dj_live_active) else stringResource(R.string.eng_turned_off)
     EnginePopupPage.NORMALIZATION -> if (state.normalizationEnabled) {
         "${state.normalizationProfile.label} (${state.normalizationProfile.targetLufs.toInt()} LUFS)"
     } else {
-        "Disabled"
+        stringResource(R.string.sources_disabled)
     }
-    EnginePopupPage.BIT_PERFECT -> if (bitPerfectActive) "Bit-Exact Hardware Path" else "API 34+ USB DAC"
-    EnginePopupPage.PIPELINE -> "${trackTitle ?: "Ready"} -> $outputName"
+    EnginePopupPage.BIT_PERFECT -> stringResource(if (bitPerfectActive) R.string.eng_bit_exact_path else R.string.eng_api34_dac)
+    EnginePopupPage.PIPELINE -> stringResource(R.string.eng_pipeline_sub_fmt, trackTitle ?: stringResource(R.string.output_ready), outputName)
 }
 
 /**
@@ -209,7 +212,7 @@ fun AppleAudioEnginePopup(
     val headerSubtitle = audioEnginePageSubtitle(
         page = activePage,
         state = state,
-        outputName = outputState.activeDevice?.name ?: "Phone Speaker",
+        outputName = outputState.activeDevice?.name ?: stringResource(R.string.settings_phone_speaker),
         bitPerfectActive = outputState.bitPerfectActive,
         trackTitle = track?.title,
     )
@@ -292,7 +295,7 @@ fun AppleAudioEnginePopup(
                 EnginePopupPage.MAIN -> MainAudioEngineList(
                     state = state,
                     bitPerfectActive = outputState.bitPerfectActive,
-                    activeOutputName = outputState.activeDevice?.name ?: "Phone Speaker",
+                    activeOutputName = outputState.activeDevice?.name ?: stringResource(R.string.settings_phone_speaker),
                     onOpenPage = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         activePage = it
@@ -345,7 +348,7 @@ internal fun AudioEngineSubpageContent(
         EnginePopupPage.PIPELINE, EnginePopupPage.MAIN -> SignalPipelinePage(
             track = track,
             state = state,
-            deviceName = outputState.activeDevice?.name ?: "Phone Speaker",
+            deviceName = outputState.activeDevice?.name ?: stringResource(R.string.settings_phone_speaker),
             sampleRate = outputState.activeDevice?.sampleRateLabel ?: "48 kHz",
             onUpgradeQuality = {
                 onDismiss()
@@ -372,15 +375,15 @@ private fun MainAudioEngineList(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        EngineSectionLabel("SOUND EFFECTS & EQUALIZER", "Tap title for options")
+        EngineSectionLabel(stringResource(R.string.eng_sec_fx_eq), stringResource(R.string.eng_tap_options_hint))
 
         EngineToggleCardRow(
             iconRes = R.drawable.ic_dolby_atmos,
-            title = "Dolby Atmos",
+            title = stringResource(R.string.lab_dolby_atmos),
             subtitle = if (state.dolbyAtmosEnabled && !effectsDisabled) {
-                if (state.dolbyWidthWide) "Spatial Atmos Wide Stage active" else "Atmos Surround active"
+                stringResource(if (state.dolbyWidthWide) R.string.eng_dolby_wide_row_sub else R.string.eng_dolby_bal_row_sub)
             } else {
-                "Off • Tap title to configure Atmos"
+                stringResource(R.string.eng_dolby_off_sub)
             },
             checked = state.dolbyAtmosEnabled && !effectsDisabled,
             switchEnabled = !effectsDisabled,
@@ -393,11 +396,11 @@ private fun MainAudioEngineList(
 
         EngineToggleCardRow(
             iconRes = R.drawable.ic_fx_8d,
-            title = "8D Audio",
+            title = stringResource(R.string.fx_8d_title),
             subtitle = if (state.eightDAudioEnabled && !effectsDisabled) {
-                "${state.eightDAudioLevel}D 360° binaural orbit active"
+                stringResource(R.string.eng_8d_row_on_sub, state.eightDAudioLevel)
             } else {
-                "Off • Orbital ITD & head-shadow"
+                stringResource(R.string.eng_8d_row_off_sub)
             },
             checked = state.eightDAudioEnabled && !effectsDisabled,
             switchEnabled = !effectsDisabled,
@@ -410,11 +413,11 @@ private fun MainAudioEngineList(
 
         EngineToggleCardRow(
             iconRes = R.drawable.ic_fx_spatial,
-            title = "Spatial Audio",
+            title = stringResource(R.string.lab_spatial_audio),
             subtitle = if (state.spatialAudioEnabled && !effectsDisabled) {
-                "${"%.1f".format(state.spatialWidth)}x stereo soundstage"
+                stringResource(R.string.eng_spatial_row_on_sub, "%.1f".format(state.spatialWidth))
             } else {
-                "Off • Mid/Side width + crossfeed"
+                stringResource(R.string.eng_spatial_row_off_sub)
             },
             checked = state.spatialAudioEnabled && !effectsDisabled,
             switchEnabled = !effectsDisabled,
@@ -427,11 +430,11 @@ private fun MainAudioEngineList(
 
         EngineToggleCardRow(
             iconRes = R.drawable.ic_settings_equalizer,
-            title = "Equalizer",
+            title = stringResource(R.string.lab_tile_eq),
             subtitle = if (state.eqEnabled && !effectsDisabled) {
-                "${state.eqPreset} • Dots & Seekbar EQ"
+                stringResource(R.string.eng_eq_row_on_sub, state.eqPreset)
             } else {
-                "Off • 5-band Dot Curve + Sliders"
+                stringResource(R.string.eng_eq_row_off_sub)
             },
             checked = state.eqEnabled && !effectsDisabled,
             switchEnabled = !effectsDisabled,
@@ -444,13 +447,13 @@ private fun MainAudioEngineList(
 
         EngineToggleCardRow(
             iconRes = R.drawable.ic_fx_low_pass,
-            title = "Low-Pass Filtering",
+            title = stringResource(R.string.fx_lp_title),
             subtitle = if (state.lowPassFilterActive && !effectsDisabled) {
-                "Active on hook line (11s) • Bass filter"
+                stringResource(R.string.eng_lp_row_live_sub)
             } else if (state.lowPassFilterEnabled && !effectsDisabled) {
-                "On • Scanning lyrics for repeated hook line"
+                stringResource(R.string.eng_lp_row_armed_sub)
             } else {
-                "Off • Auto-applies low-pass filter on chorus hook"
+                stringResource(R.string.eng_lp_row_off_sub)
             },
             checked = state.lowPassFilterEnabled && !effectsDisabled,
             switchEnabled = !effectsDisabled,
@@ -465,19 +468,23 @@ private fun MainAudioEngineList(
             },
         )
 
+        val boostTag = stringResource(R.string.fx_slider_boost)
+        val echoTag = stringResource(R.string.eng_dj_tab_echo)
+        val filterTag = stringResource(R.string.ui_filter)
+        val djFallback = stringResource(R.string.eng_dj_row_fallback)
         EngineToggleCardRow(
             iconRes = R.drawable.ic_dj_console,
-            title = "DJ Studio Panel",
+            title = stringResource(R.string.eng_dj_panel_title),
             subtitle = if (state.djEnabled && !effectsDisabled) {
                 buildString {
-                    if (state.djBoostEnabled) append("${state.djBoostPercent}% Boost • ")
-                    if (state.echoEnabled) append("Echo • ")
-                    if (abs(state.filterSweep) > 0.02f) append("Filter • ")
+                    if (state.djBoostEnabled) append("${state.djBoostPercent}% $boostTag • ")
+                    if (state.echoEnabled) append("$echoTag • ")
+                    if (abs(state.filterSweep) > 0.02f) append("$filterTag • ")
                     if (state.tempoSpeed != 1f) append("${"%.2f".format(state.tempoSpeed)}x")
-                    if (isEmpty()) append("Live DSP Console active")
+                    if (isEmpty()) append(djFallback)
                 }
             } else {
-                "Off • Echo, Filter, Flanger, Deck, Boost"
+                stringResource(R.string.eng_dj_row_off_sub)
             },
             checked = state.djEnabled && !effectsDisabled,
             switchEnabled = !effectsDisabled,
@@ -489,15 +496,15 @@ private fun MainAudioEngineList(
         )
 
         Spacer(Modifier.height(2.dp))
-        EngineSectionLabel("LOUDNESS & PURE OUTPUT", null)
+        EngineSectionLabel(stringResource(R.string.eng_sec_loudness_pure), null)
 
         EngineToggleCardRow(
             iconRes = R.drawable.ic_fx_normalization,
-            title = "Audio Normalization",
+            title = stringResource(R.string.eng_title_norm),
             subtitle = if (state.normalizationEnabled && !effectsDisabled) {
                 "${state.normalizationProfile.label} (${state.normalizationProfile.targetLufs.toInt()} LUFS)"
             } else {
-                "Off • Sound Check loudness target"
+                stringResource(R.string.eng_norm_row_off_sub)
             },
             checked = state.normalizationEnabled && !effectsDisabled,
             switchEnabled = !effectsDisabled,
@@ -510,13 +517,13 @@ private fun MainAudioEngineList(
 
         EngineToggleCardRow(
             iconRes = R.drawable.ic_output_bit_perfect,
-            title = "USB Bit-Perfect DAC",
+            title = stringResource(R.string.eng_title_bitperfect),
             subtitle = if (bitPerfectActive) {
-                "Hardware bit-exact lock active"
+                stringResource(R.string.eng_usb_row_lock_sub)
             } else if (state.bitPerfectEnabled) {
-                "Armed for USB DAC • Direct PCM"
+                stringResource(R.string.eng_usb_row_armed_sub)
             } else {
-                "Off • Bypass Android resampler on USB"
+                stringResource(R.string.eng_usb_row_off_sub)
             },
             checked = state.bitPerfectEnabled,
             switchEnabled = true,
@@ -529,12 +536,10 @@ private fun MainAudioEngineList(
 
         EngineToggleCardRow(
             iconRes = R.drawable.ic_fx_bypass,
-            title = "Pure Audio Bypass",
-            subtitle = if (state.bypassAllEffects) {
-                "Active • All DSP locked for untouched source"
-            } else {
-                "Off • Allow active DSP effects"
-            },
+            title = stringResource(R.string.pass_bypass_title),
+            subtitle = stringResource(
+                if (state.bypassAllEffects) R.string.eng_bypass_row_on_sub else R.string.eng_bypass_row_off_sub,
+            ),
             checked = state.bypassAllEffects,
             switchEnabled = true,
             onCardClick = {
@@ -549,7 +554,7 @@ private fun MainAudioEngineList(
 
         EngineActionCardRow(
             iconRes = R.drawable.ic_output_pipeline,
-            title = "Signal Pipeline",
+            title = stringResource(R.string.lab_signal_pipeline),
             subtitle = "${state.pillBadge.text} -> $activeOutputName",
             onClick = { onOpenPage(EnginePopupPage.PIPELINE) },
         )
@@ -573,12 +578,10 @@ private fun DolbyAtmosOptionsPage(
     ) {
         EngineSwitchBannerCard(
             iconRes = R.drawable.ic_dolby_atmos,
-            title = "Dolby Atmos",
-            subtitle = if (state.dolbyAtmosEnabled) {
-                "Updates player pill & enables multi-channel spatializer"
-            } else {
-                "Enable for spatial Atmos stage & pill badge"
-            },
+            title = stringResource(R.string.lab_dolby_atmos),
+            subtitle = stringResource(
+                if (state.dolbyAtmosEnabled) R.string.eng_dolby_on_sub else R.string.eng_dolby_off_toggle_sub,
+            ),
             checked = state.dolbyAtmosEnabled,
             onCheckedChange = {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -595,14 +598,20 @@ private fun DolbyAtmosOptionsPage(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            EngineSectionLabel("ATMOS PROCESSING", null)
-            EngineKeyValueRow("Decoder Hardware", if (state.dolbyHardwareSupported) "EAC3-JOC Supported" else "Virtual Atmos Spatializer")
-            EngineKeyValueRow("Soundstage Mode", if (state.dolbyWidthWide) "Wide Concert (2.75x)" else "Studio Balanced (2.25x)")
+            EngineSectionLabel(stringResource(R.string.eng_sec_atmos_proc), null)
+            EngineKeyValueRow(
+                stringResource(R.string.eng_decoder_hw),
+                stringResource(if (state.dolbyHardwareSupported) R.string.eng_eac3_supported else R.string.eng_virtual_atmos),
+            )
+            EngineKeyValueRow(
+                stringResource(R.string.eng_soundstage_mode),
+                stringResource(if (state.dolbyWidthWide) R.string.eng_wide_275 else R.string.eng_bal_225),
+            )
 
             Spacer(Modifier.height(2.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 EngineBlackChoiceChip(
-                    label = "Balanced 2.25x",
+                    label = stringResource(R.string.fx_chip_bal_225),
                     selected = !state.dolbyWidthWide,
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -611,7 +620,7 @@ private fun DolbyAtmosOptionsPage(
                     modifier = Modifier.weight(1f),
                 )
                 EngineBlackChoiceChip(
-                    label = "Wide Stage 2.75x",
+                    label = stringResource(R.string.fx_chip_wide_275),
                     selected = state.dolbyWidthWide,
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -623,7 +632,7 @@ private fun DolbyAtmosOptionsPage(
         }
 
         EngineBlackPillButton(
-            label = "Open System Dolby / Audio Effects Panel",
+            label = stringResource(R.string.eng_open_dolby_panel),
             onClick = {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 if (!onOpenSystemDolby()) {
@@ -646,8 +655,8 @@ private fun EightDOptionsPage(state: AudioEngineUiState) {
     ) {
         EngineSwitchBannerCard(
             iconRes = R.drawable.ic_fx_8d,
-            title = "8D Audio (360° Binaural)",
-            subtitle = if (state.eightDAudioEnabled) "${state.eightDAudioLevel}D orbit with ITD + HRTF filter" else "Best experienced with earbuds or headphones",
+            title = stringResource(R.string.eng_8d_toggle_title),
+            subtitle = if (state.eightDAudioEnabled) stringResource(R.string.eng_8d_toggle_on_sub, state.eightDAudioLevel) else stringResource(R.string.eng_8d_toggle_off_sub),
             checked = state.eightDAudioEnabled,
             onCheckedChange = {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -682,13 +691,15 @@ private fun EightDOptionsPage(state: AudioEngineUiState) {
                 )
             }
             Text(
-                text = when {
-                    state.eightDAudioLevel <= 3 -> "Gentle ambient rotation (~25s per circle)"
-                    state.eightDAudioLevel <= 7 -> "Smooth mid-tempo rotation (~14s per circle)"
-                    state.eightDAudioLevel == 8 -> "Classic 8D binaural orbit (~9s per circle)"
-                    state.eightDAudioLevel <= 12 -> "Dynamic fast surround (~6s per circle)"
-                    else -> "Maximum 360° speed & separation (~3.5s per circle)"
-                },
+                text = stringResource(
+                    when {
+                        state.eightDAudioLevel <= 3 -> R.string.eng_8d_desc_3
+                        state.eightDAudioLevel <= 7 -> R.string.eng_8d_desc_7
+                        state.eightDAudioLevel == 8 -> R.string.eng_8d_desc_8
+                        state.eightDAudioLevel <= 12 -> R.string.eng_8d_desc_12
+                        else -> R.string.eng_8d_desc_max
+                    },
+                ),
                 color = Color.White.copy(alpha = 0.58f),
                 fontSize = 11.5.sp,
                 modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
@@ -739,8 +750,8 @@ private fun SpatialAudioOptionsPage(state: AudioEngineUiState) {
     ) {
         EngineSwitchBannerCard(
             iconRes = R.drawable.ic_fx_spatial,
-            title = "Spatial Audio",
-            subtitle = "Mid/Side stereo expansion & natural pinna crossfeed",
+            title = stringResource(R.string.lab_spatial_audio),
+            subtitle = stringResource(R.string.eng_spatial_sub),
             checked = state.spatialAudioEnabled,
             onCheckedChange = {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -805,12 +816,12 @@ private fun EqualizerOptionsPage(state: AudioEngineUiState) {
     ) {
         EngineSwitchBannerCard(
             iconRes = R.drawable.ic_settings_equalizer,
-            title = "Equalizer",
+            title = stringResource(R.string.lab_tile_eq),
             subtitle = if (state.eqEnabled) {
-                val hwNote = if (state.eqHardwareAttached) "Hardware DSP linked" else "Active on playback session"
+                val hwNote = stringResource(if (state.eqHardwareAttached) R.string.eng_eq_hw_linked else R.string.eng_eq_sess_active)
                 "${state.eqPreset} • $hwNote"
             } else {
-                "Enable to shape 5-band frequency response"
+                stringResource(R.string.eng_eq_off_toggle_sub)
             },
             checked = state.eqEnabled,
             onCheckedChange = {
@@ -821,7 +832,11 @@ private fun EqualizerOptionsPage(state: AudioEngineUiState) {
 
         // Apple-styled black segmented mode switcher: Both / Dot Curve / Seekbars
         EngineBlackSegmentedBar(
-            labels = listOf("Both", "Dot Curve", "Seekbars"),
+            labels = listOf(
+                stringResource(R.string.eng_eq_tab_both),
+                stringResource(R.string.eng_eq_tab_dots),
+                stringResource(R.string.eng_eq_tab_seekbars),
+            ),
             selectedIndex = viewMode,
             onSelect = {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -854,7 +869,7 @@ private fun EqualizerOptionsPage(state: AudioEngineUiState) {
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                EngineSectionLabel("FREQUENCY BAND FADERS", "dB")
+                EngineSectionLabel(stringResource(R.string.eq_band_faders_hdr), "dB")
                 state.eqBandsMb.forEachIndexed { index, levelMb ->
                     val hz = state.eqFrequenciesHz.getOrNull(index) ?: 0
                     val label = if (hz >= 1000) "${hz / 1000} kHz" else "${hz} Hz"
@@ -902,7 +917,7 @@ private fun EqualizerOptionsPage(state: AudioEngineUiState) {
                 .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
                 .padding(12.dp),
         ) {
-            EngineSectionLabel("APPLE & AIRBEATS PRESETS", state.eqPreset)
+            EngineSectionLabel(stringResource(R.string.eng_presets_hdr_brand), state.eqPreset)
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier
@@ -969,7 +984,7 @@ private fun EqualizerDotCurveCard(
                 val db = bandsMb[activeBandIdx] / 100f
                 "%+.1f dB".format(db)
             } else {
-                "Drag any dot"
+                stringResource(R.string.eq_drag_any_dot)
             }
             Text(statusText, color = if (enabled) EngineActiveGreen else Color.White.copy(alpha = 0.55f), fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
         }
@@ -1141,8 +1156,8 @@ private fun DjConsoleOptionsPage(
     ) {
         EngineSwitchBannerCard(
             iconRes = R.drawable.ic_dj_console,
-            title = "Studio DJ Engine",
-            subtitle = if (state.djEnabled) "Live O(1) PCM DSP + 200% Amplifier" else "Enable to process Echo, Filter, Flanger & Deck",
+            title = stringResource(R.string.eng_studio_dj_engine),
+            subtitle = stringResource(if (state.djEnabled) R.string.eng_dj_engine_on_sub else R.string.eng_dj_engine_off_sub),
             checked = state.djEnabled,
             onCheckedChange = {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -1151,7 +1166,12 @@ private fun DjConsoleOptionsPage(
         )
 
         EngineBlackSegmentedBar(
-            labels = listOf("Master", "Echo", "Mixer", "Deck"),
+            labels = listOf(
+                stringResource(R.string.eng_dj_tab_master),
+                stringResource(R.string.eng_dj_tab_echo),
+                stringResource(R.string.eng_dj_tab_mixer),
+                stringResource(R.string.eng_dj_tab_deck),
+            ),
             selectedIndex = selectedTab,
             onSelect = {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -1181,9 +1201,9 @@ private fun DjMasterTab(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            DjEnergyDialCard("BASS", vizStats.bassDb, vizStats.bass, vizStats.isBassPeak, Modifier.weight(1f))
-            DjEnergyDialCard("MID", vizStats.midDb, vizStats.mid, false, Modifier.weight(1f))
-            DjEnergyDialCard("TREBLE", vizStats.trebleDb, vizStats.treble, false, Modifier.weight(1f))
+            DjEnergyDialCard(stringResource(R.string.fx_meter_bass), vizStats.bassDb, vizStats.bass, vizStats.isBassPeak, Modifier.weight(1f))
+            DjEnergyDialCard(stringResource(R.string.fx_meter_mid), vizStats.midDb, vizStats.mid, false, Modifier.weight(1f))
+            DjEnergyDialCard(stringResource(R.string.fx_meter_treble), vizStats.trebleDb, vizStats.treble, false, Modifier.weight(1f))
         }
 
         // 200% Master Digital Amplifier Card
@@ -1240,7 +1260,7 @@ private fun DjMasterTab(
                 .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
                 .padding(12.dp),
         ) {
-            EngineSectionLabel("INSTANT 1-TAP DJ PRESETS", null)
+            EngineSectionLabel(stringResource(R.string.eng_dj_instant_presets), null)
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier
@@ -1328,18 +1348,22 @@ private fun DjEchoTab(state: AudioEngineUiState) {
             AppleGlassSwitch(checked = state.echoPingPong, onCheckedChange = AudioEngineManager::setEchoPingPong)
         }
 
-        LabeledCapsuleControl("Delay Time", "${state.echoDelayMs} ms", (state.echoDelayMs - 40) / 760f) {
+        LabeledCapsuleControl(stringResource(R.string.eng_delay_time), "${state.echoDelayMs} ms", (state.echoDelayMs - 40) / 760f) {
             AudioEngineManager.setEchoDelayMs(40 + (it * 760f).roundToInt())
         }
-        LabeledCapsuleControl("Feedback Repeats", "${(state.echoFeedback * 100).roundToInt()}%", (state.echoFeedback - 0.05f) / 0.80f) {
+        LabeledCapsuleControl(stringResource(R.string.eng_feedback_repeats), "${(state.echoFeedback * 100).roundToInt()}%", (state.echoFeedback - 0.05f) / 0.80f) {
             AudioEngineManager.setEchoFeedback(0.05f + it * 0.80f)
         }
-        LabeledCapsuleControl("Wet / Dry Mix", "${(state.echoWetMix * 100).roundToInt()}%", state.echoWetMix) {
+        LabeledCapsuleControl(stringResource(R.string.eng_wet_dry_mix), "${(state.echoWetMix * 100).roundToInt()}%", state.echoWetMix) {
             AudioEngineManager.setEchoWetMix(it)
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Slap 90ms" to (90 to 0.25f), "Dub 280ms" to (280 to 0.45f), "Space 480ms" to (480 to 0.65f)).forEach { (label, pair) ->
+            listOf(
+                stringResource(R.string.eng_echo_slap) to (90 to 0.25f),
+                stringResource(R.string.eng_echo_dub) to (280 to 0.45f),
+                stringResource(R.string.eng_echo_space) to (480 to 0.65f),
+            ).forEach { (label, pair) ->
                 EngineBlackChoiceChip(
                     label = label,
                     selected = state.echoEnabled && abs(state.echoDelayMs - pair.first) < 25,
@@ -1379,9 +1403,9 @@ private fun DjMixerTab(state: AudioEngineUiState) {
                 Text(stringResource(R.string.ui_dj_bipolar_club_filter), color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     text = when {
-                        state.filterSweep < -0.04f -> "Low-Pass Muffle (${(state.filterSweep * 100).roundToInt()}%)"
-                        state.filterSweep > 0.04f -> "High-Pass Bass Cut (+${(state.filterSweep * 100).roundToInt()}%)"
-                        else -> "Flat / Center (Bypassed)"
+                        state.filterSweep < -0.04f -> stringResource(R.string.eng_filter_lp, (state.filterSweep * 100).roundToInt())
+                        state.filterSweep > 0.04f -> stringResource(R.string.eng_filter_hp, (state.filterSweep * 100).roundToInt())
+                        else -> stringResource(R.string.eng_filter_flat)
                     },
                     color = Color.White.copy(alpha = 0.58f),
                     fontSize = 11.sp,
@@ -1422,16 +1446,16 @@ private fun DjMixerTab(state: AudioEngineUiState) {
 
         AnimatedVisibility(visible = state.flangerEnabled) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                LabeledCapsuleControl("Flanger LFO Rate", "${"%.1f".format(state.flangerRate)} Hz", (state.flangerRate - 0.1f) / 3.9f) {
+                LabeledCapsuleControl(stringResource(R.string.eng_flanger_rate), "${"%.1f".format(state.flangerRate)} Hz", (state.flangerRate - 0.1f) / 3.9f) {
                     AudioEngineManager.setFlangerRate(0.1f + it * 3.9f)
                 }
-                LabeledCapsuleControl("Flanger Depth", "${(state.flangerDepth * 100).roundToInt()}%", state.flangerDepth) {
+                LabeledCapsuleControl(stringResource(R.string.eng_flanger_depth), "${(state.flangerDepth * 100).roundToInt()}%", state.flangerDepth) {
                     AudioEngineManager.setFlangerDepth(it)
                 }
             }
         }
 
-        LabeledCapsuleControl("Warm Analog Tape Saturation", "${(state.saturation * 100).roundToInt()}%", state.saturation) {
+        LabeledCapsuleControl(stringResource(R.string.eng_analog_sat), "${(state.saturation * 100).roundToInt()}%", state.saturation) {
             AudioEngineManager.setSaturation(it)
         }
     }
@@ -1467,19 +1491,24 @@ private fun DjDeckTab(state: AudioEngineUiState) {
             AppleGlassSwitch(checked = state.turntableLinked, onCheckedChange = AudioEngineManager::setDjTurntableLinked)
         }
 
-        LabeledCapsuleControl("Playback Speed (BPM)", "${"%.2f".format(state.tempoSpeed)}x", (state.tempoSpeed - 0.5f) / 1.5f) { f ->
+        LabeledCapsuleControl(stringResource(R.string.eng_playback_speed_bpm), "${"%.2f".format(state.tempoSpeed)}x", (state.tempoSpeed - 0.5f) / 1.5f) { f ->
             val spd = 0.5f + f * 1.5f
             AudioEngineManager.setDjTempoAndPitch(spd, if (state.turntableLinked) spd else state.pitch)
         }
 
         if (!state.turntableLinked) {
-            LabeledCapsuleControl("Pitch Shift (Key)", "${"%.2f".format(state.pitch)}x", (state.pitch - 0.5f) / 1.5f) { f ->
+            LabeledCapsuleControl(stringResource(R.string.eng_pitch_shift_key), "${"%.2f".format(state.pitch)}x", (state.pitch - 0.5f) / 1.5f) { f ->
                 AudioEngineManager.setDjTempoAndPitch(state.tempoSpeed, 0.5f + f * 1.5f)
             }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("0.85x Slow" to 0.85f, "1.0x Pure" to 1.0f, "1.25x Night" to 1.25f, "1.5x Fast" to 1.5f).forEach { (label, spd) ->
+            listOf(
+                stringResource(R.string.eng_speed_slow_chip) to 0.85f,
+                stringResource(R.string.eng_speed_pure_chip) to 1.0f,
+                stringResource(R.string.eng_speed_night_chip) to 1.25f,
+                stringResource(R.string.eng_speed_fast_chip) to 1.5f,
+            ).forEach { (label, spd) ->
                 EngineBlackChoiceChip(
                     label = label,
                     selected = abs(state.tempoSpeed - spd) < 0.02f,
@@ -1506,11 +1535,11 @@ private fun NormalizationOptionsPage(state: AudioEngineUiState) {
     ) {
         EngineSwitchBannerCard(
             iconRes = R.drawable.ic_fx_normalization,
-            title = "Audio Normalization (Sound Check)",
+            title = stringResource(R.string.fx_norm_title),
             subtitle = if (state.normalizationEnabled) {
-                "Applied gain: %+.1f dB via LoudnessEnhancer".format(state.activeAppliedGainMb / 100f)
+                stringResource(R.string.eng_norm_applied_gain, "%+.1f".format(state.activeAppliedGainMb / 100f))
             } else {
-                "Matches track perceived loudness evenly"
+                stringResource(R.string.eng_norm_off_toggle_sub)
             },
             checked = state.normalizationEnabled,
             onCheckedChange = {
@@ -1528,7 +1557,7 @@ private fun NormalizationOptionsPage(state: AudioEngineUiState) {
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            EngineSectionLabel("TARGET LUFS LOUDNESS", "${state.normalizationProfile.targetLufs.toInt()} LUFS")
+            EngineSectionLabel(stringResource(R.string.fx_target_lufs_hdr), "${state.normalizationProfile.targetLufs.toInt()} LUFS")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 NormalizationProfile.entries.forEach { profile ->
                     EngineBlackChoiceChip(
@@ -1544,7 +1573,7 @@ private fun NormalizationOptionsPage(state: AudioEngineUiState) {
                 }
             }
             LabeledCapsuleControl(
-                label = "Pre-Gain Offset",
+                label = stringResource(R.string.fx_pregain_offset),
                 valueText = "%+.1f dB".format(state.normalizationOffsetMb / 100f),
                 fraction = (state.normalizationOffsetMb + 1200) / 2400f,
                 onFractionChange = { f ->
@@ -1577,12 +1606,12 @@ private fun BitPerfectOptionsPage(
     ) {
         EngineSwitchBannerCard(
             iconRes = R.drawable.ic_output_bit_perfect,
-            title = "USB Bit-Perfect Direct DAC",
+            title = stringResource(R.string.eng_usb_direct_title),
             subtitle = when {
-                Build.VERSION.SDK_INT < 34 -> "Requires Android 14+ (API 34+)"
-                bitPerfectActive -> bitPerfectFormatLabel ?: "Bit-exact PCM directly to USB hardware"
-                usbPresent -> "USB DAC connected — ready to lock mixer bypass"
-                else -> "C++ ${if (is32Bit) "32-bit Float" else "16-bit"} PCM active • Connect USB DAC for hardware bypass"
+                Build.VERSION.SDK_INT < 34 -> stringResource(R.string.eng_usb_req_api34)
+                bitPerfectActive -> bitPerfectFormatLabel ?: stringResource(R.string.eng_usb_bitexact_fallback)
+                usbPresent -> stringResource(R.string.eng_usb_connected_ready)
+                else -> stringResource(R.string.eng_usb_connect_hint, if (is32Bit) "32-bit Float" else "16-bit")
             },
             checked = state.bitPerfectEnabled,
             onCheckedChange = {
@@ -1601,7 +1630,10 @@ private fun BitPerfectOptionsPage(
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            listOf("16-bit PCM" to "16-Bit Bit-Perfect", "32-bit float PCM" to "32-Bit Float").forEach { (fmtValue, label) ->
+            listOf(
+                "16-bit PCM" to stringResource(R.string.eng_bit16_chip),
+                "32-bit float PCM" to stringResource(R.string.eng_bit32_chip),
+            ).forEach { (fmtValue, label) ->
                 val selected = settingsState.pcmOutputFormat == fmtValue ||
                     (fmtValue == "16-bit PCM" && settingsState.pcmOutputFormat != "32-bit float PCM")
                 Box(
@@ -1636,12 +1668,12 @@ private fun BitPerfectOptionsPage(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            EngineKeyValueRow("Native Engine", if (nativeDiag.nativeLoaded) nativeDiag.engineName else "Fallback")
-            EngineKeyValueRow("C++ Mode", nativeDiag.processingMode)
-            EngineKeyValueRow("Precision", "${nativeDiag.inputBitDepth}-bit → ${nativeDiag.targetBitDepth}-bit @ ${nativeDiag.sampleRateHz} Hz")
-            EngineKeyValueRow("Mixer Mode", if (bitPerfectActive) "MIXER_BEHAVIOR_BIT_PERFECT" else "Standard AudioTrack Mixer")
-            EngineKeyValueRow("USB Hardware", if (usbPresent) (bitPerfectFormatLabel ?: "Detected") else "Not connected")
-            EngineKeyValueRow("DSP Isolation", if (bitPerfectActive) "EQ/FX Locked for Bit-Exact Audio" else "DSP Available")
+            EngineKeyValueRow(stringResource(R.string.eng_kv_native_engine), if (nativeDiag.nativeLoaded) nativeDiag.engineName else stringResource(R.string.eng_fallback))
+            EngineKeyValueRow(stringResource(R.string.eng_kv_cpp_mode), nativeDiag.processingMode)
+            EngineKeyValueRow(stringResource(R.string.eng_kv_precision), "${nativeDiag.inputBitDepth}-bit → ${nativeDiag.targetBitDepth}-bit @ ${nativeDiag.sampleRateHz} Hz")
+            EngineKeyValueRow(stringResource(R.string.eng_kv_mixer_mode), if (bitPerfectActive) "MIXER_BEHAVIOR_BIT_PERFECT" else stringResource(R.string.eng_std_audiotrack_mixer))
+            EngineKeyValueRow(stringResource(R.string.eng_kv_usb_hw), if (usbPresent) (bitPerfectFormatLabel ?: stringResource(R.string.eng_detected)) else stringResource(R.string.eng_not_connected))
+            EngineKeyValueRow(stringResource(R.string.eng_kv_dsp_isolation), stringResource(if (bitPerfectActive) R.string.eng_dsp_locked_val else R.string.eng_dsp_avail_val))
         }
     }
 }
@@ -1656,18 +1688,23 @@ private fun SignalPipelinePage(
     onUpgradeQuality: () -> Unit,
 ) {
     val locked = state.bypassAllEffects || (state.bitPerfectEnabled && state.bitPerfectActive)
+    val bypassChainVal = stringResource(R.string.eng_bypass_chain_val)
+    val dolbyAtmosLabel = stringResource(R.string.lab_dolby_atmos)
+    val eqLabel = stringResource(R.string.lab_tile_eq)
+    val djStudioLabel = stringResource(R.string.lab_tile_dj)
+    val cleanPassLabel = stringResource(R.string.eng_clean_passthrough)
     val dspChain = buildList {
         if (locked) {
-            add("Bypassed (Bit-Exact Direct)")
+            add(bypassChainVal)
         } else {
-            if (state.dolbyAtmosEnabled) add("Dolby Atmos")
+            if (state.dolbyAtmosEnabled) add(dolbyAtmosLabel)
             if (state.eightDAudioEnabled) add("${state.eightDAudioLevel}D Orbit")
-            if (state.spatialAudioEnabled) add("Spatial ${"%.1f".format(state.spatialWidth)}x")
+            if (state.spatialAudioEnabled) add("${stringResource(R.string.lab_spatial_first)} ${"%.1f".format(state.spatialWidth)}x")
             if (state.eqEnabled) add("EQ (${state.eqPreset})")
-            if (state.djEnabled) add("DJ Studio")
+            if (state.djEnabled) add(djStudioLabel)
             if (state.normalizationEnabled) add("Norm ${state.normalizationProfile.targetLufs.toInt()} LUFS")
         }
-        if (isEmpty()) add("Clean Passthrough")
+        if (isEmpty()) add(cleanPassLabel)
     }.joinToString(" • ")
 
     // Where the stream really came from, and what the decoder is reading right now.
@@ -1694,11 +1731,13 @@ private fun SignalPipelinePage(
         }
     }
     val decoderText = when {
-        fmt == null -> "Media3 ExoPlayer • waiting for audio"
+        fmt == null -> stringResource(R.string.eng_exo_waiting)
         else -> listOfNotNull("Media3 ExoPlayer", liveCodec, liveKbps).joinToString(" • ")
     }
     val liveRate = fmt?.takeIf { it.sampleRate > 0 }?.let { "%.1f kHz".format(it.sampleRate / 1000f) }
-    val liveCh = fmt?.takeIf { it.channelCount > 0 }?.let { if (it.channelCount == 2) "Stereo" else "${it.channelCount} ch" }
+    val liveCh = fmt?.takeIf { it.channelCount > 0 }?.let {
+        if (it.channelCount == 2) stringResource(R.string.eng_stereo) else stringResource(R.string.eng_ch_count, it.channelCount)
+    }
     val bitDepth = when {
         trace?.quality?.contains("24-bit", ignoreCase = true) == true -> "24-bit"
         trace?.quality?.contains("16-bit", ignoreCase = true) == true -> "16-bit"
@@ -1712,7 +1751,7 @@ private fun SignalPipelinePage(
     }.joinToString(" • ").ifBlank { sampleRate }
 
     val resolvedSource = trace?.source
-        ?: track?.let { com.darkxvenom.itune.backend.MusicCacheManager.cachedSource(it.id)?.let { src -> "Local cache ($src)" } }
+        ?: track?.let { com.darkxvenom.itune.backend.MusicCacheManager.cachedSource(it.id)?.let { src -> stringResource(R.string.eng_local_cache_src, src) } }
         ?: "—"
     val qualityLine = trace?.quality?.takeIf { it.isNotBlank() } ?: liveKbps?.let { "$it • ${liveCodec.orEmpty()}" }.orEmpty()
 
@@ -1726,14 +1765,14 @@ private fun SignalPipelinePage(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        EngineSectionLabel("LIVE AUDIO SIGNAL CHAIN", null)
-        EngineKeyValueRow("1. Track", track?.let { "${it.title} — ${it.artists}" } ?: "No active track (Engine Ready)")
-        EngineKeyValueRow("2. Stream Source", resolvedSource)
-        if (qualityLine.isNotBlank()) EngineKeyValueRow("3. Source Quality", qualityLine)
-        EngineKeyValueRow("4. Decoder", decoderText)
-        EngineKeyValueRow("5. Sample Rate", rateText)
-        EngineKeyValueRow("6. Active DSP", dspChain)
-        EngineKeyValueRow("7. Output Sink", deviceName)
+        EngineSectionLabel(stringResource(R.string.eng_sec_live_chain), null)
+        EngineKeyValueRow(stringResource(R.string.eng_chain_1_track), track?.let { "${it.title} — ${it.artists}" } ?: stringResource(R.string.eng_chain_no_track))
+        EngineKeyValueRow(stringResource(R.string.eng_chain_2_source), resolvedSource)
+        if (qualityLine.isNotBlank()) EngineKeyValueRow(stringResource(R.string.eng_chain_3_quality), qualityLine)
+        EngineKeyValueRow(stringResource(R.string.eng_chain_4_decoder), decoderText)
+        EngineKeyValueRow(stringResource(R.string.eng_chain_5_rate), rateText)
+        EngineKeyValueRow(stringResource(R.string.eng_chain_6_dsp), dspChain)
+        EngineKeyValueRow(stringResource(R.string.eng_chain_7_sink), deviceName)
 
         val steps = trace?.steps.orEmpty()
         if (steps.isNotEmpty()) {
@@ -1746,7 +1785,7 @@ private fun SignalPipelinePage(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                EngineSectionLabel("HOW THIS STREAM WAS FOUND", null)
+                EngineSectionLabel(stringResource(R.string.eng_sec_how_found), null)
                 if (steps.size > 3) {
                     Box(
                         modifier = Modifier
@@ -1757,7 +1796,7 @@ private fun SignalPipelinePage(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (expandedSteps) "Show Less" else "Show More (${steps.size})",
+                            text = if (expandedSteps) stringResource(R.string.eng_show_less) else stringResource(R.string.eng_show_more_cnt, steps.size),
                             color = Color.White.copy(alpha = 0.85f),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
@@ -1797,7 +1836,7 @@ private fun SignalPipelinePage(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = if (com.darkxvenom.itune.backend.MusicPlayerState.upgradingQuality) "Upgrading Quality" else "Upgrade Stream Quality",
+                text = stringResource(if (com.darkxvenom.itune.backend.MusicPlayerState.upgradingQuality) R.string.eng_upgrading_quality else R.string.eng_upgrade_stream_quality),
                 color = Color.White,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -1821,7 +1860,7 @@ private fun SignalPipelinePage(
             horizontalArrangement = Arrangement.Center,
         ) {
             Text(
-                text = "Switch Provider Live",
+                text = stringResource(R.string.eng_switch_provider_live),
                 color = Color.White,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,

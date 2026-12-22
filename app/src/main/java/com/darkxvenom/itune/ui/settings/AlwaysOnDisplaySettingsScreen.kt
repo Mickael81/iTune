@@ -153,7 +153,7 @@ fun AlwaysOnDisplaySettingsScreen(
                                 color = if (settingsState.aodEnabled) Color(0xFFFF6961) else Color.White.copy(alpha = 0.4f),
                             )
                             Text(
-                                text = if (settingsState.aodEnabled) "STANDBY READY · OLED" else "AOD DISABLED",
+                                text = if (settingsState.aodEnabled) stringResource(R.string.aod_ready_oled) else stringResource(R.string.aod_disabled_caps),
                                 fontFamily = fontFamily,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 10.sp,
@@ -181,8 +181,8 @@ fun AlwaysOnDisplaySettingsScreen(
                             }
                             Spacer(Modifier.width(8.dp))
                             Column {
-                                Text("Midnight", fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = Color.White)
-                                Text("OLED Mode", fontFamily = fontFamily, fontSize = 9.5.sp, color = LabColors.Secondary)
+                                Text(stringResource(R.string.aod_midnight), fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = Color.White)
+                                Text(stringResource(R.string.aod_oled_mode), fontFamily = fontFamily, fontSize = 9.5.sp, color = LabColors.Secondary)
                             }
                         }
                     }
@@ -191,7 +191,7 @@ fun AlwaysOnDisplaySettingsScreen(
             Spacer(Modifier.height(12.dp))
             LabToggleRow(
                 title = stringResource(R.string.ui_always_on_display),
-                subtitle = if (settingsState.aodEnabled) "Active on song playback & idle" else "Off · Manual preview available below",
+                subtitle = if (settingsState.aodEnabled) stringResource(R.string.aod_active_sub) else stringResource(R.string.aod_off_sub),
                 checked = settingsState.aodEnabled,
                 leadingDot = true,
                 onCheckedChange = { checked ->
@@ -201,7 +201,7 @@ fun AlwaysOnDisplaySettingsScreen(
             )
         }
 
-        LabSectionLabel("AUTO-ACTIVATION TIMEOUT")
+        LabSectionLabel(stringResource(R.string.aod_hdr_timeout))
         LabCard(padding = 16.dp) {
             val timeoutOptions = listOf(
                 5 to "5s",
@@ -210,7 +210,7 @@ fun AlwaysOnDisplaySettingsScreen(
                 30 to "30s",
                 50 to "50s",
                 60 to "60s",
-                0 to "Manual Only",
+                0 to stringResource(R.string.aod_manual_only),
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -259,7 +259,7 @@ fun AlwaysOnDisplaySettingsScreen(
             )
         }
 
-        LabSectionLabel("DISPLAY & FULL-SCREEN")
+        LabSectionLabel(stringResource(R.string.aod_hdr_display))
         LabCard(padding = 14.dp) {
             LabToggleRow(
                 title = stringResource(R.string.ui_immersive_mode_full_screen),

@@ -101,10 +101,12 @@ fun LikedSongsScreen(
         }
     }
 
-    val sortedSongs = remember(likedMeta, sort) {
+    val context = LocalContext.current
+    val likedSongsName = stringResource(R.string.ui_liked_songs)
+    val sortedSongs = remember(likedMeta, sort, likedSongsName) {
         val origin = TrackPlaylistSource(
             id = "yt_liked_songs",
-            name = "Liked Songs",
+            name = likedSongsName,
             subtitle = "YouTube Music",
             thumbnailUrl = likedMeta.firstOrNull { it.thumbnailUrl.isNotBlank() }?.thumbnailUrl,
         )
@@ -142,7 +144,7 @@ fun LikedSongsScreen(
     LibraryFrostedScreenScaffold(
         controller = controller,
         artworkUrls = artworkUrls,
-        scrolledTitle = "Liked Songs",
+        scrolledTitle = stringResource(R.string.ui_liked_songs),
         isScrolled = isScrolled,
         hasMiniPlayer = hasMiniPlayer,
         fallbackAccent = LibraryCrimsonAccent,
@@ -156,7 +158,7 @@ fun LikedSongsScreen(
                         LibraryTopMenuRequest(
                             destination = LibraryDestination.LIKED_SONGS,
                             songs = visibleSongs.ifEmpty { sortedSongs },
-                            stationLabel = "Liked Songs",
+                            stationLabel = likedSongsName,
                             showSort = likedMeta.isNotEmpty(),
                         ),
                     )
@@ -177,7 +179,7 @@ fun LikedSongsScreen(
                     artworkUrls = artworkUrls,
                     songCount = likedMeta.size,
                     totalMinutes = totalMinutes,
-                    sortLabel = sort.label,
+                    sortLabel = stringResource(sort.labelRes),
                     hasSongs = visibleSongs.isNotEmpty(),
                     onSortClick = controller::openSortMenu,
                     onPlay = {
@@ -186,7 +188,7 @@ fun LikedSongsScreen(
                             0,
                             playlistOrigin = PlaybackPlaylistOrigin(
                                 id = "yt_liked_songs",
-                                name = "Liked Songs",
+                                name = likedSongsName,
                                 subtitle = "YouTube Music",
                                 thumbnailUrl = artworkUrls.firstOrNull(),
                                 trackIds = visibleSongs.mapTo(HashSet()) { it.videoId },
@@ -201,7 +203,7 @@ fun LikedSongsScreen(
                             shuffle = true,
                             playlistOrigin = PlaybackPlaylistOrigin(
                                 id = "yt_liked_songs",
-                                name = "Liked Songs",
+                                name = likedSongsName,
                                 subtitle = "YouTube Music",
                                 thumbnailUrl = artworkUrls.firstOrNull(),
                                 trackIds = visibleSongs.mapTo(HashSet()) { it.videoId },
@@ -212,7 +214,7 @@ fun LikedSongsScreen(
                     onStartRadio = {
                         controller.startRadioFromSongs(
                             songs = visibleSongs.ifEmpty { sortedSongs },
-                            stationLabel = "Liked Songs",
+                            stationLabel = likedSongsName,
                         )
                     },
                 )
@@ -226,7 +228,7 @@ fun LikedSongsScreen(
                     onClose = controller::toggleSearch,
                     autoFocus = controller.focusSearchNext,
                     onFocused = { controller.focusSearchNext = false },
-                    placeholder = "Filter liked songs, artists...",
+                    placeholder = stringResource(R.string.lib_liked_filter_hint),
                 )
             }
 
@@ -236,10 +238,10 @@ fun LikedSongsScreen(
                     val fallbackRecent = remember(recentMeta) { recentMeta.map { it.toSong() } }
                     LibraryGlassEmptyCard(
                         icon = SfIcons.StarFill,
-                        title = "No Liked Songs Yet",
-                        subtitle = "Tap the star on any track in Search, Artist pages, or the Player to collect your favourites in Liquid Glass.",
+                        title = stringResource(R.string.lib_no_liked_yet),
+                        subtitle = stringResource(R.string.lib_no_liked_sub),
                         accent = LibraryCrimsonAccent,
-                        actionLabel = if (fallbackRecent.isNotEmpty()) "Play Recent Tracks" else "Explore Music",
+                        actionLabel = if (fallbackRecent.isNotEmpty()) stringResource(R.string.lib_play_recent_tracks) else stringResource(R.string.lib_explore_music),
                         onAction = {
                             if (fallbackRecent.isNotEmpty()) {
                                 controller.playSongs(fallbackRecent, 0)
@@ -254,10 +256,10 @@ fun LikedSongsScreen(
                     Spacer(Modifier.height(14.dp))
                     LibraryGlassEmptyCard(
                         icon = ITubeIcons.Search,
-                        title = "No Matches",
-                        subtitle = "No liked songs matched \"$query\".",
+                        title = stringResource(R.string.lib_no_matches),
+                        subtitle = stringResource(R.string.lib_no_liked_match, query),
                         accent = LibraryCrimsonAccent,
-                        actionLabel = "Clear Filter",
+                        actionLabel = stringResource(R.string.lib_clear_filter),
                         onAction = { controller.searchQuery = "" },
                     )
                 }
@@ -271,7 +273,7 @@ fun LikedSongsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = if (query.isBlank()) "Tracks" else "Matches (${visibleSongs.size})",
+                            text = if (query.isBlank()) stringResource(R.string.lib_tracks_hdr) else stringResource(R.string.lib_matches_hdr, visibleSongs.size),
                             color = Color.White,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
@@ -289,7 +291,7 @@ fun LikedSongsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = sort.label,
+                                text = stringResource(sort.labelRes),
                                 color = Color.White.copy(alpha = 0.88f),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
@@ -311,7 +313,7 @@ fun LikedSongsScreen(
                                 index,
                                 playlistOrigin = PlaybackPlaylistOrigin(
                                     id = "yt_liked_songs",
-                                    name = "Liked Songs",
+                                    name = likedSongsName,
                                     subtitle = "YouTube Music",
                                     thumbnailUrl = artworkUrls.firstOrNull(),
                                     trackIds = visibleSongs.mapTo(HashSet()) { it.videoId },
@@ -323,7 +325,7 @@ fun LikedSongsScreen(
                         onMore = { controller.openSongMenu(song) },
                         onSwipeToQueue = {
                             MusicPlayerState.playNext(song.toMusicTrack())
-                            controller.showToast("Playing \"${song.title}\" next")
+                            controller.showToast(context.getString(R.string.lib_toast_playing_next, song.title))
                         },
                         rowBackground = Color.Transparent,
                         subtitleColor = Color.White.copy(alpha = 0.64f),
@@ -469,8 +471,8 @@ private fun LikedSongsHeroSection(
 
         Spacer(Modifier.height(6.dp))
 
-        val countPart = if (songCount == 1) "1 Song" else "$songCount Songs"
-        val durationPart = if (totalMinutes > 0) " • $totalMinutes min" else ""
+        val countPart = if (songCount == 1) stringResource(R.string.lib_liked_count_one) else stringResource(R.string.lib_liked_count_many, songCount)
+        val durationPart = if (totalMinutes > 0) stringResource(R.string.lib_min_suffix, totalMinutes) else ""
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
