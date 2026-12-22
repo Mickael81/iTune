@@ -273,7 +273,7 @@ fun ModulePage(
                     Spacer(Modifier.height(12.dp))
                 }
                 PageBlocks(page.blocks, pageCtx, glass)
-                Spacer(Modifier.height(100.dp))
+                Spacer(Modifier.navigationBarsPadding().height(156.dp))
             }
         }
     }

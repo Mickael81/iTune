@@ -29,6 +29,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.MediaStoreOutputOptions
 import androidx.camera.video.Quality
@@ -153,6 +154,8 @@ import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
@@ -303,7 +306,12 @@ private fun CaptureModeContent(
                         it.surfaceProvider = pv.surfaceProvider
                     }
                     val recorder = Recorder.Builder()
-                        .setQualitySelector(QualitySelector.from(Quality.HIGHEST))
+                        .setQualitySelector(
+                            QualitySelector.fromOrderedList(
+                                listOf(Quality.FHD, Quality.HD, Quality.SD),
+                                FallbackStrategy.lowerQualityOrHigherThan(Quality.SD),
+                            ),
+                        )
                         .build()
                     val vc = VideoCapture.withOutput(recorder)
 
@@ -381,29 +389,38 @@ private fun CaptureModeContent(
             val outFile = java.io.File(outDir, "$name.mp4")
             vc.output.prepareRecording(context, FileOutputOptions.Builder(outFile).build())
         }.apply {
-            if (hasAudioPermission) withAudioEnabled()
+            if (hasAudioPermission) {
+                runCatching { withAudioEnabled() }
+            }
         }
-        activeRecording = pending.start(ContextCompat.getMainExecutor(context)) { event ->
-            when (event) {
-                is VideoRecordEvent.Start -> {
-                    isRecording = true
-                    elapsedSec = 0L
-                }
-                is VideoRecordEvent.Status -> {
-                    val statSec = (event.recordingStats.recordedDurationNanos / 1_000_000_000L).coerceAtLeast(0L)
-                    if (statSec >= 0L) elapsedSec = statSec
-                }
-                is VideoRecordEvent.Finalize -> {
-                    isRecording = false
-                    activeRecording = null
-                    if (!event.hasError()) {
-                        savedUri = event.outputResults.outputUri
-                        Toast.makeText(context, "Saved capture to Gallery", Toast.LENGTH_SHORT).show()
-                    } else {
-                        Toast.makeText(context, "Recording ended (${event.error})", Toast.LENGTH_SHORT).show()
+        runCatching {
+            activeRecording = pending.start(ContextCompat.getMainExecutor(context)) { event ->
+                when (event) {
+                    is VideoRecordEvent.Start -> {
+                        isRecording = true
+                        elapsedSec = 0L
+                    }
+                    is VideoRecordEvent.Status -> {
+                        val statSec = (event.recordingStats.recordedDurationNanos / 1_000_000_000L).coerceAtLeast(0L)
+                        if (statSec >= 0L) elapsedSec = statSec
+                    }
+                    is VideoRecordEvent.Finalize -> {
+                        isRecording = false
+                        activeRecording = null
+                        if (!event.hasError()) {
+                            savedUri = event.outputResults.outputUri
+                            Toast.makeText(context, "Saved capture to Gallery", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "Recording ended (${event.error})", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
             }
+        }.onFailure { err ->
+            isRecording = false
+            activeRecording = null
+            cameraError = err.message ?: "Unable to start recording"
+            Toast.makeText(context, cameraError, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -492,7 +509,17 @@ private fun CaptureModeContent(
                 .fillMaxWidth()
                 .fillMaxHeight(0.60f)
                 .align(Alignment.BottomCenter)
-                .hazeEffect(state = hazeState) {
+                .hazeEffect(
+                    state = hazeState,
+                    style = HazeStyle(
+                        backgroundColor = Color.Black,
+                        tints = emptyList(),
+                        blurRadius = 22.dp,
+                        noiseFactor = 0f,
+                        fallbackTint = HazeTint(deepTone.copy(alpha = 0.72f)),
+                    ),
+                ) {
+                    backgroundColor = Color.Black
                     tints = emptyList()
                     blurRadius = 22.dp
                     noiseFactor = 0f

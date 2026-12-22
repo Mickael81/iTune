@@ -30,13 +30,16 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,12 +65,15 @@ import com.darkxvenom.itune.modules.skin.BarLabels
 import com.darkxvenom.itune.modules.skin.BarTarget
 import com.darkxvenom.itune.modules.skin.GradientKind
 import com.darkxvenom.itune.modules.skin.IndicatorKind
+import com.darkxvenom.itune.modules.skin.SkinBarTab
 import com.darkxvenom.itune.modules.skin.SkinColor
 import com.darkxvenom.itune.modules.skin.SkinProgram
 import com.darkxvenom.itune.modules.skin.parseHexColor
 import com.darkxvenom.itune.ui.artist.components.LocalReduceDynamicBlur
 import com.darkxvenom.itune.ui.artist.components.backdrop.Backdrop
 import com.darkxvenom.itune.ui.artist.components.frostedBarGlass
+import com.darkxvenom.itune.ui.artist.haptics.Haptic
+import com.darkxvenom.itune.ui.artist.haptics.rememberHaptics
 import com.darkxvenom.itune.ui.player.SFProDisplay
 import com.darkxvenom.itune.ui.player.styles.ModuleRouteRouter
 import com.darkxvenom.itune.ui.player.styles.modulePageRoute
@@ -90,6 +96,10 @@ fun ModuleNavBar(
     val values = active.values
     val accent = LookTheme.accent ?: MaterialTheme.colorScheme.primary
     val noBlur = LocalReduceDynamicBlur.current || LookTheme.noBlur
+    val haptics = rememberHaptics()
+    val effectiveTabs = remember(bar.tabs) {
+        if (bar.tabs.isNotEmpty()) bar.tabs else defaultModuleNavTabs()
+    }
 
     fun resolveColor(c: SkinColor?, fallback: Color): Color = when (c) {
         null -> fallback
@@ -139,7 +149,9 @@ fun ModuleNavBar(
         )
 
     val idleInk = resolveColor(bar.color, Color.White.copy(alpha = 0.72f))
+        .let { if (it.alpha < 0.08f) Color.White.copy(alpha = 0.72f) else it }
     val activeInk = resolveColor(bar.active, accent)
+        .let { if (it.alpha < 0.08f) accent else it }
     val indColor = resolveColor(bar.indicator.color, activeInk.copy(alpha = 0.22f))
     val indShape = bar.indicator.corner?.let { RoundedCornerShape(it) } ?: RoundedCornerShape(percent = 50)
 
@@ -163,7 +175,7 @@ fun ModuleNavBar(
                         .drawBehind {
                             if ("size" in declared) s.setAgslUniform("size", size.width, size.height)
                             if ("density" in declared) s.setAgslUniform("density", density)
-                            if ("tabs" in declared) s.setAgslUniform("tabs", bar.tabs.size.toFloat())
+                            if ("tabs" in declared) s.setAgslUniform("tabs", effectiveTabs.size.toFloat())
                             if ("accent" in declared) s.setAgslColorUniform("accent", accent.toArgb())
                             shaderSrc.uniforms.forEach { (k, v) -> if (k in declared) s.setAgslUniform(k, v) }
                             drawRect(brush)
@@ -176,7 +188,7 @@ fun ModuleNavBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                bar.tabs.forEach { tab ->
+                effectiveTabs.forEach { tab ->
                     val isSelected = isTabSelected(tab.target, selectedTab, isSearchActive, activeRoute)
                     val tint by animateColorAsState(if (isSelected) activeInk else idleInk, label = "modTabTint")
                     val showLabel = when (bar.labels) {
@@ -187,6 +199,8 @@ fun ModuleNavBar(
 
                     val iconPath = if (isSelected) (tab.iconOn ?: tab.icon) else tab.icon
                     val resolvedIcon = remember(active.skin, iconPath) { iconPath?.let(active.skin::resolve) }
+                    val loadableIcon = remember(resolvedIcon) { isLoadableIconAsset(resolvedIcon) }
+                    var iconFailed by remember(resolvedIcon) { mutableStateOf(false) }
 
                     Box(
                         modifier = Modifier
@@ -200,6 +214,7 @@ fun ModuleNavBar(
                                 } else Modifier,
                             )
                             .clickable {
+                                haptics.play(Haptic.Select)
                                 when (val t = tab.target) {
                                     is BarTarget.Tab -> {
                                         when (t.route.lowercase()) {
@@ -221,12 +236,13 @@ fun ModuleNavBar(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            if (resolvedIcon != null) {
+                            if (resolvedIcon != null && loadableIcon && !iconFailed) {
                                 AsyncImage(
                                     model = resolvedIcon,
                                     contentDescription = tab.label,
                                     contentScale = ContentScale.Fit,
                                     colorFilter = ColorFilter.tint(tint),
+                                    onError = { iconFailed = true },
                                     modifier = Modifier.size(bar.iconSize),
                                 )
                             } else {
@@ -306,6 +322,28 @@ private fun builtinResForTarget(target: BarTarget): Int = when (target) {
     else -> 0
 }
 
+private fun defaultModuleNavTabs(): List<SkinBarTab> = listOf(
+    SkinBarTab(BarTarget.Tab("home"), null, null, "Home"),
+    SkinBarTab(BarTarget.Tab("browse"), null, null, "Explore"),
+    SkinBarTab(BarTarget.Tab("radio"), null, null, "Radio"),
+    SkinBarTab(BarTarget.Tab("library"), null, null, "Library"),
+    SkinBarTab(BarTarget.Tab("search_input"), null, null, "Search"),
+)
+
+private fun isLoadableIconAsset(resolved: Any?): Boolean = when (resolved) {
+    is java.io.File -> resolved.isFile && resolved.length() > 0L
+    is String -> resolved.startsWith("data:", ignoreCase = true) ||
+        resolved.substringBefore('?').substringBefore('#').lowercase().let { p ->
+            p.endsWith(".png") ||
+                p.endsWith(".jpg") ||
+                p.endsWith(".jpeg") ||
+                p.endsWith(".webp") ||
+                p.endsWith(".gif") ||
+                p.endsWith(".svg")
+        }
+    else -> false
+}
+
 private fun vectorForTarget(target: BarTarget): ImageVector = when (target) {
     is BarTarget.Tab -> when (target.route.lowercase()) {
         "home" -> Icons.Rounded.Home
@@ -313,6 +351,7 @@ private fun vectorForTarget(target: BarTarget): ImageVector = when (target) {
         "radio" -> Icons.Rounded.Radio
         "library" -> Icons.Rounded.LibraryMusic
         "search", "search_input" -> Icons.Rounded.Search
+        "settings" -> Icons.Rounded.Settings
         else -> Icons.Rounded.Star
     }
     else -> Icons.Rounded.Star

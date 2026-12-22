@@ -1618,7 +1618,9 @@ fun HomeScreen(
                 val sheetStarted by remember(sheetMorph) {
                     derivedStateOf { sheetMorph.progress.value > 0.001f }
                 }
-                if (settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP) {
+                val hasActiveModuleMini =
+                    com.darkxvenom.itune.modules.skin.ActiveSkin.mini?.mini?.blocks?.isNotEmpty() == true
+                if (settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP && !hasActiveModuleMini) {
                     FlagshipMiniPlayerBar(
                         track = realTrack,
                         isPlaying = MusicPlayerState.isPlaying,

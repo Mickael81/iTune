@@ -87,7 +87,7 @@ fun FloatingMiniPlayer(
 ) {
     val hasActiveTrack = realTrack != null || currentTrack != null
     val activeMini = com.darkxvenom.itune.modules.skin.ActiveSkin.mini
-    if (activeMini != null && hasActiveTrack && !showEmptyPlaceholder) {
+    if (activeMini != null && activeMini.mini.blocks.isNotEmpty() && hasActiveTrack && !showEmptyPlaceholder) {
         com.darkxvenom.itune.ui.player.styles.ModuleMiniPlayerBar(
             active = activeMini,
             onClick = onClick,

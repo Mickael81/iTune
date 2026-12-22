@@ -514,7 +514,12 @@ fun ITuneMusicPlayer(
     val translationsBySong by LyricsTranslationHelper.currentSongTranslations.collectAsStateWithLifecycle()
     val isStaticPlayer = settingsState.playerType == "Static"
     val isSecondaryStyle = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_SECONDARY
-    val isFlagshipStyle = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP
+    val requestedModuleStyle = com.darkxvenom.itune.ui.player.styles.isModuleStyleId(settingsState.playerStyle)
+    val activeModuleStyle = if (requestedModuleStyle) {
+        com.darkxvenom.itune.modules.skin.ActiveSkin.findStyle(settingsState.playerStyle)
+    } else null
+    val isFlagshipStyle = settingsState.playerStyle == SettingsStore.PLAYER_STYLE_FLAGSHIP ||
+        (requestedModuleStyle && activeModuleStyle == null)
     val sp = if (isFlagshipStyle) 1f else liveProgressProvider().coerceIn(0f, 1f)
     val isSecondaryExpanded = isSecondaryStyle
     val isAlternateStyle = settingsState.playerStyle != SettingsStore.PLAYER_STYLE_PRIMARY &&
@@ -2461,15 +2466,13 @@ fun ITuneMusicPlayer(
                             MusicPlayerState.expanded && sp > 0.5f && !isLyricsOpen && !isQueueOpen
                         },
                     ) {
-                        AlternatePlayerRouter(
-                            style = settingsState.playerStyle,
-                            actions = styleActions,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                    AlternatePlayerRouter(
+                        style = settingsState.playerStyle,
+                        actions = styleActions,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     }
-                    val activeModStyle = if (com.darkxvenom.itune.ui.player.styles.isModuleStyleId(settingsState.playerStyle)) {
-                        com.darkxvenom.itune.modules.skin.ActiveSkin.findStyle(settingsState.playerStyle)
-                    } else null
+                    val activeModStyle = activeModuleStyle
                     activeModStyle?.let { ms ->
                         ms.player.lyricsPage?.let { lp ->
                             com.darkxvenom.itune.ui.player.styles.ModuleLyricsOrQueuePage(

@@ -17,7 +17,7 @@ internal object SkinBarParser {
         fun oneShot(name: String) = (o[name] as? JsonObject)?.let { SkinAnimationParser.timeline(it, library, SkinRepeat.Once, DefaultTapMs) }?.copy(clock = SkinClock.Time)
         val settingsInHeader = o.bool("settingsInHeader") ?: false
         return SkinBar(
-            tabs = tabs(o["tabs"], settingsInHeader),
+            tabs = tabs(o["tabs"] ?: o["items"], settingsInHeader),
             height = (o.float("height") ?: 64f).coerceIn(40f, 72f).dp,
             side = (o.float("side") ?: o.float("margin") ?: 24f).coerceIn(0f, 48f).dp,
             corner = o.float("corner")?.coerceIn(0f, 40f)?.dp,
@@ -83,12 +83,19 @@ internal object SkinBarParser {
 
     private fun tab(element: JsonElement): SkinBarTab? {
         val o = element as? JsonObject
-        val name = (element as? JsonPrimitive)?.contentOrNull ?: o?.string("tab")
+        val name = (element as? JsonPrimitive)?.contentOrNull
+            ?: o?.string("tab")
+            ?: o?.string("id")
+            ?: o?.string("key")
+            ?: o?.string("target")
+            ?: o?.string("name")
         val target = name?.let(::hostTab)?.let(BarTarget::Tab)
             ?: o?.string("page")?.lowercase()?.takeIf { PageId.matches(it) }?.let(BarTarget::Page)
             ?: (o?.string("route") ?: (element as? JsonPrimitive)?.contentOrNull?.takeIf { hostTab(it) == null })
+                ?.trim()
+                ?.trimStart('/')
                 ?.let(SafeModuleRoutes::sanitize)
-                ?.let { clean -> if (clean == "home" || clean == "search_input" || clean == "library" || clean == "browse" || clean == "radio") BarTarget.Tab(clean) else BarTarget.Route(clean) }
+                ?.let { clean -> if (clean == "home" || clean == "search_input" || clean == "library" || clean == "browse" || clean == "radio" || clean == "settings") BarTarget.Tab(clean) else BarTarget.Route(clean) }
             ?: return null
         return SkinBarTab(target, o?.string("icon"), o?.string("iconOn") ?: o?.string("activeIcon"), o?.string("label")?.take(20))
     }
@@ -97,8 +104,8 @@ internal object SkinBarParser {
         val clean = raw.trim().lowercase()
         return when {
             clean == "home" -> "home"
-            clean == "search" || clean == "explore" -> "search_input"
-            clean == "browse" || clean == "new" -> "browse"
+            clean == "search" || clean == "search_input" || clean == "find" -> "search_input"
+            clean == "browse" || clean == "new" || clean == "explore" || clean == "discover" -> "browse"
             clean == "radio" -> "radio"
             clean == "library" -> "library"
             clean == SettingsTab || clean == "setting" || clean.endsWith("_settings") -> SettingsTab

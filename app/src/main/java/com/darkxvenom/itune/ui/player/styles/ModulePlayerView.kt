@@ -138,6 +138,7 @@ internal class ModuleEditorState(
 }
 
 internal val LocalModuleEditor = staticCompositionLocalOf<ModuleEditorState?> { null }
+internal val LocalInMiniPlayer = staticCompositionLocalOf { false }
 
 @Stable
 internal class SkinContext(
@@ -319,7 +320,11 @@ fun ModulePlayerStyle(
     previewMode: Boolean = false,
 ) {
     if (style == null) {
-        FlagshipPreviewCard(secondary = false, modifier = modifier)
+        if (previewMode) {
+            FlagshipPreviewCard(secondary = false, modifier = modifier)
+        } else {
+            Box(modifier.fillMaxSize().clickable { actions.onCollapse() })
+        }
         return
     }
     val player = style.player
@@ -466,10 +471,26 @@ internal fun ColumnScope.ColumnBlocks(blocks: List<SkinBlock>, context: SkinCont
 
 @Composable
 internal fun RowScope.RowBlocks(blocks: List<SkinBlock>, context: SkinContext) {
-    blocks.forEach { raw ->
+    val hasGrowSpacer = blocks.any { (it.plain as? SkinBlock.Space)?.grow == true }
+    val firstFlexIndex = if (hasGrowSpacer || blocks.size <= 1) {
+        -1
+    } else {
+        blocks.indexOfFirst { raw ->
+            val plain = raw.plain
+            plain is SkinBlock.Column || plain is SkinBlock.Title
+        }.takeIf { it >= 0 } ?: blocks.indexOfFirst { raw ->
+            val plain = raw.plain
+            plain is SkinBlock.Artist || plain is SkinBlock.Album || plain is SkinBlock.Label
+        }
+    }
+    blocks.forEachIndexed { index, raw ->
         if (!context.holds((raw as? SkinBlock.Styled)?.condition)) return@forEach
         val plain = raw.plain
-        val mod = if (plain is SkinBlock.Space && plain.grow) Modifier.weight(1f) else Modifier
+        val mod = when {
+            plain is SkinBlock.Space && plain.grow -> Modifier.weight(1f)
+            index == firstFlexIndex -> Modifier.weight(1f)
+            else -> Modifier
+        }
         if (plain is SkinBlock.Space) Spacer(mod.width(plain.size)) else Block(raw, context, mod, inRow = true)
     }
 }
@@ -497,16 +518,16 @@ internal fun Block(raw: SkinBlock, context: SkinContext, modifier: Modifier, inR
     when (raw) {
         is SkinBlock.Cover -> SkinCover(raw, context, modifier)
         is SkinBlock.Title -> {
-            val fill = if (inRow) modifier.textWidth(raw.text) else modifier.fillMaxWidth()
+            val fill = if (inRow) modifier else modifier.fillMaxWidth()
             SkinTextLine(context.trackTitle, raw.text, context, fill)
         }
         is SkinBlock.Artist -> {
-            val fill = if (inRow) modifier.textWidth(raw.text) else modifier.fillMaxWidth()
+            val fill = if (inRow) modifier else modifier.fillMaxWidth()
             SkinTextLine(context.trackArtist, raw.text, context, fill)
         }
         is SkinBlock.Album -> {
             if (context.trackAlbum.isNotBlank()) {
-                val fill = if (inRow) modifier.textWidth(raw.text) else modifier.fillMaxWidth()
+                val fill = if (inRow) modifier else modifier.fillMaxWidth()
                 SkinTextLine(context.trackAlbum, raw.text, context, fill)
             }
         }
@@ -514,7 +535,7 @@ internal fun Block(raw: SkinBlock, context: SkinContext, modifier: Modifier, inR
             val value = rememberPlayerFields(raw.value, context)
             val resolved = context.audio?.fill(value) ?: value
             val songFilled = context.song?.fill(resolved) ?: resolved
-            val fill = if (inRow) modifier.textWidth(raw.text) else modifier.fillMaxWidth()
+            val fill = if (inRow) modifier else modifier.fillMaxWidth()
             SkinTextLine(songFilled, raw.text, context, fill)
         }
         is SkinBlock.Picture -> SkinPicture(raw, context, modifier)
@@ -536,7 +557,7 @@ internal fun Block(raw: SkinBlock, context: SkinContext, modifier: Modifier, inR
             RowBlocks(raw.blocks, context)
         }
         is SkinBlock.Column -> Column(
-            modifier = modifier.fillMaxWidth(),
+            modifier = if (inRow) modifier else modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(raw.gap),
             horizontalAlignment = context.layout.align.horizontal,
         ) {
@@ -591,12 +612,14 @@ private fun SkinCover(block: SkinBlock.Cover, context: SkinContext, modifier: Mo
         }
     }
 
+    val inMini = LocalInMiniPlayer.current
     val sizedMod = modifier
         .then(
             when {
                 block.width != null && block.height != null -> Modifier.size(block.width, block.height)
                 block.width != null -> Modifier.width(block.width).aspectRatio(block.aspect)
                 block.height != null -> Modifier.height(block.height).aspectRatio(block.aspect)
+                inMini -> Modifier.size(44.dp)
                 else -> Modifier.fillMaxWidth(block.size).aspectRatio(block.aspect)
             },
         )
