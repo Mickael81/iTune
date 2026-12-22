@@ -216,6 +216,8 @@ private fun CaptureModeContent(
                 PackageManager.PERMISSION_GRANTED,
         )
     }
+    var includeMic by remember { mutableStateOf(false) }
+    var pendingMicEnable by remember { mutableStateOf(false) }
     var permissionRequestedOnce by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -258,8 +260,6 @@ private fun CaptureModeContent(
     var isRecording by remember { mutableStateOf(false) }
     var isFinalizing by remember { mutableStateOf(false) }
     var finalizeProgress by remember { mutableFloatStateOf(0f) }
-    var includeMic by remember { mutableStateOf(false) }
-    var pendingMicEnable by remember { mutableStateOf(false) }
     var elapsedSec by remember { mutableLongStateOf(0L) }
     var savedUri by remember { mutableStateOf<Uri?>(null) }
     var cameraError by remember { mutableStateOf<String?>(null) }
@@ -457,7 +457,7 @@ private fun CaptureModeContent(
             seamTone = seamTone,
             accentTone = accentTone,
             lyrics = rawLines.toList(),
-            alignedTranslations = alignedTranslations.toList(),
+            alignedTranslations = alignedTranslations.toMap(),
             replaceOriginal = settingsState.lyricsReplaceOriginal,
             lyricsOffsetMs = lyricsOffsetMs,
             isUnsynced = isUnsyncedLyrics,

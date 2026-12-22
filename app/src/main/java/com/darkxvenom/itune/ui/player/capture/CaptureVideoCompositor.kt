@@ -92,7 +92,7 @@ internal data class CaptureOverlaySpec(
     val seamTone: Color,
     val accentTone: Color,
     val lyrics: List<LyricsLine>,
-    val alignedTranslations: List<String?>,
+    val alignedTranslations: Map<Int, String>,
     val replaceOriginal: Boolean,
     val lyricsOffsetMs: Long,
     val isUnsynced: Boolean,
@@ -1335,7 +1335,7 @@ private class CaptureOverlayPainter(
 
                     if (!spec.replaceOriginal && !lr.translation.isNullOrBlank()) {
                         transPaint.maskFilter = maskFilter
-                        val ta = ((if (isCurrent) 216 else (158 * lineAlpha)).roundToInt()).coerceIn(24, 230)
+                        val ta = (if (isCurrent) 216f else (158f * lineAlpha)).roundToInt().coerceIn(24, 230)
                         transPaint.color = android.graphics.Color.argb(ta, 255, 255, 255)
                         val tStr = android.text.TextUtils.ellipsize(
                             lr.translation,
@@ -1497,7 +1497,7 @@ private class CaptureOverlayPainter(
                     y += h
                 }
                 is FlagshipLyricRow.Line -> {
-                    val trans = spec.alignedTranslations.getOrNull(row.index)
+                    val trans = spec.alignedTranslations[row.index]
                     val display = if (spec.replaceOriginal && !trans.isNullOrBlank()) trans else row.cleanText
                     val baseEntry = if (spec.replaceOriginal) row.entry.copy(words = emptyList()) else row.entry
                     val words = buildFlagshipWordTimings(baseEntry, display, row.endMs)
